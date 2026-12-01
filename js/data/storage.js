@@ -40,6 +40,7 @@
     Object.keys(fallback).forEach(key => {
       if (typeof raw[key] === 'string') state[key] = raw[key];
     });
+    if (state.senderKey === '__custom__' && typeof raw.signatureTitle !== 'string') state.signatureTitle = '';
     if (!app.config.templates.some(template => template.key === state.templateKey)) state.templateKey = fallback.templateKey;
     if (state.classification === 'RHW OFFICIAL') state.classification = fallback.classification;
     if (state.footerMotto === LEGACY_FOOTER_MOTTO) state.footerMotto = fallback.footerMotto;
@@ -63,23 +64,23 @@
     };
   }
 
-  function senderByKey(key) {
+  function senderByKey(key, localSenders = app.state.localSenders) {
     const builtIn = app.config.senders.find(sender => sender.key === key);
     if (builtIn) return { ...builtIn, source: 'BUILT-IN' };
-    const local = app.state.localSenders.find(sender => sender.key === key);
+    const local = localSenders.find(sender => sender.key === key);
     return local ? { ...local, source: 'LOCAL' } : null;
   }
 
-  function resolveSender(state = app.state.comms) {
+  function resolveSender(state = app.state.comms, localSenders = app.state.localSenders) {
     if (!state) return { name: '', title: '', organisation: '' };
     if (state.senderKey === '__custom__') {
       return {
-        name: state.customSenderName?.trim() || state.senderSnapshotName?.trim() || 'UNASSIGNED SENDER',
-        title: state.signatureTitle?.trim() || state.senderSnapshotTitle?.trim() || '',
+        name: state.customSenderName?.trim() || 'UNASSIGNED SENDER',
+        title: state.signatureTitle?.trim() || '',
         organisation: ''
       };
     }
-    const sender = senderByKey(state.senderKey);
+    const sender = senderByKey(state.senderKey, localSenders);
     if (sender) return sender;
     return {
       name: state.senderSnapshotName?.trim() || 'UNASSIGNED SENDER',
@@ -88,16 +89,16 @@
     };
   }
 
-  function snapshotSender(state) {
-    const sender = resolveSender(state);
-    state.senderSnapshotName = sender.name || state.senderSnapshotName || '';
-    state.senderSnapshotTitle = sender.title || state.senderSnapshotTitle || '';
+  function snapshotSender(state, localSenders) {
+    const sender = resolveSender(state, localSenders);
+    state.senderSnapshotName = sender.name || '';
+    state.senderSnapshotTitle = sender.title || '';
     return state;
   }
 
-  function normalizeDraft(raw) {
+  function normalizeDraft(raw, localSenders) {
     if (!raw || typeof raw !== 'object' || !raw.id) return null;
-    const state = snapshotSender(normalizeState(raw.state));
+    const state = snapshotSender(normalizeState(raw.state), localSenders);
     return {
       id: String(raw.id),
       name: String(raw.name || state.draftName || state.subject || 'Transmission').trim(),
@@ -178,7 +179,7 @@
       changed = true;
       return { ...draft, state: { ...draft.state,
         senderSnapshotName: sender.name || draft.state.senderSnapshotName || '',
-        senderSnapshotTitle: sender.title || draft.state.senderSnapshotTitle || '' } };
+        senderSnapshotTitle: sender.title || '' } };
     });
     if (changed) {
       if (app.store.set(keys.commsDrafts, nextDrafts) === false) return false;
@@ -187,7 +188,7 @@
     if (app.state.comms?.senderKey === sender.key) {
       const nextCurrent = { ...app.state.comms,
         senderSnapshotName: sender.name || app.state.comms.senderSnapshotName || '',
-        senderSnapshotTitle: sender.title || app.state.comms.senderSnapshotTitle || '' };
+        senderSnapshotTitle: sender.title || '' };
       if (app.store.set(keys.commsCurrent, nextCurrent) === false) return false;
       app.state.comms = nextCurrent;
     }
@@ -222,10 +223,6 @@
   const transferSectionKeys = Object.freeze([
     'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
   ]);
-
-  function requireStored(key, value) {
-    if (!app.store.set(key, value)) throw new Error(`LOCAL STORAGE WRITE FAILED: ${key}`);
-  }
 
   function portablePreferences() {
     return Object.fromEntries(preferenceKeys.map(name => [name, app.store.get(keys[name], null)]));
@@ -274,57 +271,53 @@
     const incomingOverrides = version >= 5 && includes('priceCheckOverrides') && raw.priceCheckOverrides
       ? app.pricecheck.normalizeOverrides(raw.priceCheckOverrides) : null;
 
-    // Check the merged queue before applying ANY selected backup section.
-    if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
-      if (!app.legacyArchive?.prepareImport) throw new Error('LEGACY ARCHIVE NOT READY // RETRY IMPORT AFTER STARTUP');
-      app.legacyArchive.prepareImport(raw.productionOrders);
-    }
-
-    if (includes('senders')) {
-      const incomingSenders = (Array.isArray(raw.localSenders) ? raw.localSenders : []).map(normalizeSender).filter(Boolean);
-      const next = mergeByKey(app.state.localSenders, incomingSenders, sender => sender.key);
-      requireStored(keys.localSenders, next);
-      app.state.localSenders = next;
-    }
-    if (includes('drafts')) {
-      const incomingDrafts = (Array.isArray(raw.drafts) ? raw.drafts : []).map(normalizeDraft).filter(Boolean);
-      const next = mergeByKey(app.state.drafts, incomingDrafts, draft => draft.id);
-      requireStored(keys.commsDrafts, next);
-      app.state.drafts = next;
-    }
-
-    if (includes('current') && raw.current && typeof raw.current === 'object') {
-      const incomingCurrent = snapshotSender(normalizeState(raw.current));
-      const valid = incomingCurrent.senderKey === '__custom__' || Boolean(senderByKey(incomingCurrent.senderKey));
-      if (!valid && !incomingCurrent.senderSnapshotName) incomingCurrent.senderKey = app.config.senders[0].key;
-      requireStored(keys.commsCurrent, incomingCurrent);
-      app.state.comms = incomingCurrent;
-    }
-
-    if (version >= 2) {
-      if (includes('priceProfiles') && Array.isArray(raw.priceProfiles)) {
-        const storedProfiles = app.store.get(keys.calculatorPriceProfiles, []);
-        const existingProfiles = Array.isArray(storedProfiles) ? storedProfiles : [];
-        const incomingProfiles = raw.priceProfiles.filter(profile => profile && typeof profile === 'object' && profile.id);
-        requireStored(keys.calculatorPriceProfiles, mergeByKey(existingProfiles, incomingProfiles, profile => String(profile.id || '')));
+    const list = value => Array.isArray(value) ? value : [];
+    const { composer, overrides } = app.store.batch(({ get, set }) => {
+      const composer = {};
+      const storedSenders = includes('senders') || includes('drafts') || includes('current')
+        ? list(get(keys.localSenders, app.state.localSenders)).map(normalizeSender).filter(Boolean) : [];
+      if (includes('senders')) {
+        const incoming = list(raw.localSenders).map(normalizeSender).filter(Boolean);
+        composer.localSenders = mergeByKey(storedSenders, incoming, sender => sender.key);
+        set(keys.localSenders, composer.localSenders);
       }
-      if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') requireStored(keys.shipyardPlanner, raw.shipyardPlanner);
-      if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
-        preferenceKeys.forEach(name => {
-          const value = raw.preferences[name];
-          if (value !== undefined && value !== null) {
-            requireStored(keys[name], value);
-          }
-        });
+      const senders = composer.localSenders || storedSenders;
+      if (includes('drafts')) {
+        const existing = list(get(keys.commsDrafts, app.state.drafts))
+          .map(draft => normalizeDraft(draft, storedSenders)).filter(Boolean);
+        const incoming = list(raw.drafts).map(draft => normalizeDraft(draft, senders)).filter(Boolean);
+        composer.drafts = mergeByKey(existing, incoming, draft => draft.id);
+        set(keys.commsDrafts, composer.drafts);
       }
-      if (includes('newswireDraft') && raw.newswireDraft && typeof raw.newswireDraft === 'object') {
-        requireStored(keys.newswireManagerDraft, raw.newswireDraft);
+      if (includes('current') && raw.current && typeof raw.current === 'object') {
+        composer.comms = snapshotSender(normalizeState(raw.current), senders);
+        set(keys.commsCurrent, composer.comms);
       }
-    }
-    if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
-      app.legacyArchive.importOrders(raw.productionOrders);
-    }
-    if (incomingOverrides) app.pricecheck.importOverrides(incomingOverrides);
+      if (version >= 2) {
+        if (includes('priceProfiles') && Array.isArray(raw.priceProfiles)) {
+          const existing = list(get(keys.calculatorPriceProfiles, [])).filter(profile => profile?.id);
+          const incoming = raw.priceProfiles.filter(profile => profile?.id);
+          set(keys.calculatorPriceProfiles, mergeByKey(existing, incoming, profile => String(profile.id)));
+        }
+        if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') set(keys.shipyardPlanner, raw.shipyardPlanner);
+        if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
+          preferenceKeys.forEach(name => {
+            const value = raw.preferences[name];
+            if (value !== undefined && value !== null) set(keys[name], value);
+          });
+        }
+        if (includes('newswireDraft') && raw.newswireDraft && typeof raw.newswireDraft === 'object') set(keys.newswireManagerDraft, raw.newswireDraft);
+      }
+      if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
+        if (!app.legacyArchive?.prepareImport) throw new Error('LEGACY ARCHIVE NOT READY // RETRY IMPORT AFTER STARTUP');
+        set(keys.productionOrders, app.legacyArchive.prepareImport(raw.productionOrders, get(keys.productionOrders, [])));
+      }
+      const overrides = incomingOverrides && { ...get(keys.priceCheckOverrides, {}), ...incomingOverrides };
+      if (overrides) set(keys.priceCheckOverrides, overrides);
+      return { composer, overrides };
+    });
+    Object.assign(app.state, composer);
+    if (overrides) app.pricecheck.state.overrides = overrides;
     return {
       drafts: app.state.drafts.length,
       senders: app.state.localSenders.length,
@@ -375,7 +368,7 @@
     init() {
       const senders = storedList(keys.localSenders), drafts = storedList(keys.commsDrafts);
       app.state.localSenders = senders.entries.map(normalizeSender).filter(Boolean);
-      app.state.drafts = drafts.entries.map(normalizeDraft).filter(Boolean);
+      app.state.drafts = drafts.entries.map(draft => normalizeDraft(draft)).filter(Boolean);
       app.state.comms = snapshotSender(normalizeState(app.store.get(keys.commsCurrent, null)));
       if (senders.writable) saveLocalSenders();
       if (drafts.writable) saveDrafts();

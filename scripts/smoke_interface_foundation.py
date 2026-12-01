@@ -29,6 +29,7 @@ DATA = [{'name': 'Resolution Heavy Works', 'nickname': 'fixture-rhw', 'system_na
          'system_nickname': 'br01', 'base_pos': {'X': -23000, 'Y': 0, 'Z': 52000}, 'money': 46385683,
          'cargospace': 63777, 'health': 24000000,
          'shop_items': [{'name': k, 'quantity': v, 'sell_price': 100, 'buy_price': 80,
+                         'max_stock': v + 50000, 'original_volume': 1,
                          'category': 'equipment' if k == 'Archon Design Schematics' else 'commodity'} for k, v in STOCK.items()]},
         {'name': 'Lissheen Logistics Depot', 'system_name': 'Dublin', 'shop_items': [
             {'name': k, 'quantity': v, 'sell_price': 105, 'buy_price': 80} for k, v in STOCK.items()]}]
@@ -176,6 +177,7 @@ def main():
             }
             if (String(input?.url || input).includes('darkstat.dd84ai.com/api/npc_bases')) {
               window.__rhwNpcRequests++;
+              if (window.__rhwBadMarket) return Promise.resolve(new Response('[{"unexpected":true}]'));
               return original('/__rhw_test_npc', options);
             }
             if (String(input?.url || input).includes('darkstat.dd84ai.com/api/commodities')) return original('/__rhw_test_commodities', options);
@@ -707,6 +709,22 @@ def main():
             outside:RHWV4.pricecheck.routes.some(route=>/Market Only|Mining Machinery/.test(route.commodity))};})()""")
         assert price_cache['offers'] == PRICE_OFFER_COUNT and price_cache['at'], price_cache
         assert price_cache['legacy'] is None and price_cache['localWrites'] == 0 and not price_cache['warning'] and not price_cache['outside'], price_cache
+        malformed_cache = base.ev(cdp, """(async()=>{
+          window.__rhwBadMarket=true;
+          try {
+            await RHWV4.pricecheck.refresh();
+            const cache=await RHWTelemetryCache.readMarket();
+            return {note:priceCheckNote.textContent,at:cache?.fetchedAt,offers:cache?.routes.length,shown:RHWV4.pricecheck.routes.length};
+          } finally { window.__rhwBadMarket=false; }
+        })()""")
+        assert 'CACHED MARKET' in malformed_cache['note'] and 'INVALID NPC MARKET RESPONSE' in malformed_cache['note'], malformed_cache
+        assert malformed_cache['at'] == price_cache['at'] and malformed_cache['offers'] == malformed_cache['shown'] == PRICE_OFFER_COUNT, malformed_cache
+        recovered = base.ev(cdp, """(async()=>{
+          await RHWV4.pricecheck.refresh();
+          return {label:RHWV4.pricecheck.state.marketLabel, at:(await RHWTelemetryCache.readMarket()).fetchedAt};
+        })()""")
+        assert recovered['label'] == 'NPC MARKET LIVE' and recovered['at'] >= price_cache['at'], recovered
+        price_cache['at'] = recovered['at']
         deadline = time.monotonic() + 10
         while base.ev(cdp, "document.querySelectorAll('.pricecheck-target b').length") != PRICE_SOURCE_COUNT:
             if time.monotonic() >= deadline:
@@ -736,6 +754,39 @@ def main():
         assert price_winners['food'] == 'br01_01_base/commodity_food' and price_winners['noSource'], price_winners
         assert price_winners['count'] == price_winners['distinct'] == PRICE_ROW_COUNT, price_winners
         assert price_winners['targetOnlyWinner'] == price_winners['winner'] and price_winners['targetOnly'], price_winners
+
+        price_search = base.ev(cdp, """(()=>{
+          const search=value=>{
+            priceCheckSearch.value=value;priceCheckSearch.dispatchEvent(new Event('input',{bubbles:true}));
+            return [...priceCheckRows.rows].map(row=>row.dataset.routeKey);
+          };
+          const station=search('kensington hydrocarbons');
+          const system=search('new berlin ablative');
+          search('');
+          return {station,system};
+        })()""")
+        assert price_search == {'station':['br01_07_base/commodity_hydrocarbons'], 'system':['rh01_02_base/commodity_ablativearmor']}, price_search
+
+        limited_delivery = base.ev(cdp, """(()=>{
+          const api=RHWV4.pricecheck;
+          const item=rhwBase.shop_items.find(item=>item.name==='Food Rations');
+          const row=priceCheckRows.querySelector('[data-commodity-key="name:food rations"]');
+          const quantity=item.quantity;
+          const input=value=>{priceCheckQuantity.value=value;priceCheckQuantity.dispatchEvent(new Event('input',{bubbles:true}));};
+          try {
+            input('1000');
+            const planned=row.querySelector('.pricecheck-target b').textContent;
+            item.quantity=item.max_stock;api.render();
+            const full=row.textContent.includes('RHW can take 0 units')&&!row.querySelector('.pricecheck-hourly,.pricecheck-total');
+            const target=row.querySelector('.pricecheck-target b').textContent;
+            item.quantity=item.max_stock-4;api.render();
+            return {full,planned,target,load:row.querySelector('.pricecheck-trip').textContent,
+              profit:row.querySelector('.pricecheck-total').textContent,hourly:row.querySelector('.pricecheck-hourly').textContent};
+          } finally { item.quantity=quantity;input(''); }
+        })()""")
+        assert limited_delivery['full'] and limited_delivery['planned'] == limited_delivery['target'], limited_delivery
+        assert '4 units' in limited_delivery['load'] and limited_delivery['profit'] == '+$120 total for 4', limited_delivery
+        assert limited_delivery['hourly'].endswith('/h'), limited_delivery
         hourly_target = base.ev(cdp, """(()=>{
           const row=document.querySelector('[data-route-key="br01_06_base/commodity_hydrocarbons"]');
           const select=(node,value)=>{node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}));};

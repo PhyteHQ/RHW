@@ -204,22 +204,23 @@
       if (warning) warning.textContent = 'SELECT AT LEAST ONE SECTION OR CANCEL THE IMPORT.';
       return false;
     }
+    let result;
     try {
-      const result = app.storage.importPayload(state.payload, { sections });
-      app.comms?.renderDrafts?.();
-      app.comms?.renderSenderRegistry?.();
-      app.comms?.renderForm?.();
-      closePreview();
-      setStatus(`IMPORT COMPLETE // ${sections.length} SECTIONS REVIEWED`, 'good');
-      app.notify(`PRIVATE BACKUP IMPORTED // ${sections.length} SECTIONS`);
-      window.dispatchEvent(new CustomEvent('rhw:transfer-imported', { detail: { sections, result } }));
-      return result;
+      result = app.storage.importPayload(state.payload, { sections });
     } catch (error) {
       const message = `IMPORT FAILED // ${String(error?.message || 'INVALID BACKUP').toUpperCase()}`;
       if (warning) warning.textContent = message;
       app.notify(message, 'danger');
       return false;
     }
+    closePreview();
+    setStatus(`IMPORT COMPLETE // ${sections.length} SECTIONS REVIEWED`, 'good');
+    app.notify(`PRIVATE BACKUP IMPORTED // ${sections.length} SECTIONS`);
+    app.comms?.renderDrafts?.();
+    app.comms?.renderSenderRegistry?.();
+    app.comms?.renderForm?.();
+    window.dispatchEvent(new CustomEvent('rhw:transfer-imported', { detail: { sections, result } }));
+    return result;
   }
 
   function selfTest() {

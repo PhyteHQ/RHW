@@ -162,9 +162,17 @@ def test_pr3_comms_workflow(cdp, workspace, node):
               };
               load?.click();
               draft.restored=commsSubject.value==='Dockyard readiness confirmation'&&commsRecipient.value==='Bretonia Admiralty';
+              const app=RHWV4,previous=app.state.comms;
+              commsSender.value=app.config.senders[0].key;commsSender.dispatchEvent(new Event('change',{bubbles:true}));
+              const builtInTitle=app.storage.resolveSender().title;
+              commsSender.value='__custom__';commsSender.dispatchEvent(new Event('change',{bubbles:true}));
+              customSenderName.value='Custom Test Sender';fire(customSenderName);
+              const customSender=app.comms.buildBbcode().includes('Custom Test Sender')&&!!builtInTitle
+                &&!app.comms.buildBbcode().includes(builtInTitle)&&commsSignatureTitle.value==='';
+              app.state.comms=previous;app.comms.renderForm();
               const touch=[...document.querySelectorAll('.comms-mobile-view-switch button,.comms-surface-actions button,.comms-actions button')]
                 .filter(visible).map(element=>element.getBoundingClientRect().height);
-              return{readiness,preview,bbcode,writeCopy,sameRow,hasWritingSpace,draft,touch,hash:location.hash,overflow:document.documentElement.scrollWidth-window.innerWidth};
+              return{readiness,preview,bbcode,writeCopy,sameRow,hasWritingSpace,draft,customSender,touch,hash:location.hash,overflow:document.documentElement.scrollWidth-window.innerWidth};
             })()""")
             if result.get("readiness") != "Ready for the forum" or result.get("preview", {}).get("active") != "preview" or result.get("preview", {}).get("heading") != "Production readiness" or result.get("preview", {}).get("bullets") != 1 or not result.get("sameRow") or not result.get("hasWritingSpace"):
                 raise RuntimeError(f"PR3 COMMS write/preview workflow failed: {result}")
@@ -172,6 +180,8 @@ def test_pr3_comms_workflow(cdp, workspace, node):
                 raise RuntimeError(f"Forum must show one copy action per mobile view: {result}")
             if not all(result.get("bbcode", {}).values()) or result.get("bbcode", {}).get("active") != "bbcode":
                 raise RuntimeError(f"PR3 COMMS preview/BBCode parity failed: {result}")
+            if not result.get("customSender"):
+                raise RuntimeError(f"A custom sender with an empty title inherited a role: {result}")
             draft = result.get("draft", {})
             if draft.get("count", 0) < 1 or not draft.get("found") or draft.get("loadHeight", 0) < 43.5 or draft.get("latest") == "—" or not draft.get("restored") or result.get("hash") != "#comms/forum":
                 raise RuntimeError(f"PR3 COMMS named draft resume failed: {result}")
@@ -203,16 +213,11 @@ def test_pr3_comms_workflow(cdp, workspace, node):
 def test_backup_and_storage(cdp):
     result = base.ev(cdp, """(()=>{
       const app=RHWV4,k=app.config.storageKeys;
-      const original={
-        get:app.store.get.bind(app.store),
-        set:app.store.set.bind(app.store),
-        remove:app.store.remove.bind(app.store)
-      };
+      const {getItem,setItem,removeItem}=Storage.prototype;
       const memory=new Map();
-      const clone=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
-      app.store.get=(key,fallback=null)=>memory.has(key)?clone(memory.get(key)):fallback;
-      app.store.set=(key,value)=>{memory.set(key,clone(value));return true};
-      app.store.remove=key=>{memory.delete(key);return true};
+      Storage.prototype.getItem=function(key){return this===localStorage ? memory.get(key)??null : getItem.call(this,key);};
+      Storage.prototype.setItem=function(key,value){if(this===localStorage)memory.set(key,value);else setItem.call(this,key,value);};
+      Storage.prototype.removeItem=function(key){if(this===localStorage)memory.delete(key);else removeItem.call(this,key);};
       try{
         app.store.set(k.newswireManagerDraft,{entries:[{category:'security',tone:'warn',tag:'RECOVERY TEST',message:'DURABLE LOCAL DRAFT'}]});
         app.store.set(k.calculatorPriceProfiles,[{id:'pr1-profile',name:'PR1 Market',prices:{steel:1234},updatedAt:42}]);
@@ -242,9 +247,7 @@ def test_backup_and_storage(cdp):
         return{error:String(error?.stack||error)};
       }finally{
         app.clearStorageWarning();
-        app.store.get=original.get;
-        app.store.set=original.set;
-        app.store.remove=original.remove;
+        Object.assign(Storage.prototype,{getItem,setItem,removeItem});
       }
     })()""")
     if result.get("error") or result.get("version") != 5 or result.get("profile") != "PR1 Market" or result.get("planner", {}).get("quantity") != 3 or len(result.get("orders", [])) != 1 or result.get("orders", [{}])[0].get("productName") != "Backup Hull" or not result.get("draft") or result.get("mobileView") != "preview" or not all(result.get("warning", {}).values()) or "legacy" not in result:
@@ -710,22 +713,36 @@ def test_pr9_transfer_center(cdp, workspace, node):
         return
     result = base.ev(cdp, """(()=>{
       const app=RHWV4,clone=value=>JSON.parse(JSON.stringify(value));
-      const original={current:clone(app.state.comms),drafts:clone(app.state.drafts),store:{get:app.store.get,set:app.store.set}};
-      const memory=new Map();
-      app.store.get=(key,fallback=null)=>memory.has(key)?clone(memory.get(key)):fallback;
-      app.store.set=(key,value)=>{memory.set(key,clone(value));return true};
+      const {commsCurrent,commsDrafts,localSenders}=app.config.storageKeys;
+      const original={current:clone(app.state.comms),drafts:clone(app.state.drafts),senders:clone(app.state.localSenders),
+        disk:[commsCurrent,commsDrafts,localSenders].map(key=>[key,localStorage.getItem(key)])};
       window.__RHW_PR9_SMOKE_RESTORE__=original;
       try{
+        const sender=app.storage.upsertSender({key:'pr9-smoke-sender',name:'PR9 LOCAL SENDER'});
         const subject=document.getElementById('commsSubject');
         if(subject)subject.value='PR9 LOCAL CURRENT';
         app.comms.syncFromForm();
         const payload=app.storage.exportPayload();
         payload.current.subject='PR9 REMOTE CURRENT';
+        payload.localSenders.find(candidate=>candidate.key===sender.key).name='PR9 REMOTE SENDER';
         payload.drafts.push({id:'pr9-transfer-smoke',name:'PR9 REMOTE DRAFT',updatedAt:Date.now()+1000,state:app.storage.defaultState()});
         const inspection=app.transferCenter.previewPayload(payload,'rhw-pr9-smoke.json');
         const controls=[...document.querySelectorAll('#rhwTransferSectionList input')].map(input=>({
           key:input.value,checked:input.checked,mode:input.closest('.rhw-transfer-section')?.dataset.mode||''
         }));
+        const save=Storage.prototype.setItem;
+        const beforeAbort=localStorage.getItem(localSenders);
+        let rolledBack;
+        Storage.prototype.setItem=function(key,value){
+          if(this===localStorage&&key===commsDrafts)throw new DOMException('Fixture quota exhaustion','QuotaExceededError');
+          return save.call(this,key,value);
+        };
+        try{
+          rolledBack=app.transferCenter.confirmImport()===false
+            &&rhwTransferImportWarning.textContent.includes('NOTHING IMPORTED')
+            &&localStorage.getItem(localSenders)===beforeAbort&&app.storage.senderByKey(sender.key).name===sender.name
+            &&!app.state.drafts.some(draft=>draft.id==='pr9-transfer-smoke');
+        }finally{Storage.prototype.setItem=save;app.clearStorageWarning();}
         const imported=app.transferCenter.confirmImport();
         const importWarning=document.getElementById('rhwTransferImportWarning')?.textContent||'';
         const merged=app.state.drafts.some(draft=>draft.id==='pr9-transfer-smoke');
@@ -739,7 +756,7 @@ def test_pr9_transfer_center(cdp, workspace, node):
         close?.focus();close?.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true}));
         const backwardContained=dialog?.contains(document.activeElement);
         return{
-          api:!!app.transferCenter,inspection,controls,imported:!!imported,importWarning,merged,currentKept,
+          api:!!app.transferCenter,inspection,controls,imported:!!imported,rolledBack,importWarning,merged,currentKept,
           dialogOpen:!document.getElementById('rhwTransferDialog')?.hidden,
           focusContained:Boolean(forwardContained&&backwardContained),
           privacy:(document.querySelector('.rhw-transfer-privacy')?.textContent||'').includes('PRIVATE FILE'),
@@ -772,11 +789,9 @@ def test_pr9_transfer_center(cdp, workspace, node):
           if(original){
             RHWV4.state.comms=original.current;
             RHWV4.state.drafts=original.drafts;
-            RHWV4.store.set(RHWV4.config.storageKeys.commsCurrent,original.current);
-            RHWV4.store.set(RHWV4.config.storageKeys.commsDrafts,original.drafts);
+            RHWV4.state.localSenders=original.senders;
+            original.disk.forEach(([key,value])=>value===null?localStorage.removeItem(key):localStorage.setItem(key,value));
             RHWV4.comms.renderDrafts();RHWV4.comms.renderForm();
-            RHWV4.store.get=original.store.get;
-            RHWV4.store.set=original.store.set;
           }
           delete window.__RHW_PR9_SMOKE_RESTORE__;
           return true;
@@ -787,7 +802,7 @@ def test_pr9_transfer_center(cdp, workspace, node):
         raise RuntimeError(f"PR9 Transfer Center mount/privacy failed: {result}")
     if not merge_controls or not all(control.get("checked") for control in merge_controls) or not replace_controls or any(control.get("checked") for control in replace_controls):
         raise RuntimeError(f"PR9 safe import defaults failed: {result}")
-    if not result.get("imported") or not result.get("merged") or not result.get("currentKept") or not result.get("inspection", {}).get("containsPrivateContent"):
+    if not result.get("imported") or not result.get("rolledBack") or not result.get("merged") or not result.get("currentKept") or not result.get("inspection", {}).get("containsPrivateContent"):
         raise RuntimeError(f"PR9 reviewed selective import failed: {result}")
     if any(layout.get("overflow", 0) > 2 or not layout.get("bottomSheet") or any(height < 43.5 for height in layout.get("controls", [])) for layout in layouts):
         raise RuntimeError(f"PR9 mobile bottom-sheet/touch failed: {layouts}")

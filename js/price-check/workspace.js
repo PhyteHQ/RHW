@@ -106,7 +106,7 @@
         </fieldset>
         <label for="priceCheckHauler">Hauler<select id="priceCheckHauler"><option value="auto">Auto · most units/hour</option></select></label>
       </div>
-      <p class="pricecheck-trip-note">One row per commodity. Sellers rank by estimated profit per hour for a round trip to RHW. If the RHW payout is unknown, we pick the lowest unit price needed for your target. Offers without an estimate show the lowest known NPC price.</p>
+      <p class="pricecheck-trip-note">One row per commodity. Estimated profit uses the load RHW can accept. With no delivery estimate, sellers rank by the lowest price needed to hit your target on a planned trip, then by NPC price.</p>
       <p class="pricecheck-trip-note" id="priceCheckTripStatus" role="status"></p>
       <p class="pricecheck-trip-note" id="priceCheckResultCount" role="status"></p>
       <div class="pricecheck-table-wrap"><table class="pricecheck-table">
@@ -216,6 +216,23 @@
     return [item.price_to_sell_to_base, item.sell_price, item.price_sell].map(finite).find(value => value !== null) ?? null;
   }
 
+  function rhwPurchaseLimit(item, payout) {
+    const base = typeof rhwBase !== 'undefined' ? rhwBase : null;
+    const stock = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
+    const { max } = apiStockBoundary(item);
+    const credits = firstFiniteApiStockValue(base, ['money', 'credits', 'base_money']);
+    const storage = firstFiniteApiStockValue(base, ['cargospace', 'cargo_space', 'cargo_space_left', 'storage_free']);
+    const volume = firstFiniteApiStockValue(item, ['original_volume']);
+    const limits = [
+      stock !== null && max !== null ? max - stock : null,
+      payout === 0 || credits === 0 ? 0 : credits !== null && payout !== null ? credits / payout : null,
+      storage === 0 ? 0 : storage !== null && volume > 0 ? storage / volume : null
+    ];
+    // A known hard stop can rule out a delivery even with other limits missing.
+    if (limits.some(limit => limit !== null && limit < 1)) return 0;
+    return limits.includes(null) ? null : Math.floor(Math.min(...limits));
+  }
+
   function marketCovers(scopeKey) {
     return state.marketCache.schema === MARKET_SCHEMA && state.marketCache.scope === scopeKey;
   }
@@ -265,17 +282,29 @@
         signal: controller.signal
       });
       if (!response.ok) throw new Error(`MARKET HTTP ${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data)) throw new Error('INVALID NPC MARKET RESPONSE');
-      return data;
+      return await response.json();
     } finally {
       window.clearTimeout(timeout);
     }
   }
 
+  function hasValidMarketShape(bases) {
+    if (!Array.isArray(bases) || (bases.length && !bases.some(base => Array.isArray(base?.market_goods)))) return false;
+    return bases.every(base => {
+      if (!itemId(base?.nickname)) return false;
+      const goods = base.market_goods;
+      if (goods == null) return true; // Some stations have no market.
+      return Array.isArray(goods) && goods.every(good => {
+        if (!itemId(good?.nickname) || (good.base_sells != null && typeof good.base_sells !== 'boolean')) return false;
+        return good.base_sells !== true || good.price_base_sells_for == null || finite(good.price_base_sells_for) !== null;
+      });
+    });
+  }
+
   function snapshotRoutes(bases) {
     const scope = manifestScope();
     if (!scope) return false;
+    if (!hasValidMarketShape(bases)) throw new Error('INVALID NPC MARKET RESPONSE');
     const offers = new Map();
     const fallbackIds = new Map();
     for (const base of bases) {
@@ -339,7 +368,7 @@
       if (state.marketCache.fetchedAt) {
         state.marketTone = 'warn';
         state.marketLabel = 'CACHED MARKET';
-        state.marketDetail = `LIVE REFRESH FAILED // SNAPSHOT ${new Date(state.marketCache.fetchedAt).toLocaleString('de-DE')}`;
+        state.marketDetail = `LIVE REFRESH FAILED // ${state.lastError} // SNAPSHOT ${new Date(state.marketCache.fetchedAt).toLocaleString('de-DE')}`;
       } else {
         state.marketTone = 'negative';
         state.marketLabel = 'MARKET UNAVAILABLE';
@@ -353,13 +382,14 @@
 
   function effectiveRow(route, rhw = rhwSnapshot(), item = manifestItem(manifestScope(), route.goodNickname, route.commodity)) {
     const payout = rhw.available ? rhwPrice(item) : null;
+    const purchaseLimit = rhw.available ? rhwPurchaseLimit(item, payout) : null;
     const live = finite(route.livePrice);
     const priceAt = state.marketCache.fetchedAt;
     const age = Date.now() - Date.parse(priceAt || '');
     const fresh = navigator.onLine !== false && state.receivedAt > 0 && age >= 0 && age < AUTO_REFRESH_MS * 2 && !state.lastError;
     const difference = live !== null && payout !== null ? payout - live : null;
     const tone = difference === null ? 'unknown' : (difference > 0 ? 'positive' : (difference < 0 ? 'negative' : 'neutral'));
-    return { route, live, payout, difference, tone, fresh, priceAt, rhw };
+    return { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw };
   }
 
   function statusMarkup(rows) {
@@ -432,7 +462,7 @@
   function hourlyEstimate(row) {
     const route = tripData?.trips[row.route.key];
     const quote = route && tripModule.quoteHourly(route.candidates, { hauler: state.hauler, quantity: state.quantity,
-      sourcePrice: row.live, payout: row.payout, target: state.hourlyTarget });
+      sourcePrice: row.live, payout: row.payout, target: state.hourlyTarget, purchaseLimit: row.purchaseLimit });
     if (quote) return { quote };
     if (row.live === null) return { reason: 'Source price unavailable' };
     if (tripRequest) return { reason: 'Checking round trip…' };
@@ -452,14 +482,21 @@
     return ((a.live ?? Infinity) - (b.live ?? Infinity)) || a.route.key.localeCompare(b.route.key);
   }
 
-  function bestRows(scope = manifestScope(), offers = marketRoutes(scope), rhw = rhwSnapshot()) {
+  function bestRows(scope = manifestScope(), offers = marketRoutes(scope), rhw = rhwSnapshot(), terms = []) {
     if (!scope) return [];
     const keyFor = item => itemId(item.nickname) || `name:${commodityKey(item)}`;
+    const matches = route => {
+      if (!terms.length) return true;
+      const text = normalize(`${route.commodity} ${route.source} ${route.system} ${route.goodNickname} ${route.sourceNickname} ${route.systemNickname || ''}`);
+      return terms.every(term => text.includes(term));
+    };
     const winners = new Map();
     for (const route of offers) {
       const item = manifestItem(scope, route.goodNickname, route.commodity);
+      const namedRoute = { ...route, commodity: displayName(item) };
+      if (!matches(namedRoute)) continue;
       const itemKey = keyFor(item);
-      const row = effectiveRow({ ...route, commodity: displayName(item) }, rhw, item);
+      const row = effectiveRow(namedRoute, rhw, item);
       row.itemKey = itemKey;
       row.estimate = hourlyEstimate(row);
       if (!winners.has(itemKey) || compareOffers(row, winners.get(itemKey)) < 0) winners.set(itemKey, row);
@@ -471,7 +508,7 @@
       if (winners.has(itemKey)) continue;
       const route = { key: itemKey, goodNickname: itemId(item.nickname), commodity: displayName(item),
         sourceNickname: '', source: '', system: '' };
-      winners.set(itemKey, { ...effectiveRow(route, rhw, item), itemKey, missingSource });
+      if (matches(route)) winners.set(itemKey, { ...effectiveRow(route, rhw, item), itemKey, missingSource });
     }
     return [...winners.values()];
   }
@@ -479,25 +516,32 @@
   function targetMarkup({ quote, reason }, fresh) {
     const label = `For ${money(state.hourlyTarget)}/h`;
     if (!quote) return `<span class="pricecheck-target"><small>${label}</small><small>${esc(reason)}</small></span>`;
-    return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b></span>`;
+    const delivery = quote.delivery;
+    const isPlanned = !delivery || quote.units !== delivery.units || quote.hauler !== delivery.hauler;
+    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('en-US')} units · ${esc(quote.ship)}</small>` : '';
+    return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b>${plannedLoad}</span>`;
   }
 
   function tripMarkup(quote) {
     if (!quote) return '';
-    const time = Math.ceil(quote.seconds);
-    return `<small class="pricecheck-trip">${esc(quote.ship)} · ${quote.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
+    const trip = quote.delivery || quote;
+    const time = Math.ceil(trip.seconds);
+    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
   }
 
   function rowMarkup(row) {
-    const { route, live, payout, difference, tone, fresh, priceAt, rhw } = row;
+    const { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw } = row;
     const stamp = Number.isFinite(Date.parse(priceAt || '')) ? new Date(priceAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'TIME UNKNOWN';
     const liveCopy = live === null ? 'SOURCE PRICE UNAVAILABLE' : `${fresh ? 'LIVE' : 'CACHED'} · ${stamp}`;
     const payoutCopy = payout === null ? (rhw.available ? 'RHW PRICE UNAVAILABLE' : 'RHW DATA UNAVAILABLE') : money(payout);
     const payoutStatus = payout === null ? '' : `<small class="${rhw.stale ? '' : 'pricecheck-current'}">${rhw.stale ? 'RHW CACHED' : 'CURRENT RHW BUY'}</small>`;
-    const total = state.quantity && difference !== null ? `<small class="pricecheck-total"><b>${signedMoney(difference * state.quantity)}</b> total for ${state.quantity.toLocaleString('en-US')}</small>` : '';
     const estimate = route.sourceNickname ? row.estimate ?? hourlyEstimate(row) : null;
+    const delivery = estimate?.quote?.delivery;
+    const total = state.quantity && delivery && difference !== null
+      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('en-US')}</small>` : '';
     const hourly = estimate?.quote?.currentRate;
     const hourlyCopy = hourly == null ? '' : `<small class="pricecheck-hourly" title="Estimated trader profit at the current RHW payout">Est. <b>${signedMoney(hourly)}/h</b></small>`;
+    const intake = purchaseLimit === 0 ? 'RHW can take 0 units' : purchaseLimit === null ? 'RHW intake unknown' : '';
     const comparison = estimate?.quote ? tripMarkup(estimate.quote)
       : (live !== null ? '<small>Lowest known NPC price</small>' : '');
     const source = route.sourceNickname
@@ -508,7 +552,7 @@
       <td class="pricecheck-source-cell"><span class="pricecheck-mobile-label">SOURCE</span><span class="pricecheck-source">${source}</span></td>
       <td class="pricecheck-price-cell"><span class="pricecheck-mobile-label">NPC PRICE</span><div class="pricecheck-price-quote"><strong class="pricecheck-source-price">${money(live)}</strong>${estimate ? `<small class="pricecheck-live">${liveCopy}</small>` : ''}</div></td>
       <td class="pricecheck-payout-cell"><span class="pricecheck-mobile-label">RHW PAYS</span><span class="pricecheck-payout"><strong>${payoutCopy}</strong>${payoutStatus}</span>${estimate ? targetMarkup(estimate, fresh) : ''}</td>
-      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${hourlyCopy}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
+      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${hourlyCopy}${estimate && intake ? `<small class="pricecheck-estimate">${intake}</small>` : ''}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
     </tr>`;
   }
 
@@ -527,12 +571,7 @@
   }
 
   function renderResults(rowsNode, rows, scope) {
-    const terms = state.query.split(' ').filter(Boolean);
-    const results = rows.filter(({ route }) => {
-      if (!terms.length) return true;
-      const text = normalize(`${route.commodity} ${route.source} ${route.system} ${route.goodNickname} ${route.sourceNickname}`);
-      return terms.every(term => text.includes(term));
-    }).sort(compareRows);
+    const results = rows.sort(compareRows);
     const count = document.getElementById('priceCheckResultCount');
     const summary = !scope ? 'Waiting for the RHW Full Manifest.'
       : state.query ? `${results.length.toLocaleString('en-US')} matching commodities`
@@ -580,7 +619,8 @@
     if (tripStatus && tripStatus.textContent !== tripCopy) tripStatus.textContent = tripCopy;
     const status = statusMarkup(rows);
     if (grid.innerHTML !== status) grid.innerHTML = status;
-    renderResults(rowsNode, rows, scope);
+    const results = state.query ? bestRows(scope, offers, rhw, state.query.split(' ')) : rows;
+    renderResults(rowsNode, results, scope);
 
     const parts = [scope ? state.marketLabel : 'AWAITING RHW FULL MANIFEST'];
     if (scope && state.marketCache.fetchedAt && !marketCovers(scope.key)) parts.push('PARTIAL SNAPSHOT');

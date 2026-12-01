@@ -104,6 +104,15 @@ const custom = app.storage.normalizeState({
 const customCode = app.comms.buildBbcode(custom);
 assert.ok(customCode.includes(longRecipient) && customCode.includes('Custom Sender') && customCode.includes('Docking Officer'));
 assert.ok(customCode.includes('Custom footer line') && customCode.includes('SECURE TRANSMISSION · CROWN RESTRICTED'));
+for (const signatureTitle of ['', '  ', undefined]) {
+  const untitled = app.storage.snapshotSender(app.storage.normalizeState({
+    ...custom, signatureTitle, senderSnapshotTitle: 'Previously Selected Role'
+  }));
+  assert.equal(untitled.senderSnapshotTitle, '', 'An empty custom title replaces the previous snapshot title');
+  const code = app.comms.buildBbcode(untitled);
+  assert.match(code, /Custom Sender/);
+  assert.doesNotMatch(code, /Previously Selected Role|Chief Executive Officer/);
+}
 
 const lifecycle = context.createRhwLifecycle();
 const calls = [];

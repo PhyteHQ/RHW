@@ -174,6 +174,18 @@
     return false;
   };
 
+  function serializeStoredValue(key, value) {
+    // Material prices belong to the current session unless explicitly saved
+    // as a named profile.
+    if (key === app.config.storageKeys.calculatorState && value && typeof value === 'object') {
+      value = { ...value };
+      delete value.materialPrices;
+      delete value.materialPriceSources;
+      delete value.altSelections;
+    }
+    return JSON.stringify(value);
+  }
+
   app.store = {
     get(key, fallback = null) {
       let raw;
@@ -193,20 +205,66 @@
     },
     set(key, value) {
       try {
-        // Material prices belong to the current session unless explicitly saved
-        // as a named profile. Enforce this at the single storage boundary.
-        let stored = value;
-        if (key === app.config.storageKeys.calculatorState && value && typeof value === 'object') {
-          stored = { ...value };
-          delete stored.materialPrices;
-          delete stored.materialPriceSources;
-          delete stored.altSelections;
-        }
-        localStorage.setItem(key, JSON.stringify(stored));
+        localStorage.setItem(key, serializeStoredValue(key, value));
         return true;
       } catch (error) {
         return app.reportStorageFailure('Save', key, error);
       }
+    },
+    batch(prepare) {
+      const previous = new Map();
+      const pending = new Map();
+      const readRaw = key => {
+        if (!previous.has(key)) {
+          try { previous.set(key, localStorage.getItem(key)); }
+          catch (error) {
+            app.reportStorageFailure('Backup import read', key, error);
+            throw new Error(`LOCAL STORAGE READ FAILED: ${key} // NOTHING IMPORTED`);
+          }
+        }
+        return previous.get(key);
+      };
+      const result = prepare({
+        get(key, fallback = null) {
+          const raw = readRaw(key);
+          if (raw === null) return fallback;
+          try { return JSON.parse(raw); }
+          catch { throw new Error(`INVALID LOCAL STORAGE DATA: ${key} // NOTHING IMPORTED`); }
+        },
+        set(key, value) {
+          pending.set(key, { key, before: readRaw(key), after: serializeStoredValue(key, value) });
+        }
+      });
+      const sizeChange = ({ key, before, after }) => before === null ? key.length + after.length : after.length - before.length;
+      const writes = [...pending.values()].filter(({ before, after }) => before !== after)
+        .sort((a, b) => sizeChange(a) - sizeChange(b));
+      const applied = [];
+      let failedKey;
+      try {
+        for (const change of writes) {
+          failedKey = change.key;
+          if (localStorage.getItem(change.key) !== change.before) throw new Error('LOCAL DATA CHANGED DURING IMPORT');
+          localStorage.setItem(change.key, change.after);
+          applied.push(change);
+        }
+      } catch (error) {
+        const unrestored = [];
+        // Reverse the successful writes to return through states that fit the
+        // quota. Preserve edits made by another tab while the import ran.
+        for (const { key, before, after } of applied.reverse()) {
+          try {
+            const current = localStorage.getItem(key);
+            if (current === before) continue;
+            if (current !== after) throw new Error('LOCAL DATA CHANGED DURING IMPORT');
+            if (before === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, before);
+          } catch { unrestored.push(key); }
+        }
+        app.reportStorageFailure('Backup import', failedKey, error);
+        const outcome = unrestored.length ? `RESTORE FAILED FOR ${unrestored.join(', ')} // RELOAD TO CHECK SAVED DATA` : 'NOTHING IMPORTED';
+        throw new Error(`LOCAL STORAGE WRITE FAILED: ${failedKey} // ${outcome}`);
+      }
+      return result;
     },
     remove(key) {
       try {

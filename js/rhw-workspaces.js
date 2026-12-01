@@ -420,6 +420,18 @@ const RHW_APP_CONFIG = Object.freeze({
     return false;
   };
 
+  function serializeStoredValue(key, value) {
+    // Material prices belong to the current session unless explicitly saved
+    // as a named profile.
+    if (key === app.config.storageKeys.calculatorState && value && typeof value === 'object') {
+      value = { ...value };
+      delete value.materialPrices;
+      delete value.materialPriceSources;
+      delete value.altSelections;
+    }
+    return JSON.stringify(value);
+  }
+
   app.store = {
     get(key, fallback = null) {
       let raw;
@@ -439,20 +451,66 @@ const RHW_APP_CONFIG = Object.freeze({
     },
     set(key, value) {
       try {
-        // Material prices belong to the current session unless explicitly saved
-        // as a named profile. Enforce this at the single storage boundary.
-        let stored = value;
-        if (key === app.config.storageKeys.calculatorState && value && typeof value === 'object') {
-          stored = { ...value };
-          delete stored.materialPrices;
-          delete stored.materialPriceSources;
-          delete stored.altSelections;
-        }
-        localStorage.setItem(key, JSON.stringify(stored));
+        localStorage.setItem(key, serializeStoredValue(key, value));
         return true;
       } catch (error) {
         return app.reportStorageFailure('Save', key, error);
       }
+    },
+    batch(prepare) {
+      const previous = new Map();
+      const pending = new Map();
+      const readRaw = key => {
+        if (!previous.has(key)) {
+          try { previous.set(key, localStorage.getItem(key)); }
+          catch (error) {
+            app.reportStorageFailure('Backup import read', key, error);
+            throw new Error(`LOCAL STORAGE READ FAILED: ${key} // NOTHING IMPORTED`);
+          }
+        }
+        return previous.get(key);
+      };
+      const result = prepare({
+        get(key, fallback = null) {
+          const raw = readRaw(key);
+          if (raw === null) return fallback;
+          try { return JSON.parse(raw); }
+          catch { throw new Error(`INVALID LOCAL STORAGE DATA: ${key} // NOTHING IMPORTED`); }
+        },
+        set(key, value) {
+          pending.set(key, { key, before: readRaw(key), after: serializeStoredValue(key, value) });
+        }
+      });
+      const sizeChange = ({ key, before, after }) => before === null ? key.length + after.length : after.length - before.length;
+      const writes = [...pending.values()].filter(({ before, after }) => before !== after)
+        .sort((a, b) => sizeChange(a) - sizeChange(b));
+      const applied = [];
+      let failedKey;
+      try {
+        for (const change of writes) {
+          failedKey = change.key;
+          if (localStorage.getItem(change.key) !== change.before) throw new Error('LOCAL DATA CHANGED DURING IMPORT');
+          localStorage.setItem(change.key, change.after);
+          applied.push(change);
+        }
+      } catch (error) {
+        const unrestored = [];
+        // Reverse the successful writes to return through states that fit the
+        // quota. Preserve edits made by another tab while the import ran.
+        for (const { key, before, after } of applied.reverse()) {
+          try {
+            const current = localStorage.getItem(key);
+            if (current === before) continue;
+            if (current !== after) throw new Error('LOCAL DATA CHANGED DURING IMPORT');
+            if (before === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, before);
+          } catch { unrestored.push(key); }
+        }
+        app.reportStorageFailure('Backup import', failedKey, error);
+        const outcome = unrestored.length ? `RESTORE FAILED FOR ${unrestored.join(', ')} // RELOAD TO CHECK SAVED DATA` : 'NOTHING IMPORTED';
+        throw new Error(`LOCAL STORAGE WRITE FAILED: ${failedKey} // ${outcome}`);
+      }
+      return result;
     },
     remove(key) {
       try {
@@ -723,8 +781,8 @@ const RHW_APP_CONFIG = Object.freeze({
     const stored = app.store.get(KEY, []);
     return uniqueOrders(Array.isArray(stored) ? stored : []);
   }
-  function prepareImport(raw) {
-    const next = uniqueOrders([...snapshot(), ...(Array.isArray(raw) ? raw : [])]);
+  function prepareImport(raw, existing = snapshot()) {
+    const next = uniqueOrders([...(Array.isArray(existing) ? existing : []), ...(Array.isArray(raw) ? raw : [])]);
     if (next.length > 100) throw new Error('ARCHIVE IMPORT EXCEEDS 100 ENTRIES. NOTHING IMPORTED.');
     return next;
   }
@@ -781,6 +839,7 @@ const RHW_APP_CONFIG = Object.freeze({
     Object.keys(fallback).forEach(key => {
       if (typeof raw[key] === 'string') state[key] = raw[key];
     });
+    if (state.senderKey === '__custom__' && typeof raw.signatureTitle !== 'string') state.signatureTitle = '';
     if (!app.config.templates.some(template => template.key === state.templateKey)) state.templateKey = fallback.templateKey;
     if (state.classification === 'RHW OFFICIAL') state.classification = fallback.classification;
     if (state.footerMotto === LEGACY_FOOTER_MOTTO) state.footerMotto = fallback.footerMotto;
@@ -804,23 +863,23 @@ const RHW_APP_CONFIG = Object.freeze({
     };
   }
 
-  function senderByKey(key) {
+  function senderByKey(key, localSenders = app.state.localSenders) {
     const builtIn = app.config.senders.find(sender => sender.key === key);
     if (builtIn) return { ...builtIn, source: 'BUILT-IN' };
-    const local = app.state.localSenders.find(sender => sender.key === key);
+    const local = localSenders.find(sender => sender.key === key);
     return local ? { ...local, source: 'LOCAL' } : null;
   }
 
-  function resolveSender(state = app.state.comms) {
+  function resolveSender(state = app.state.comms, localSenders = app.state.localSenders) {
     if (!state) return { name: '', title: '', organisation: '' };
     if (state.senderKey === '__custom__') {
       return {
-        name: state.customSenderName?.trim() || state.senderSnapshotName?.trim() || 'UNASSIGNED SENDER',
-        title: state.signatureTitle?.trim() || state.senderSnapshotTitle?.trim() || '',
+        name: state.customSenderName?.trim() || 'UNASSIGNED SENDER',
+        title: state.signatureTitle?.trim() || '',
         organisation: ''
       };
     }
-    const sender = senderByKey(state.senderKey);
+    const sender = senderByKey(state.senderKey, localSenders);
     if (sender) return sender;
     return {
       name: state.senderSnapshotName?.trim() || 'UNASSIGNED SENDER',
@@ -829,16 +888,16 @@ const RHW_APP_CONFIG = Object.freeze({
     };
   }
 
-  function snapshotSender(state) {
-    const sender = resolveSender(state);
-    state.senderSnapshotName = sender.name || state.senderSnapshotName || '';
-    state.senderSnapshotTitle = sender.title || state.senderSnapshotTitle || '';
+  function snapshotSender(state, localSenders) {
+    const sender = resolveSender(state, localSenders);
+    state.senderSnapshotName = sender.name || '';
+    state.senderSnapshotTitle = sender.title || '';
     return state;
   }
 
-  function normalizeDraft(raw) {
+  function normalizeDraft(raw, localSenders) {
     if (!raw || typeof raw !== 'object' || !raw.id) return null;
-    const state = snapshotSender(normalizeState(raw.state));
+    const state = snapshotSender(normalizeState(raw.state), localSenders);
     return {
       id: String(raw.id),
       name: String(raw.name || state.draftName || state.subject || 'Transmission').trim(),
@@ -919,7 +978,7 @@ const RHW_APP_CONFIG = Object.freeze({
       changed = true;
       return { ...draft, state: { ...draft.state,
         senderSnapshotName: sender.name || draft.state.senderSnapshotName || '',
-        senderSnapshotTitle: sender.title || draft.state.senderSnapshotTitle || '' } };
+        senderSnapshotTitle: sender.title || '' } };
     });
     if (changed) {
       if (app.store.set(keys.commsDrafts, nextDrafts) === false) return false;
@@ -928,7 +987,7 @@ const RHW_APP_CONFIG = Object.freeze({
     if (app.state.comms?.senderKey === sender.key) {
       const nextCurrent = { ...app.state.comms,
         senderSnapshotName: sender.name || app.state.comms.senderSnapshotName || '',
-        senderSnapshotTitle: sender.title || app.state.comms.senderSnapshotTitle || '' };
+        senderSnapshotTitle: sender.title || '' };
       if (app.store.set(keys.commsCurrent, nextCurrent) === false) return false;
       app.state.comms = nextCurrent;
     }
@@ -963,10 +1022,6 @@ const RHW_APP_CONFIG = Object.freeze({
   const transferSectionKeys = Object.freeze([
     'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
   ]);
-
-  function requireStored(key, value) {
-    if (!app.store.set(key, value)) throw new Error(`LOCAL STORAGE WRITE FAILED: ${key}`);
-  }
 
   function portablePreferences() {
     return Object.fromEntries(preferenceKeys.map(name => [name, app.store.get(keys[name], null)]));
@@ -1015,57 +1070,53 @@ const RHW_APP_CONFIG = Object.freeze({
     const incomingOverrides = version >= 5 && includes('priceCheckOverrides') && raw.priceCheckOverrides
       ? app.pricecheck.normalizeOverrides(raw.priceCheckOverrides) : null;
 
-    // Check the merged queue before applying ANY selected backup section.
-    if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
-      if (!app.legacyArchive?.prepareImport) throw new Error('LEGACY ARCHIVE NOT READY // RETRY IMPORT AFTER STARTUP');
-      app.legacyArchive.prepareImport(raw.productionOrders);
-    }
-
-    if (includes('senders')) {
-      const incomingSenders = (Array.isArray(raw.localSenders) ? raw.localSenders : []).map(normalizeSender).filter(Boolean);
-      const next = mergeByKey(app.state.localSenders, incomingSenders, sender => sender.key);
-      requireStored(keys.localSenders, next);
-      app.state.localSenders = next;
-    }
-    if (includes('drafts')) {
-      const incomingDrafts = (Array.isArray(raw.drafts) ? raw.drafts : []).map(normalizeDraft).filter(Boolean);
-      const next = mergeByKey(app.state.drafts, incomingDrafts, draft => draft.id);
-      requireStored(keys.commsDrafts, next);
-      app.state.drafts = next;
-    }
-
-    if (includes('current') && raw.current && typeof raw.current === 'object') {
-      const incomingCurrent = snapshotSender(normalizeState(raw.current));
-      const valid = incomingCurrent.senderKey === '__custom__' || Boolean(senderByKey(incomingCurrent.senderKey));
-      if (!valid && !incomingCurrent.senderSnapshotName) incomingCurrent.senderKey = app.config.senders[0].key;
-      requireStored(keys.commsCurrent, incomingCurrent);
-      app.state.comms = incomingCurrent;
-    }
-
-    if (version >= 2) {
-      if (includes('priceProfiles') && Array.isArray(raw.priceProfiles)) {
-        const storedProfiles = app.store.get(keys.calculatorPriceProfiles, []);
-        const existingProfiles = Array.isArray(storedProfiles) ? storedProfiles : [];
-        const incomingProfiles = raw.priceProfiles.filter(profile => profile && typeof profile === 'object' && profile.id);
-        requireStored(keys.calculatorPriceProfiles, mergeByKey(existingProfiles, incomingProfiles, profile => String(profile.id || '')));
+    const list = value => Array.isArray(value) ? value : [];
+    const { composer, overrides } = app.store.batch(({ get, set }) => {
+      const composer = {};
+      const storedSenders = includes('senders') || includes('drafts') || includes('current')
+        ? list(get(keys.localSenders, app.state.localSenders)).map(normalizeSender).filter(Boolean) : [];
+      if (includes('senders')) {
+        const incoming = list(raw.localSenders).map(normalizeSender).filter(Boolean);
+        composer.localSenders = mergeByKey(storedSenders, incoming, sender => sender.key);
+        set(keys.localSenders, composer.localSenders);
       }
-      if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') requireStored(keys.shipyardPlanner, raw.shipyardPlanner);
-      if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
-        preferenceKeys.forEach(name => {
-          const value = raw.preferences[name];
-          if (value !== undefined && value !== null) {
-            requireStored(keys[name], value);
-          }
-        });
+      const senders = composer.localSenders || storedSenders;
+      if (includes('drafts')) {
+        const existing = list(get(keys.commsDrafts, app.state.drafts))
+          .map(draft => normalizeDraft(draft, storedSenders)).filter(Boolean);
+        const incoming = list(raw.drafts).map(draft => normalizeDraft(draft, senders)).filter(Boolean);
+        composer.drafts = mergeByKey(existing, incoming, draft => draft.id);
+        set(keys.commsDrafts, composer.drafts);
       }
-      if (includes('newswireDraft') && raw.newswireDraft && typeof raw.newswireDraft === 'object') {
-        requireStored(keys.newswireManagerDraft, raw.newswireDraft);
+      if (includes('current') && raw.current && typeof raw.current === 'object') {
+        composer.comms = snapshotSender(normalizeState(raw.current), senders);
+        set(keys.commsCurrent, composer.comms);
       }
-    }
-    if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
-      app.legacyArchive.importOrders(raw.productionOrders);
-    }
-    if (incomingOverrides) app.pricecheck.importOverrides(incomingOverrides);
+      if (version >= 2) {
+        if (includes('priceProfiles') && Array.isArray(raw.priceProfiles)) {
+          const existing = list(get(keys.calculatorPriceProfiles, [])).filter(profile => profile?.id);
+          const incoming = raw.priceProfiles.filter(profile => profile?.id);
+          set(keys.calculatorPriceProfiles, mergeByKey(existing, incoming, profile => String(profile.id)));
+        }
+        if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') set(keys.shipyardPlanner, raw.shipyardPlanner);
+        if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
+          preferenceKeys.forEach(name => {
+            const value = raw.preferences[name];
+            if (value !== undefined && value !== null) set(keys[name], value);
+          });
+        }
+        if (includes('newswireDraft') && raw.newswireDraft && typeof raw.newswireDraft === 'object') set(keys.newswireManagerDraft, raw.newswireDraft);
+      }
+      if (version >= 3 && includes('productionOrders') && Array.isArray(raw.productionOrders)) {
+        if (!app.legacyArchive?.prepareImport) throw new Error('LEGACY ARCHIVE NOT READY // RETRY IMPORT AFTER STARTUP');
+        set(keys.productionOrders, app.legacyArchive.prepareImport(raw.productionOrders, get(keys.productionOrders, [])));
+      }
+      const overrides = incomingOverrides && { ...get(keys.priceCheckOverrides, {}), ...incomingOverrides };
+      if (overrides) set(keys.priceCheckOverrides, overrides);
+      return { composer, overrides };
+    });
+    Object.assign(app.state, composer);
+    if (overrides) app.pricecheck.state.overrides = overrides;
     return {
       drafts: app.state.drafts.length,
       senders: app.state.localSenders.length,
@@ -1116,7 +1167,7 @@ const RHW_APP_CONFIG = Object.freeze({
     init() {
       const senders = storedList(keys.localSenders), drafts = storedList(keys.commsDrafts);
       app.state.localSenders = senders.entries.map(normalizeSender).filter(Boolean);
-      app.state.drafts = drafts.entries.map(normalizeDraft).filter(Boolean);
+      app.state.drafts = drafts.entries.map(draft => normalizeDraft(draft)).filter(Boolean);
       app.state.comms = snapshotSender(normalizeState(app.store.get(keys.commsCurrent, null)));
       if (senders.writable) saveLocalSenders();
       if (drafts.writable) saveDrafts();
@@ -5996,22 +6047,23 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (warning) warning.textContent = 'SELECT AT LEAST ONE SECTION OR CANCEL THE IMPORT.';
       return false;
     }
+    let result;
     try {
-      const result = app.storage.importPayload(state.payload, { sections });
-      app.comms?.renderDrafts?.();
-      app.comms?.renderSenderRegistry?.();
-      app.comms?.renderForm?.();
-      closePreview();
-      setStatus(`IMPORT COMPLETE // ${sections.length} SECTIONS REVIEWED`, 'good');
-      app.notify(`PRIVATE BACKUP IMPORTED // ${sections.length} SECTIONS`);
-      window.dispatchEvent(new CustomEvent('rhw:transfer-imported', { detail: { sections, result } }));
-      return result;
+      result = app.storage.importPayload(state.payload, { sections });
     } catch (error) {
       const message = `IMPORT FAILED // ${String(error?.message || 'INVALID BACKUP').toUpperCase()}`;
       if (warning) warning.textContent = message;
       app.notify(message, 'danger');
       return false;
     }
+    closePreview();
+    setStatus(`IMPORT COMPLETE // ${sections.length} SECTIONS REVIEWED`, 'good');
+    app.notify(`PRIVATE BACKUP IMPORTED // ${sections.length} SECTIONS`);
+    app.comms?.renderDrafts?.();
+    app.comms?.renderSenderRegistry?.();
+    app.comms?.renderForm?.();
+    window.dispatchEvent(new CustomEvent('rhw:transfer-imported', { detail: { sections, result } }));
+    return result;
   }
 
   function selfTest() {
@@ -7986,7 +8038,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         </fieldset>
         <label for="priceCheckHauler">Hauler<select id="priceCheckHauler"><option value="auto">Auto · most units/hour</option></select></label>
       </div>
-      <p class="pricecheck-trip-note">One row per commodity. Sellers rank by estimated profit per hour for a round trip to RHW. If the RHW payout is unknown, we pick the lowest unit price needed for your target. Offers without an estimate show the lowest known NPC price.</p>
+      <p class="pricecheck-trip-note">One row per commodity. Estimated profit uses the load RHW can accept. With no delivery estimate, sellers rank by the lowest price needed to hit your target on a planned trip, then by NPC price.</p>
       <p class="pricecheck-trip-note" id="priceCheckTripStatus" role="status"></p>
       <p class="pricecheck-trip-note" id="priceCheckResultCount" role="status"></p>
       <div class="pricecheck-table-wrap"><table class="pricecheck-table">
@@ -8096,6 +8148,23 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return [item.price_to_sell_to_base, item.sell_price, item.price_sell].map(finite).find(value => value !== null) ?? null;
   }
 
+  function rhwPurchaseLimit(item, payout) {
+    const base = typeof rhwBase !== 'undefined' ? rhwBase : null;
+    const stock = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
+    const { max } = apiStockBoundary(item);
+    const credits = firstFiniteApiStockValue(base, ['money', 'credits', 'base_money']);
+    const storage = firstFiniteApiStockValue(base, ['cargospace', 'cargo_space', 'cargo_space_left', 'storage_free']);
+    const volume = firstFiniteApiStockValue(item, ['original_volume']);
+    const limits = [
+      stock !== null && max !== null ? max - stock : null,
+      payout === 0 || credits === 0 ? 0 : credits !== null && payout !== null ? credits / payout : null,
+      storage === 0 ? 0 : storage !== null && volume > 0 ? storage / volume : null
+    ];
+    // A known hard stop can rule out a delivery even with other limits missing.
+    if (limits.some(limit => limit !== null && limit < 1)) return 0;
+    return limits.includes(null) ? null : Math.floor(Math.min(...limits));
+  }
+
   function marketCovers(scopeKey) {
     return state.marketCache.schema === MARKET_SCHEMA && state.marketCache.scope === scopeKey;
   }
@@ -8145,17 +8214,29 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         signal: controller.signal
       });
       if (!response.ok) throw new Error(`MARKET HTTP ${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data)) throw new Error('INVALID NPC MARKET RESPONSE');
-      return data;
+      return await response.json();
     } finally {
       window.clearTimeout(timeout);
     }
   }
 
+  function hasValidMarketShape(bases) {
+    if (!Array.isArray(bases) || (bases.length && !bases.some(base => Array.isArray(base?.market_goods)))) return false;
+    return bases.every(base => {
+      if (!itemId(base?.nickname)) return false;
+      const goods = base.market_goods;
+      if (goods == null) return true; // Some stations have no market.
+      return Array.isArray(goods) && goods.every(good => {
+        if (!itemId(good?.nickname) || (good.base_sells != null && typeof good.base_sells !== 'boolean')) return false;
+        return good.base_sells !== true || good.price_base_sells_for == null || finite(good.price_base_sells_for) !== null;
+      });
+    });
+  }
+
   function snapshotRoutes(bases) {
     const scope = manifestScope();
     if (!scope) return false;
+    if (!hasValidMarketShape(bases)) throw new Error('INVALID NPC MARKET RESPONSE');
     const offers = new Map();
     const fallbackIds = new Map();
     for (const base of bases) {
@@ -8219,7 +8300,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (state.marketCache.fetchedAt) {
         state.marketTone = 'warn';
         state.marketLabel = 'CACHED MARKET';
-        state.marketDetail = `LIVE REFRESH FAILED // SNAPSHOT ${new Date(state.marketCache.fetchedAt).toLocaleString('de-DE')}`;
+        state.marketDetail = `LIVE REFRESH FAILED // ${state.lastError} // SNAPSHOT ${new Date(state.marketCache.fetchedAt).toLocaleString('de-DE')}`;
       } else {
         state.marketTone = 'negative';
         state.marketLabel = 'MARKET UNAVAILABLE';
@@ -8233,13 +8314,14 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function effectiveRow(route, rhw = rhwSnapshot(), item = manifestItem(manifestScope(), route.goodNickname, route.commodity)) {
     const payout = rhw.available ? rhwPrice(item) : null;
+    const purchaseLimit = rhw.available ? rhwPurchaseLimit(item, payout) : null;
     const live = finite(route.livePrice);
     const priceAt = state.marketCache.fetchedAt;
     const age = Date.now() - Date.parse(priceAt || '');
     const fresh = navigator.onLine !== false && state.receivedAt > 0 && age >= 0 && age < AUTO_REFRESH_MS * 2 && !state.lastError;
     const difference = live !== null && payout !== null ? payout - live : null;
     const tone = difference === null ? 'unknown' : (difference > 0 ? 'positive' : (difference < 0 ? 'negative' : 'neutral'));
-    return { route, live, payout, difference, tone, fresh, priceAt, rhw };
+    return { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw };
   }
 
   function statusMarkup(rows) {
@@ -8312,7 +8394,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function hourlyEstimate(row) {
     const route = tripData?.trips[row.route.key];
     const quote = route && tripModule.quoteHourly(route.candidates, { hauler: state.hauler, quantity: state.quantity,
-      sourcePrice: row.live, payout: row.payout, target: state.hourlyTarget });
+      sourcePrice: row.live, payout: row.payout, target: state.hourlyTarget, purchaseLimit: row.purchaseLimit });
     if (quote) return { quote };
     if (row.live === null) return { reason: 'Source price unavailable' };
     if (tripRequest) return { reason: 'Checking round trip…' };
@@ -8332,14 +8414,21 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return ((a.live ?? Infinity) - (b.live ?? Infinity)) || a.route.key.localeCompare(b.route.key);
   }
 
-  function bestRows(scope = manifestScope(), offers = marketRoutes(scope), rhw = rhwSnapshot()) {
+  function bestRows(scope = manifestScope(), offers = marketRoutes(scope), rhw = rhwSnapshot(), terms = []) {
     if (!scope) return [];
     const keyFor = item => itemId(item.nickname) || `name:${commodityKey(item)}`;
+    const matches = route => {
+      if (!terms.length) return true;
+      const text = normalize(`${route.commodity} ${route.source} ${route.system} ${route.goodNickname} ${route.sourceNickname} ${route.systemNickname || ''}`);
+      return terms.every(term => text.includes(term));
+    };
     const winners = new Map();
     for (const route of offers) {
       const item = manifestItem(scope, route.goodNickname, route.commodity);
+      const namedRoute = { ...route, commodity: displayName(item) };
+      if (!matches(namedRoute)) continue;
       const itemKey = keyFor(item);
-      const row = effectiveRow({ ...route, commodity: displayName(item) }, rhw, item);
+      const row = effectiveRow(namedRoute, rhw, item);
       row.itemKey = itemKey;
       row.estimate = hourlyEstimate(row);
       if (!winners.has(itemKey) || compareOffers(row, winners.get(itemKey)) < 0) winners.set(itemKey, row);
@@ -8351,7 +8440,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (winners.has(itemKey)) continue;
       const route = { key: itemKey, goodNickname: itemId(item.nickname), commodity: displayName(item),
         sourceNickname: '', source: '', system: '' };
-      winners.set(itemKey, { ...effectiveRow(route, rhw, item), itemKey, missingSource });
+      if (matches(route)) winners.set(itemKey, { ...effectiveRow(route, rhw, item), itemKey, missingSource });
     }
     return [...winners.values()];
   }
@@ -8359,25 +8448,32 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function targetMarkup({ quote, reason }, fresh) {
     const label = `For ${money(state.hourlyTarget)}/h`;
     if (!quote) return `<span class="pricecheck-target"><small>${label}</small><small>${esc(reason)}</small></span>`;
-    return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b></span>`;
+    const delivery = quote.delivery;
+    const isPlanned = !delivery || quote.units !== delivery.units || quote.hauler !== delivery.hauler;
+    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('en-US')} units · ${esc(quote.ship)}</small>` : '';
+    return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b>${plannedLoad}</span>`;
   }
 
   function tripMarkup(quote) {
     if (!quote) return '';
-    const time = Math.ceil(quote.seconds);
-    return `<small class="pricecheck-trip">${esc(quote.ship)} · ${quote.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
+    const trip = quote.delivery || quote;
+    const time = Math.ceil(trip.seconds);
+    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
   }
 
   function rowMarkup(row) {
-    const { route, live, payout, difference, tone, fresh, priceAt, rhw } = row;
+    const { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw } = row;
     const stamp = Number.isFinite(Date.parse(priceAt || '')) ? new Date(priceAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'TIME UNKNOWN';
     const liveCopy = live === null ? 'SOURCE PRICE UNAVAILABLE' : `${fresh ? 'LIVE' : 'CACHED'} · ${stamp}`;
     const payoutCopy = payout === null ? (rhw.available ? 'RHW PRICE UNAVAILABLE' : 'RHW DATA UNAVAILABLE') : money(payout);
     const payoutStatus = payout === null ? '' : `<small class="${rhw.stale ? '' : 'pricecheck-current'}">${rhw.stale ? 'RHW CACHED' : 'CURRENT RHW BUY'}</small>`;
-    const total = state.quantity && difference !== null ? `<small class="pricecheck-total"><b>${signedMoney(difference * state.quantity)}</b> total for ${state.quantity.toLocaleString('en-US')}</small>` : '';
     const estimate = route.sourceNickname ? row.estimate ?? hourlyEstimate(row) : null;
+    const delivery = estimate?.quote?.delivery;
+    const total = state.quantity && delivery && difference !== null
+      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('en-US')}</small>` : '';
     const hourly = estimate?.quote?.currentRate;
     const hourlyCopy = hourly == null ? '' : `<small class="pricecheck-hourly" title="Estimated trader profit at the current RHW payout">Est. <b>${signedMoney(hourly)}/h</b></small>`;
+    const intake = purchaseLimit === 0 ? 'RHW can take 0 units' : purchaseLimit === null ? 'RHW intake unknown' : '';
     const comparison = estimate?.quote ? tripMarkup(estimate.quote)
       : (live !== null ? '<small>Lowest known NPC price</small>' : '');
     const source = route.sourceNickname
@@ -8388,7 +8484,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       <td class="pricecheck-source-cell"><span class="pricecheck-mobile-label">SOURCE</span><span class="pricecheck-source">${source}</span></td>
       <td class="pricecheck-price-cell"><span class="pricecheck-mobile-label">NPC PRICE</span><div class="pricecheck-price-quote"><strong class="pricecheck-source-price">${money(live)}</strong>${estimate ? `<small class="pricecheck-live">${liveCopy}</small>` : ''}</div></td>
       <td class="pricecheck-payout-cell"><span class="pricecheck-mobile-label">RHW PAYS</span><span class="pricecheck-payout"><strong>${payoutCopy}</strong>${payoutStatus}</span>${estimate ? targetMarkup(estimate, fresh) : ''}</td>
-      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${hourlyCopy}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
+      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${hourlyCopy}${estimate && intake ? `<small class="pricecheck-estimate">${intake}</small>` : ''}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
     </tr>`;
   }
 
@@ -8407,12 +8503,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   function renderResults(rowsNode, rows, scope) {
-    const terms = state.query.split(' ').filter(Boolean);
-    const results = rows.filter(({ route }) => {
-      if (!terms.length) return true;
-      const text = normalize(`${route.commodity} ${route.source} ${route.system} ${route.goodNickname} ${route.sourceNickname}`);
-      return terms.every(term => text.includes(term));
-    }).sort(compareRows);
+    const results = rows.sort(compareRows);
     const count = document.getElementById('priceCheckResultCount');
     const summary = !scope ? 'Waiting for the RHW Full Manifest.'
       : state.query ? `${results.length.toLocaleString('en-US')} matching commodities`
@@ -8460,7 +8551,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (tripStatus && tripStatus.textContent !== tripCopy) tripStatus.textContent = tripCopy;
     const status = statusMarkup(rows);
     if (grid.innerHTML !== status) grid.innerHTML = status;
-    renderResults(rowsNode, rows, scope);
+    const results = state.query ? bestRows(scope, offers, rhw, state.query.split(' ')) : rows;
+    renderResults(rowsNode, results, scope);
 
     const parts = [scope ? state.marketLabel : 'AWAITING RHW FULL MANIFEST'];
     if (scope && state.marketCache.fetchedAt && !marketCovers(scope.key)) parts.push('PARTIAL SNAPSHOT');

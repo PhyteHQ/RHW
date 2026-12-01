@@ -18,7 +18,16 @@ const app = {
   onUiUpdate() {},
   config: { storageKeys: { priceCheckOverrides: 'prices' } }, state: {},
   route: { parse() {}, write() {} }, util: { escape: v => String(v ?? '') },
-  store: { get: (k, d) => saved.get(k) ?? d, set: (k, v) => { saved.set(k, v); return true; } }
+  store: {
+    get: (k, d) => saved.get(k) ?? d,
+    set: (k, v) => { saved.set(k, v); return true; },
+    batch(prepare) {
+      const writes = new Map();
+      const result = prepare({ get: this.get, set: (key, value) => writes.set(key, value) });
+      for (const [key, value] of writes) this.set(key, value);
+      return result;
+    }
+  }
 };
 const ctx = vm.createContext({ Date: Clock, console, addEventListener() {}, setTimeout() {}, clearTimeout() {}, navigator: { onLine: true },
   RHWV4: app, telemetrySnapshot: () => telemetry, rhwBase: null,
@@ -29,6 +38,8 @@ const ctx = vm.createContext({ Date: Clock, console, addEventListener() {}, setT
     head: { appendChild() {} }, documentElement: { classList: { add() {} } } }
 });
 ctx.window = ctx;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/shared/utils.js'), 'utf8'), ctx);
+ctx.displayName = item => item.name || item.nickname;
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/core/lifecycle.js'), 'utf8'), ctx);
 app.lifecycle = ctx.createRhwLifecycle();
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/core/refresh.js'), 'utf8'), ctx);
@@ -92,10 +103,28 @@ assert.equal(api.rows.find(row => row.itemKey === 'commodity_buy_only').missingS
 assert.ok(api.rows.some(row => row.itemKey === 'name:named commodity' && row.missingSource), 'A category-tagged commodity without an ID still has a row');
 assert.ok(!api.rows.some(row => row.itemKey === 'thruster'), 'Equipment stays outside the commodity list');
 
+const validMarket = savedMarket;
+for (const malformed of [[{ unexpected: true }], [source, { ...thames, market_goods: {} }],
+  [{ ...source, market_goods: [hull, { price_base_sells_for: 350 }] }]]) {
+  assert.throws(() => api.snapshotRoutes(malformed), /INVALID NPC MARKET RESPONSE/);
+  assert.equal(api.state.marketCache, validMarket, 'Malformed responses leave current offers intact');
+  assert.equal(savedMarket, validMarket, 'Malformed responses leave the saved market intact');
+}
+
 ctx.rhwBase = { shop_items: shop.filter(item => item !== hullStock) };
 assert.equal(offer(), undefined, 'Removing a shop listing immediately hides its saved offers');
 ctx.rhwBase = { shop_items: shop };
 assert.equal(api.effectiveRow(offer()).payout, 500, 'The exact shop nickname works with a different display name');
+
+Object.assign(ctx.rhwBase, { money: 1000000, cargospace: 150 });
+Object.assign(hullStock, { quantity: 4000, max_stock: 9000, original_volume: 2 });
+assert.equal(api.effectiveRow(offer()).purchaseLimit, 75, 'POB storage uses the original item volume');
+ctx.rhwBase.money = 24000;
+assert.equal(api.effectiveRow(offer()).purchaseLimit, 48, 'Available credits limit the load at the base payout');
+ctx.rhwBase.cargospace = null;
+assert.equal(api.effectiveRow(offer()).purchaseLimit, null, 'Incomplete stock data cannot confirm a sellable load');
+hullStock.quantity = hullStock.max_stock;
+assert.equal(api.effectiveRow(offer()).purchaseLimit, 0, 'A full commodity limit blocks deliveries even with missing information');
 
 let row = api.effectiveRow(offer());
 assert.equal(row.difference, 300);
@@ -210,7 +239,7 @@ async function checkHourlyTarget() {
   assert.equal(oneWay.candidates.length, 0, 'A route without a usable return has no quote');
 
   const example = [{ hauler: 'transport-5000', ship: 'Advanced Train', units: 5000, seconds: 900 }];
-  const options = { hauler: 'auto', quantity: null, sourcePrice: 200, payout: 220, target: 500000 };
+  const options = { hauler: 'auto', quantity: null, sourcePrice: 200, payout: 220, target: 500000, purchaseLimit: 6000 };
   const quotes = [250000, 500000, 750000, 1000000].map(target => quoteHourly(example, { ...options, target }));
   assert.deepEqual(quotes.map(quote => quote.targetPrice), [213, 225, 238, 250], 'Round target up to a whole per-unit price');
   assert.ok(quotes.every(quote => quote.currentRate === 400000), 'Changing the target does not change today’s profit');
@@ -220,6 +249,16 @@ async function checkHourlyTarget() {
   assert.equal(quoteHourly(example, { ...options, payout: null }).currentRate, null);
   assert.equal(quoteHourly(example, { ...options, sourcePrice: null }), null);
   assert.equal(quoteHourly(example, { ...options, hauler: 'pilgrim' }), null);
+  const limited = quoteHourly(example, { ...options, purchaseLimit: 1000 });
+  assert.equal(limited.delivery.units, 1000);
+  assert.equal(limited.currentRate, 80000, 'Hourly profit only includes the accepted units');
+  assert.equal(limited.targetPrice, 225, 'The planning price still uses the planned load');
+  for (const purchaseLimit of [null, 0]) {
+    const planned = quoteHourly(example, { ...options, purchaseLimit });
+    assert.equal(planned.delivery, null);
+    assert.equal(planned.currentRate, null);
+    assert.equal(planned.targetPrice, 225);
+  }
   const auto = quoteHourly(mox.candidates, { ...options, quantity: 1000 });
   assert.equal(auto.hauler, 'transport-3600', 'Auto chooses the highest throughput for the entered load');
   console.log('Price Check targets passed: fixed route, directed travel, hull volumes, docking, selectable cargo and integer payouts');
