@@ -50,18 +50,25 @@ export function estimateRoundTrips({ home, routes, goods, ships, navigation }) {
   return trips;
 }
 
-export function quoteHourly(candidates, { hauler, quantity, sourcePrice, payout, target }) {
+export function quoteHourly(candidates, { hauler, quantity, sourcePrice, payout, target, purchaseLimit = null }) {
   if (sourcePrice === null) return null;
-  let trip = null;
+  let plan = null, delivery = null;
   for (const candidate of candidates) {
     if (hauler !== 'auto' && candidate.hauler !== hauler) continue;
     const units = quantity === null ? candidate.units : Math.min(candidate.units, quantity);
     const unitsPerHour = units * 3600 / candidate.seconds;
-    if (!trip || unitsPerHour > trip.unitsPerHour) trip = { ...candidate, units, unitsPerHour };
+    if (!plan || unitsPerHour > plan.unitsPerHour) plan = { ...candidate, units, unitsPerHour };
+    if (!(purchaseLimit > 0)) continue;
+    const accepted = Math.min(units, purchaseLimit);
+    const acceptedPerHour = accepted * 3600 / candidate.seconds;
+    if (!delivery || acceptedPerHour > delivery.unitsPerHour) {
+      delivery = { ...candidate, units: accepted, unitsPerHour: acceptedPerHour };
+    }
   }
-  if (!trip) return null;
-  const targetUnitCost = sourcePrice + target * trip.seconds / (3600 * trip.units);
+  if (!plan) return null;
+  const targetUnitCost = sourcePrice + target * plan.seconds / (3600 * plan.units);
   const targetPrice = Math.ceil(targetUnitCost);
   if (!Number.isSafeInteger(targetPrice)) return null;
-  return { ...trip, targetUnitCost, targetPrice, currentRate: payout === null ? null : (payout - sourcePrice) * trip.unitsPerHour };
+  const currentRate = delivery && payout !== null ? (payout - sourcePrice) * delivery.unitsPerHour : null;
+  return { ...plan, targetUnitCost, targetPrice, delivery, currentRate };
 }

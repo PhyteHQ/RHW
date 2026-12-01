@@ -45,8 +45,8 @@
     const stored = app.store.get(KEY, []);
     return uniqueOrders(Array.isArray(stored) ? stored : []);
   }
-  function prepareImport(raw) {
-    const next = uniqueOrders([...snapshot(), ...(Array.isArray(raw) ? raw : [])]);
+  function prepareImport(raw, existing = snapshot()) {
+    const next = uniqueOrders([...(Array.isArray(existing) ? existing : []), ...(Array.isArray(raw) ? raw : [])]);
     if (next.length > 100) throw new Error('ARCHIVE IMPORT EXCEEDS 100 ENTRIES. NOTHING IMPORTED.');
     return next;
   }

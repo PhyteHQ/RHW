@@ -14,44 +14,27 @@ const keys = {
 };
 const memory = new Map();
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-let uid = 0;
-
-const app = {
-  version: 'V4.0.2',
-  config: {
-    storageKeys: keys,
-    senders: [{ key: 'built-in', name: 'Built In', title: 'Officer', location: 'New London', encryption: 'TEST' }],
-    templates: [{ key: 'official', recipient: '', encryption: 'TEST', classification: 'RHW OFFICIAL', salutation: 'Hello,', closing: 'Regards,' }],
-    forum: { footerMotto: 'TEST MOTTO' }
-  },
-  state: { localSenders: [], drafts: [], comms: null },
-  util: {
-    uid: prefix => `${prefix}-${++uid}`,
-    normalize: value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
-  },
-  template: () => ({ key: 'official', classification: 'RHW OFFICIAL', salutation: 'Hello,', closing: 'Regards,' }),
-  store: {
-    get: (key, fallback = null) => memory.has(key) ? clone(memory.get(key)) : fallback,
-    set: (key, value) => { memory.set(key, clone(value)); return true; }
-  }
+global.RHW_APP_VERSION = 'V4.0.2';
+global.RHW_APP_CONFIG = {
+  routes: {},
+  storageKeys: keys,
+  senders: [{ key: 'built-in', name: 'Built In', title: 'Officer', location: 'New London', encryption: 'TEST' }],
+  templates: [{ key: 'official', recipient: '', encryption: 'TEST', classification: 'RHW OFFICIAL', salutation: 'Hello,', closing: 'Regards,' }],
+  operations: { defaultAffiliation: 'bmm' },
+  forum: { footerMotto: 'TEST MOTTO' }
 };
-
-function mergeOrders(incoming) {
-  const merged = new Map((memory.get(keys.productionOrders) || []).map(order => [order.id, order]));
-  incoming.forEach(order => {
-    const current = merged.get(order.id);
-    if (!current || Number(order.updatedAt || 0) >= Number(current.updatedAt || 0)) merged.set(order.id, clone(order));
-  });
-  memory.set(keys.productionOrders, [...merged.values()]);
-}
-
-app.legacyArchive = {
-  snapshot: () => clone(memory.get(keys.productionOrders) || []),
-  prepareImport: () => {},
-  importOrders: incoming => mergeOrders(incoming)
+global.window = { createRhwLifecycle: () => ({}), RHWRuntime: {}, addEventListener() {} };
+global.document = { addEventListener() {} };
+const storage = {
+  getItem: key => memory.has(key) ? JSON.stringify(memory.get(key)) : null,
+  setItem: (key, value) => { memory.set(key, JSON.parse(value)); },
+  removeItem: key => { memory.delete(key); }
 };
-
-global.window = { RHWV4: app };
+Object.defineProperty(global, 'localStorage', { value: storage });
+require(path.join(__dirname, '..', 'js', 'core', 'app.js'));
+const app = window.RHWV4;
+app.reportStorageFailure = () => false;
+require(path.join(__dirname, '..', 'js', 'data', 'legacy-archive.js'));
 require(path.join(__dirname, '..', 'js', 'data', 'storage.js'));
 
 app.storage.init();
@@ -66,7 +49,8 @@ memory.set(keys.commsCurrent, clone(app.state.comms));
 memory.set(keys.calculatorPriceProfiles, [{ id: 'prices-a', name: 'Local Prices', updatedAt: 20 }]);
 memory.set(keys.shipyardPlanner, { target: 'local-plan' });
 memory.set(keys.newswireManagerDraft, { source: 'LOCAL NEWSWIRE' });
-memory.set(keys.productionOrders, [{ id: 'order-a', quantity: 1, updatedAt: 20 }]);
+const order = (id, quantity, updatedAt) => ({ id, quantity, createdAt: 1, updatedAt, productId: 'hull', recipeId: 'build-hull' });
+memory.set(keys.productionOrders, [order('order-a', 1, 20)]);
 memory.set(keys.activeWorkspace, 'command');
 memory.set(keys.shipyardSelection, 'archon');
 memory.set(keys.shipyardDivisions, { mining: 'archon', civilian: 'halberd' });
@@ -97,8 +81,7 @@ incoming.priceProfiles = [
   { id: 'prices-b', name: 'Remote Prices B', updatedAt: 40 }
 ];
 incoming.productionOrders = [
-  { id: 'order-a', quantity: 9, updatedAt: 5 },
-  { id: 'order-b', quantity: 2, updatedAt: 40 }
+  order('order-a', 9, 5), order('order-b', 2, 40)
 ];
 incoming.shipyardPlanner = { target: 'remote-plan' };
 incoming.newswireDraft = { source: 'REMOTE NEWSWIRE' };
@@ -141,9 +124,28 @@ console.log('Transfer Center tests passed: V4 inspection, selective import, safe
 
 // An order-capacity rejection must happen before other selected sections mutate.
 const beforeRejectedImport = JSON.stringify({ state: app.state, memory: [...memory] });
-app.legacyArchive.prepareImport = () => { throw new Error('LIMIT 100'); };
-assert.throws(() => app.storage.importPayload(incoming, { sections: ['drafts', 'senders', 'productionOrders'] }), /LIMIT 100/);
+const oversized = { ...incoming, productionOrders: Array.from({ length: 101 }, (_, index) => order(`oversized-${index}`, 1, 40)) };
+assert.throws(() => app.storage.importPayload(oversized, { sections: ['drafts', 'senders', 'productionOrders'] }), /EXCEEDS 100/);
 assert.equal(JSON.stringify({ state: app.state, memory: [...memory] }), beforeRejectedImport);
+
+const interrupted = clone(incoming);
+interrupted.localSenders[0].name = 'B';
+interrupted.current.subject = 'INTERRUPTED IMPORT';
+interrupted.drafts.push({ id: 'import-aborted', name: 'Aborted Draft', updatedAt: 99, state: app.storage.defaultState() });
+interrupted.preferences.tickerComposer = 'previously-absent-setting';
+const writeItem = storage.setItem;
+const attempted = [];
+storage.setItem = (key, value) => {
+  attempted.push([key, value]);
+  if (key === keys.commsDrafts) throw new Error('Quota exhausted');
+  writeItem(key, value);
+};
+assert.throws(() => app.storage.importPayload(interrupted, { sections: ['senders', 'drafts', 'current', 'preferences'] }),
+  /LOCAL STORAGE WRITE FAILED: comms-drafts .* NOTHING IMPORTED/);
+assert.ok(attempted.some(([key, value]) => key === keys.localSenders && JSON.parse(value)[0].name === 'B'), 'A section was written before failure');
+assert.ok(attempted.some(([key]) => key === keys.tickerComposer), 'An absent entry was created before failure');
+assert.equal(JSON.stringify({ state: app.state, memory: [...memory] }), beforeRejectedImport, 'Rollback restores all sections and the absent key');
+storage.setItem = writeItem;
 
 // Quota/blocked-storage failures must not replace or remove a saved draft/profile.
 const write = app.store.set;
@@ -161,12 +163,14 @@ assert.equal(app.storage.removeSender(app.state.localSenders[0].key), null);
 assert.equal(JSON.stringify(app.state.localSenders), sendersBefore, 'Failed sender writes preserve the registry');
 assert.equal(app.storage.saveCurrent(), false, 'Autosave exposes a failure instead of reporting success');
 assert.equal(JSON.stringify([...memory]), diskBefore);
+storage.setItem = () => { throw new Error('Storage blocked'); };
 for (const section of ['drafts', 'senders', 'current']) {
-  assert.throws(() => app.storage.importPayload(incoming, { sections: [section] }), /LOCAL STORAGE WRITE FAILED/);
+  assert.throws(() => app.storage.importPayload(interrupted, { sections: [section] }), /LOCAL STORAGE WRITE FAILED/);
   assert.equal(JSON.stringify(app.state.drafts), draftsBefore);
   assert.equal(JSON.stringify(app.state.localSenders), sendersBefore);
   assert.equal(app.state.comms.subject, 'REMOTE CURRENT', 'A rejected import leaves the current message in place');
 }
+storage.setItem = writeItem;
 
 app.store.set = write;
 const sender = app.storage.upsertSender({ name: 'Retained Signature', title: 'Retained Role' });
