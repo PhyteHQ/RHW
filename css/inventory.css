@@ -53,16 +53,16 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-stock-row .pil
 html.rhw-focus-pass.rhw-workbench .inventory-input-row { border-top:0;padding-top:6px;font:12px/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench .inventory-input-row>small { font:11px/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench .inventory-pool-parts { font:12px/1.5 var(--font-main); }
-html.rhw-focus-pass.rhw-workbench .rhw-item-detail { inset:16px 16px 16px auto;margin:0;width:min(490px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:4px;background:var(--panel);color:var(--text);box-shadow:0 20px 60px #0008;overflow:auto; }
+html.rhw-focus-pass.rhw-workbench .rhw-item-detail { inset:16px 16px 16px auto;margin:0;width:min(490px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:var(--rhw-surface-radius);background:var(--panel);color:var(--text);box-shadow:0 20px 60px #0008;overflow:auto; }
 html.rhw-focus-pass.rhw-workbench .rhw-item-detail[open] { display:flex;flex-direction:column; }
 html.rhw-focus-pass.rhw-workbench .rhw-item-detail::backdrop { background:#0007; }
-.rhw-item-detail-head { display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:2;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);font:12px/1.5 var(--font-main); }
+.rhw-item-detail-head { display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:2;padding:12px 18px;background:var(--surface-raised);border-bottom:1px solid var(--line);font:12px/1.5 var(--font-main); }
 .rhw-item-detail-head>button,.rhw-detail-calculator,.rhw-material-connections>button,.rhw-feedstock-conversion>button { min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:3px;background:var(--surface-input);color:var(--text);font:12px/1.5 var(--font-main); }
 .rhw-item-detail-head>button { width:auto;margin:0; }
 #rhwItemDetailBody { padding:18px; }
 .rhw-item-detail-title { margin-bottom:16px; }
 .rhw-item-detail-title>small { color:var(--muted);font:12px/1.5 var(--font-main); }
-.rhw-item-detail-title>h2 { margin:4px 0 12px;font:500 30px/1.15 var(--font-title);letter-spacing:.02em; }
+.rhw-item-detail-title>h2 { margin:4px 0 12px;font:600 var(--rhw-title-size)/1.2 var(--font-main); }
 .rhw-item-detail-title>strong { display:block;font:28px/1.4 var(--font-tech); }
 .rhw-item-detail-title>strong>small { color:var(--muted);font:12px/1.5 var(--font-main); }
 .rhw-item-detail-materials .recipe-column-head { display:none; }
@@ -79,7 +79,7 @@ html.rhw-focus-pass.rhw-workbench .rhw-item-detail::backdrop { background:#0007;
 .rhw-item-detail-materials .byproduct-strip { display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;font:12px/1.5 var(--font-main); }
 .rhw-detail-calculator { display:block;width:100%;margin-top:18px;border-color:var(--rhw-control-border);color:var(--gold);background:var(--rhw-action-fill); }
 .rhw-material-connections { display:grid;gap:8px;margin-top:20px; }
-.rhw-material-connections>h3 { margin:0 0 4px;font:500 22px/1.2 var(--font-title); }
+.rhw-material-connections>h3 { margin:0 0 4px;font:var(--rhw-section-font); }
 .rhw-material-connections>button { display:block;width:100%;margin:0;text-align:left; }
 .rhw-feedstock-conversion { display:grid;gap:8px;padding:14px;border:1px solid var(--line);background:var(--surface-raised);font:14px/1.5 var(--font-main); }
 .rhw-feedstock-conversion>strong { color:var(--gold);font-weight:500; }

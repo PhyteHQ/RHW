@@ -487,8 +487,7 @@ html.rhw-unified-ui { scroll-behavior:auto; }
 
 .rhw-data-status-utility #discoveryDataStatus { margin:0;border:0;border-radius:0;box-shadow:none; }
 
-[data-command-panel="logistics"]>.rhw-market-scan-surface { display:block;visibility:visible;opacity:1;width:100%;margin:0;border:1px solid rgba(163,163,163,.24);border-radius:9px;background:linear-gradient(145deg,rgba(163,163,163,.085),rgba(8,8,8,.96) 42%);box-shadow:0 14px 34px rgba(0,0,0,.27);overflow:hidden
-      ; }
+[data-command-panel="logistics"]>.rhw-market-scan-surface { display:block;visibility:visible;opacity:1;width:100%;margin:0;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:var(--rhw-card-shadow);overflow:hidden; }
 
 .rhw-market-scan-surface .logistics-subhead { margin:0;padding:14px 16px;border-bottom:1px solid rgba(163,163,163,.15);background:linear-gradient(90deg,rgba(163,163,163,.075),transparent 72%)
       ; }
@@ -497,8 +496,7 @@ html.rhw-unified-ui { scroll-behavior:auto; }
 
 .rhw-market-scan-surface .logistics-subhead-title { color:#e7e7e7;font-size:clamp(24px,2.1vw,32px); }
 
-.rhw-market-scan-scope { display:inline-flex;align-items:center;min-height:28px;padding:5px 8px;border:1px solid rgba(163,163,163,.22);background:rgba(163,163,163,.055);color:#cbcbcb;font-family:var(--font-tech);font-size:7px;font-weight:700;letter-spacing:.08em;white-space:nowrap
-      ; }
+.rhw-market-scan-scope { display:inline-flex;align-items:center;min-height:26px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface-input);color:var(--muted);font:500 var(--rhw-label-size)/1.4 var(--font-main);white-space:nowrap; }
 
 .rhw-market-scan-surface .market-scan-grid { display:grid;visibility:visible;opacity:1; }
 
@@ -526,6 +524,7 @@ html.rhw-unified-ui { scroll-behavior:auto; }
 [data-command-panel="logistics"]>.rhw-market-scan-surface { margin:0 9px 12px;width:calc(100% - 18px); }
 .rhw-market-scan-surface .logistics-subhead { padding:12px;gap:9px;align-items:flex-start;flex-direction:column; }
 .rhw-market-scan-surface .market-scan-actions { width:100%;align-items:stretch; }
+.rhw-market-scan-scope { align-self:flex-start; }
 .rhw-market-scan-surface .market-sort-segments { width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); }
 .rhw-market-scan-surface .market-sort-button { min-width:0;min-height:44px; }
 .rhw-market-scan-surface .market-scan-grid { grid-template-columns:1fr;padding:8px;gap:8px; }

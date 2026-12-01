@@ -328,11 +328,11 @@ html.rhw-focus-pass .logistics-subhead-kicker { color: var(--muted);font: 12px v
 
 html.rhw-focus-pass .logistics-subhead-title { color:var(--text);font:600 var(--rhw-panel-title-size)/1.25 var(--font-main);letter-spacing:0; }
 
-html.rhw-focus-pass .market-sort-segments { background: #171717;border-color: #5e5e5e; }
+html.rhw-focus-pass .market-sort-segments { background:var(--surface-input);border-color:var(--line);border-radius:var(--rhw-surface-radius); }
 
 html.rhw-focus-pass .market-sort-button { color: var(--text);background: transparent;font:500 var(--rhw-control-size)/1.4 var(--font-main);min-height:var(--rhw-control-height); }
 
-html.rhw-focus-pass .market-sort-button.active { color: #f0d5a1;border-color: #a88b56;background: linear-gradient(115deg,#352b1c,#232522); }
+html.rhw-focus-pass .market-sort-button.active { color:var(--gold);border-color:var(--rhw-control-border);background:var(--rhw-selected-fill); }
 
 html.rhw-focus-pass .market-scan-grid { padding: 16px;gap: 16px; }
 
@@ -716,7 +716,7 @@ html.rhw-focus-pass.rhw-workbench :is(.ops-material-table,.ops-comparison-table,
 /* Shared app surfaces are assigned by presentation.js on every workspace. */
 html.rhw-focus-pass.rhw-workbench .rhw-surface { border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:var(--rhw-card-shadow); }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised); }
-html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.supplier-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:600 var(--rhw-section-size)/1.25 var(--font-main);letter-spacing:0;text-transform:none; }
+html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.logistics-subhead-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:var(--rhw-section-font);letter-spacing:0;text-transform:none; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head>small { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench :is(.ops-panel-head,.comms-panel-head)>div>span:first-child { display:none; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface :is(.footnote,.comms-message-help,.ops-recipe-note) { font:13px/1.5 var(--font-main);letter-spacing:0; }
@@ -731,10 +731,10 @@ html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-division-count { co
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-card { min-height:148px;padding:16px;border:1px solid var(--line);border-radius:4px;background:var(--surface-input);box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-card[aria-pressed="true"] { border-color:var(--rhw-control-border);background:var(--rhw-selected-fill);box-shadow:inset 3px 0 var(--gold); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-card::after { display:none; }
-html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-name { font:600 20px/1.25 var(--font-main);letter-spacing:0;text-shadow:none; }
+html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-name { font:var(--rhw-card-title-font);letter-spacing:0;text-shadow:none; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-type { font:12px/1.4 var(--font-main);color:var(--muted); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl :is(.shipyard-hull-stock-label,.shipyard-hull-price-label,.shipyard-registry-heading,.shipyard-eyebrow) { font:12px/1.5 var(--font-main);color:var(--muted);letter-spacing:0; }
-html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-stock { font:26px/1.3 var(--font-tech); }
+html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-stock { font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-price { font:20px/1.3 var(--font-tech); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-hull-indicator { box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-decision-strip { border-color:var(--line);border-radius:4px;background:var(--surface-input);box-shadow:none; }
@@ -745,30 +745,29 @@ html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-coverage strong { f
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-next-ship strong { font:26px/1.3 var(--font-tech); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl :is(.shipyard-coverage,.shipyard-next-ship) strong span { font:14px/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-prerequisites { padding:16px;background:var(--surface-input);border:1px solid var(--line);border-radius:4px;box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-prerequisites h3 { font:500 24px/1.2 var(--font-title);letter-spacing:.025em; }
+html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-prerequisites h3 { color:var(--text);font:var(--rhw-section-font);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-prerequisite-status { font:11px/1.4 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-shortage { background:var(--rhw-selected-fill);border-color:var(--rhw-control-border);color:var(--gold); }
 
 /* Logistics and Price Check keep their data-specific meaning within common frames. */
-html.rhw-focus-pass.rhw-workbench .market-card { --market-header:var(--surface-raised);border-top:1px solid var(--line);background:var(--panel);box-shadow:none; }
+html.rhw-focus-pass.rhw-workbench .market-card { --market-header:var(--surface-raised);border-top:1px solid var(--line);background:var(--panel); }
 html.rhw-focus-pass.rhw-workbench .market-card:is([data-market-family="gold"],[data-market-family="components"]) { --market-header:var(--surface-raised);border-top-color:var(--line); }
-html.rhw-focus-pass.rhw-workbench .market-card[data-market-kind="ore"] { border-left:2px solid var(--line); }
-html.rhw-focus-pass.rhw-workbench .market-card::after,html.rhw-focus-pass.rhw-workbench .market-card .supplier-scanline { display:none; }
-html.rhw-focus-pass.rhw-workbench .market-card::before { height:2px;box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench .market-card:hover { transform:none;box-shadow:none; }
+html.rhw-focus-pass.rhw-workbench .market-card::before,html.rhw-focus-pass.rhw-workbench .market-card::after,html.rhw-focus-pass.rhw-workbench .market-card .supplier-scanline { display:none; }
+html.rhw-focus-pass.rhw-workbench .market-card:hover { transform:none;box-shadow:var(--rhw-card-shadow); }
 html.rhw-focus-pass.rhw-workbench .market-card .remote-facility-head { background:var(--surface-raised);border-color:var(--line); }
 html.rhw-focus-pass.rhw-workbench .market-card .market-material-symbol { border-color:var(--line);background:var(--surface-input);box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-title { color:var(--text);text-shadow:none; }
+html.rhw-focus-pass.rhw-workbench .market-card .supplier-title { color:var(--text);font:var(--rhw-card-title-font);text-transform:none;letter-spacing:0;text-shadow:none; }
+html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-name strong { color:var(--text);font:600 16px/1.35 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row { border-left:0;background:transparent;border-bottom:1px solid var(--line); }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row:hover { background:var(--surface-raised); }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong { font:20px/1.3 var(--font-tech); }
+html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong { font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric.price strong { color:var(--gold); }
-html.rhw-focus-pass.rhw-workbench .pricecheck-status-grid { gap:0;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--surface-input); }
+html.rhw-focus-pass.rhw-workbench .pricecheck-status-grid { gap:0;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);overflow:hidden;background:var(--surface-input); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:16px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status:last-child { border-right:0; }
-html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:6px;font:26px/1.3 var(--font-tech); }
+html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:6px;font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-table-wrap { border-color:var(--line);background:var(--panel); }
-html.rhw-focus-pass.rhw-workbench .pricecheck-row { border-color:var(--line);border-radius:4px;background:var(--panel);box-shadow:none; }
+html.rhw-focus-pass.rhw-workbench .pricecheck-row { border-color:var(--line);border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-difference strong { box-shadow:none;background:transparent; }
 html.rhw-focus-pass.rhw-workbench :is(.pricecheck-source-price,.pricecheck-payout strong) { font:18px/1.4 var(--font-tech); }
 
@@ -777,7 +776,7 @@ html.rhw-focus-pass.rhw-workbench .ops-quote-panel { container:quote / inline-si
 html.rhw-focus-pass.rhw-workbench .ops-recipe-meta { margin:0 16px 16px;padding:12px 0;border:1px solid var(--line);background:var(--surface-input); }
 html.rhw-focus-pass.rhw-workbench .ops-recipe-meta>div { padding:0 12px;border-right:1px solid var(--line); }
 html.rhw-focus-pass.rhw-workbench .ops-recipe-meta>div:last-child { border-right:0; }
-html.rhw-focus-pass.rhw-workbench .ops-recipe-meta strong { font:26px/1.3 var(--font-tech); }
+html.rhw-focus-pass.rhw-workbench .ops-recipe-meta strong { font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench .ops-pricing-flow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:4px;background:var(--surface-input);overflow:hidden; }
 html.rhw-focus-pass.rhw-workbench .ops-flow-arrow { display:none; }
 html.rhw-focus-pass.rhw-workbench .ops-flow-card { min-width:0;min-height:0;padding:16px;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none; }
@@ -813,18 +812,19 @@ html.rhw-focus-pass.rhw-workbench .sender-registry { gap:16px;padding:16px; }
 html.rhw-focus-pass.rhw-workbench .sender-registry-intro { padding:16px;color:var(--muted);font:14px/1.6 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .sender-registry-head { border-color:var(--line); }
 html.rhw-focus-pass.rhw-workbench .sender-registry-head small { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
-html.rhw-focus-pass.rhw-workbench .sender-registry-head strong { font:500 26px/1.2 var(--font-title);letter-spacing:.025em; }
+html.rhw-focus-pass.rhw-workbench .sender-registry-head strong { color:var(--text);font:var(--rhw-card-title-font);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .sender-registry-head>span { color:var(--muted);background:var(--surface-input);border-color:var(--line);font:11px/1.4 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .sender-registry-card dl>div { grid-template-columns:100px minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line); }
 html.rhw-focus-pass.rhw-workbench .sender-registry-card dt { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .sender-registry-card dd { color:var(--text);font:14px/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench .sender-editor-head small { color:var(--muted);font:12px/1.4 var(--font-main);letter-spacing:0; }
-html.rhw-focus-pass.rhw-workbench .sender-editor-head strong { color:var(--gold);font:500 24px/1.2 var(--font-title);letter-spacing:.025em; }
+html.rhw-focus-pass.rhw-workbench :is(.sender-editor-head,.rhw-focus-tools-head,.rhw-diagnostics-head,.rhw-transfer-sheet>header,.discovery-data-head) strong { color:var(--text);font:var(--rhw-section-font);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .comms-draft-card { padding:16px;border:1px solid var(--line);border-left:2px solid var(--rhw-control-border);border-radius:4px;background:var(--surface-input); }
-html.rhw-focus-pass.rhw-workbench .comms-draft-card strong { color:var(--text);font:500 24px/1.2 var(--font-title);white-space:normal; }
+html.rhw-focus-pass.rhw-workbench .comms-draft-card strong { color:var(--text);font:var(--rhw-card-title-font);white-space:normal; }
 html.rhw-focus-pass.rhw-workbench .comms-draft-card small { color:var(--muted);font:12px/1.5 var(--font-main);white-space:normal;letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .comms-archive-summary>div { background:var(--surface-input);border-color:var(--line); }
-html.rhw-focus-pass.rhw-workbench .comms-archive-summary strong { font:24px/1.4 var(--font-tech); }
+html.rhw-focus-pass.rhw-workbench .comms-archive-summary strong { font:var(--rhw-figure-font); }
+html.rhw-focus-pass.rhw-workbench .comms-archive-summary>div:nth-child(2)>strong { color:var(--text);font:var(--rhw-card-title-font);letter-spacing:0; }
 
 /* Every utility sheet uses the same inner cards, labels, fields and separators. */
 html.rhw-focus-pass.rhw-workbench :is(.rhw-focus-tool-card,.rhw-transfer-section,.rhw-transfer-section:hover,.rhw-transfer-privacy,.rhw-transfer-intro,.rhw-transfer-file-meta,.rhw-diagnostics-overall,.rhw-diagnostics-events,.discovery-source-details,.rhw-full-audit-summary>div) { border-color:var(--line);background:var(--surface-input);box-shadow:none; }
@@ -833,10 +833,10 @@ html.rhw-focus-pass.rhw-workbench .rhw-transfer-section-copy strong { color:var(
 html.rhw-focus-pass.rhw-workbench .rhw-transfer-section-copy small { color:var(--muted);font:12px/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench .rhw-transfer-section input:checked+.rhw-transfer-check { border-color:var(--gold);background:var(--rhw-selected-fill); }
 html.rhw-focus-pass.rhw-workbench .rhw-transfer-section input:checked+.rhw-transfer-check::after { color:var(--gold); }
-html.rhw-focus-pass.rhw-workbench :is(.rhw-transfer-intro>strong,.rhw-diagnostics-card strong,.discovery-data-grid strong) { font:500 20px/1.3 var(--font-title);color:var(--text); }
+html.rhw-focus-pass.rhw-workbench :is(.rhw-transfer-intro>strong,.rhw-diagnostics-card strong,.discovery-data-grid strong) { color:var(--text);font:var(--rhw-card-title-font);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .rhw-transfer-privacy { border-left:2px solid var(--warn); }
 html.rhw-focus-pass.rhw-workbench .rhw-focus-tools-grid { gap:12px;padding:16px; }
-html.rhw-focus-pass.rhw-workbench .rhw-focus-tool-copy strong { color:var(--gold);font:500 24px/1.2 var(--font-title); }
+html.rhw-focus-pass.rhw-workbench .rhw-focus-tool-copy strong { color:var(--text);font:var(--rhw-card-title-font); }
 html.rhw-focus-pass.rhw-workbench .rhw-full-audit-result { padding:12px;border-bottom:1px solid var(--line); }
 @media(max-width:760px){
  html.rhw-focus-pass.rhw-workbench :is(.panel-head,.ops-panel-head,.comms-panel-head,.logistics-subhead) { padding:12px 14px;flex-wrap:wrap; }
@@ -848,7 +848,6 @@ html.rhw-focus-pass.rhw-workbench .rhw-full-audit-result { padding:12px;border-b
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-coverage strong { font-size:30px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-next-ship { min-height:0; }
  html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:12px;border-bottom:1px solid var(--line); }
- html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { font-size:22px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry { grid-template-columns:minmax(0,1fr);padding:12px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry-card dl>div { grid-template-columns:80px minmax(0,1fr); }
  html.rhw-focus-pass.rhw-workbench :is(.rhw-transfer-sheet>header button,.rhw-transfer-sheet>footer button,.rhw-full-audit-actions button) { min-height:48px; }
@@ -856,11 +855,11 @@ html.rhw-focus-pass.rhw-workbench .rhw-full-audit-result { padding:12px;border-b
 
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-divisions button { display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;min-height:60px;padding:12px 14px; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl :is(.shipyard-division-title,.shipyard-divisions small) { display:none; }
-html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-division-short { display:block;font:500 22px/1.2 var(--font-title);letter-spacing:.02em; }
+html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-division-short { display:block;font:600 16px/1.3 var(--font-main);letter-spacing:.025em; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-division-count { margin:0; }
 html.rhw-focus-pass.rhw-workbench .comms-signature-auto { padding:12px;border:1px solid var(--line);border-radius:4px;background:var(--surface-input); }
 html.rhw-focus-pass.rhw-workbench .comms-signature-auto small { color:var(--muted);font:12px/1.4 var(--font-main);letter-spacing:0; }
-html.rhw-focus-pass.rhw-workbench .comms-signature-auto strong { color:var(--text);font:500 24px/1.2 var(--font-title); }
+html.rhw-focus-pass.rhw-workbench .comms-signature-auto strong { color:var(--text);font:var(--rhw-card-title-font); }
 html.rhw-focus-pass.rhw-workbench .comms-signature-auto span { color:var(--muted);font:13px/1.5 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .comms-workflow-status { grid-template-columns:repeat(4,minmax(0,1fr));gap:8px; }
 html.rhw-focus-pass.rhw-workbench .comms-workflow-score { grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:0;padding:0 0 10px;border-bottom:1px solid var(--line);background:none; }
