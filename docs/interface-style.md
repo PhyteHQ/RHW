@@ -48,9 +48,13 @@ Nested Trade Desk dialogs return focus to their material trigger.
 
 All nine public routes have one shared page heading and description, followed by
 the same component scale. Shipyard uses compact division tabs, selection cards,
-material metrics and prerequisite panels. Logistics and Price Check share neutral
-frames and table headers; sign colors continue to describe real data. Calculator
-uses the same form controls, summary strips, quote flow and comparison surfaces.
+material metrics and prerequisite panels. Production highlights material-covered
+output. Logistics highlights the lowest priced offer in each commodity channel.
+Price Check leads with estimated hourly profit next to each commodity name.
+On phones, search and profit targets appear above the offers. The Filters panel
+contains sort, quantity and hauler controls. The Overview station card uses a
+steel border and a thin brass accent. Calculator uses the same form controls,
+summary strips, quote flow and comparison surfaces.
 Forum editor, generated-code controls, drafts, sender cards and their editor use
 readable Barlow labels and common actions. The actual forum document keeps its
 own communication design. Tools, Backup, System and Discovery use matching inner

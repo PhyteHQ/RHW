@@ -474,14 +474,14 @@ function renderProductionModules() {
                 </div>
               </div>
               <div class="production-stats">
+                <div class="production-stat production-capacity rhw-key-metric" role="group" aria-label="From materials: ${number(analysis.possibleOutput)} additional units${batchCoverage ? ` across ${batchCoverage}` : ''}" title="Additional units covered by current materials; prerequisites and module activity are not checked">
+                  <small class="rhw-key-metric-label">From materials</small><div class="production-stat-value">
+                    <strong class="rhw-key-metric-value">${number(analysis.possibleOutput)}</strong>${batchCoverage ? `<span class="production-batch-covered">${batchCoverage}</span>` : ''}
+                  </div>
+                </div>
                 <div class="production-stat production-stock-primary" role="group" aria-label="In stock: ${number(analysis.productStock)}">
                   <small>In stock</small><strong>${number(analysis.productStock)}</strong>
                   ${analysis.productItem ? renderStockCapacity(analysis.productItem, operationalState(analysis.productItem)) : ''}
-                </div>
-                <div class="production-stat production-capacity" role="group" aria-label="From materials: ${number(analysis.possibleOutput)} additional units${batchCoverage ? ` across ${batchCoverage}` : ''}" title="Additional units covered by current materials; prerequisites and module activity are not checked">
-                  <small>From materials</small><div class="production-stat-value">
-                    <strong>${number(analysis.possibleOutput)}</strong>${batchCoverage ? `<span class="production-batch-covered">${batchCoverage}</span>` : ''}
-                  </div>
                 </div>
               </div>
               ${batchSummary}

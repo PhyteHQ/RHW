@@ -91,23 +91,25 @@
 
   function workspaceMarkup() {
     return `<div class="pricecheck-frame" data-pricecheck-panel="routes">
-      <header class="pricecheck-heading">
-        <div><h2>PRICE CHECK</h2><p>FULL MANIFEST // NPC SOURCE COST VS RHW PAYOUT</p></div>
-        <button type="button" class="pricecheck-refresh" id="priceCheckRefresh">REFRESH MARKET</button>
-      </header>
-      <div class="pricecheck-status-grid" id="priceCheckStatusGrid"></div>
-      <div class="pricecheck-note" id="priceCheckNote">MARKET DATA LOADS WHEN PRICE CHECK OPENS.</div>
       <div class="pricecheck-controls">
         <label class="pricecheck-search" for="priceCheckSearch">Search<input id="priceCheckSearch" type="search" maxlength="160" placeholder="Commodity, station or system"></label>
-        <label for="priceCheckSort">Sort by<select id="priceCheckSort"><option value="commodity">Commodity</option><option value="source">Source</option><option value="best">Highest profit / hour</option><option value="worst">Lowest profit / hour</option></select></label>
-        <label for="priceCheckQuantity">Quantity · optional<input id="priceCheckQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="Units per route"></label>
         <fieldset class="pricecheck-target-picker" id="priceCheckTarget"><legend>Trader profit target</legend>
           <div class="pricecheck-target-options">${PROFIT_TARGETS.map(([value, label]) => `<label><input type="radio" name="price-check-profit" value="${value}"${value === state.hourlyTarget ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div>
         </fieldset>
-        <label for="priceCheckHauler">Hauler<select id="priceCheckHauler"><option value="auto">Auto · most units/hour</option></select></label>
+        <button type="button" class="pricecheck-filter-toggle" id="priceCheckFilterToggle" aria-controls="priceCheckFilters" aria-expanded="false">Filters</button>
+        <button type="button" class="pricecheck-refresh" id="priceCheckRefresh">Refresh market</button>
+        <div class="pricecheck-filter-fields" id="priceCheckFilters">
+          <label for="priceCheckSort">Sort by<select id="priceCheckSort"><option value="commodity">Commodity</option><option value="source">Source</option><option value="best">Highest profit / hour</option><option value="worst">Lowest profit / hour</option></select></label>
+          <label for="priceCheckQuantity">Quantity · optional<input id="priceCheckQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="Units per route"></label>
+          <label class="pricecheck-hauler" for="priceCheckHauler">Hauler<select id="priceCheckHauler"><option value="auto">Auto · most units/hour</option></select></label>
+          <div class="pricecheck-route-details">
+            <p class="pricecheck-trip-note">Estimated profit uses the load RHW can accept. With no delivery estimate, sellers rank by the lowest price needed for your target, then by NPC price.</p>
+            <p class="pricecheck-trip-note" id="priceCheckTripStatus" role="status"></p>
+          </div>
+        </div>
       </div>
-      <p class="pricecheck-trip-note">One row per commodity. Estimated profit uses the load RHW can accept. With no delivery estimate, sellers rank by the lowest price needed to hit your target on a planned trip, then by NPC price.</p>
-      <p class="pricecheck-trip-note" id="priceCheckTripStatus" role="status"></p>
+      <div class="pricecheck-status-grid" id="priceCheckStatusGrid"></div>
+      <div class="pricecheck-note" id="priceCheckNote">MARKET DATA LOADS WHEN PRICE CHECK OPENS.</div>
       <p class="pricecheck-trip-note" id="priceCheckResultCount" role="status"></p>
       <div class="pricecheck-table-wrap"><table class="pricecheck-table">
         <thead><tr><th>COMMODITY</th><th>SOURCE</th><th>NPC PRICE</th><th>RHW PAYS</th><th>DIFFERENCE / UNIT</th></tr></thead>
@@ -154,6 +156,10 @@
     if (!panel || panel.dataset.priceCheckBound === 'true') return;
     panel.dataset.priceCheckBound = 'true';
     panel.querySelector('#priceCheckRefresh').addEventListener('click', () => refreshTask.refresh({ forceTrips: true }));
+    const filterToggle = panel.querySelector('#priceCheckFilterToggle');
+    filterToggle.addEventListener('click', () => {
+      filterToggle.setAttribute('aria-expanded', String(filterToggle.getAttribute('aria-expanded') !== 'true'));
+    });
     panel.querySelector('#priceCheckSearch').addEventListener('input', event => {
       state.query = normalize(event.target.value);
       render();
@@ -398,10 +404,10 @@
     const negative = rows.filter(row => row.estimate?.quote?.currentRate < 0).length;
     const hasComparison = rows.some(row => row.estimate?.quote?.currentRate != null);
     return `
-      <article class="pricecheck-status"><small>MANIFEST COMMODITIES</small><strong>${rows.length.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status"><small>NPC SOURCES</small><strong>${offers.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status" data-tone="${positive ? 'positive' : 'neutral'}"><small>POSITIVE</small><strong>${hasComparison ? positive.toLocaleString('en-US') : '—'}</strong></article>
-      <article class="pricecheck-status" data-tone="${negative ? 'negative' : 'neutral'}"><small>LOSS</small><strong>${hasComparison ? negative.toLocaleString('en-US') : '—'}</strong></article>`;
+      <article class="pricecheck-status"><small>Commodities</small><strong>${rows.length.toLocaleString('en-US')}</strong></article>
+      <article class="pricecheck-status"><small>NPC sources</small><strong>${offers.toLocaleString('en-US')}</strong></article>
+      <article class="pricecheck-status" data-tone="${positive ? 'positive' : 'neutral'}"><small>Profitable</small><strong>${hasComparison ? positive.toLocaleString('en-US') : '—'}</strong></article>
+      <article class="pricecheck-status" data-tone="${negative ? 'negative' : 'neutral'}"><small>Loss</small><strong>${hasComparison ? negative.toLocaleString('en-US') : '—'}</strong></article>`;
   }
 
   function loadTripModule() {
@@ -540,19 +546,21 @@
     const total = state.quantity && delivery && difference !== null
       ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('en-US')}</small>` : '';
     const hourly = estimate?.quote?.currentRate;
-    const hourlyCopy = hourly == null ? '' : `<small class="pricecheck-hourly" title="Estimated trader profit at the current RHW payout">Est. <b>${signedMoney(hourly)}/h</b></small>`;
     const intake = purchaseLimit === 0 ? 'RHW can take 0 units' : purchaseLimit === null ? 'RHW intake unknown' : '';
+    const hourlyCopy = hourly == null
+      ? (estimate && intake ? `<small class="pricecheck-estimate">${intake}</small>` : '')
+      : `<div class="pricecheck-hourly rhw-key-metric" data-tone="${tone}" title="Estimated trader profit at the current RHW payout"><small class="rhw-key-metric-label">Estimated profit</small><b class="rhw-key-metric-value">${signedMoney(hourly)}/h</b></div>`;
     const comparison = estimate?.quote ? tripMarkup(estimate.quote)
       : (live !== null ? '<small>Lowest known NPC price</small>' : '');
     const source = route.sourceNickname
       ? `<strong>${esc(route.source)}</strong><small>${esc(route.system)}<span class="pricecheck-source-id">${route.system ? ' // ' : ''}${esc(route.sourceNickname)}</span></small>${comparison}`
       : `<small>${esc(row.missingSource)}</small>`;
     return `<tr class="pricecheck-row" data-commodity-key="${esc(row.itemKey ?? route.goodNickname)}" data-route-key="${esc(route.key)}">
-      <td class="pricecheck-item-cell"><span class="pricecheck-mobile-label">COMMODITY</span><span class="pricecheck-commodity"><strong>${esc(route.commodity)}</strong></span></td>
+      <td class="pricecheck-item-cell"><span class="pricecheck-mobile-label">COMMODITY</span><span class="pricecheck-commodity"><strong>${esc(route.commodity)}</strong></span>${hourlyCopy}</td>
       <td class="pricecheck-source-cell"><span class="pricecheck-mobile-label">SOURCE</span><span class="pricecheck-source">${source}</span></td>
       <td class="pricecheck-price-cell"><span class="pricecheck-mobile-label">NPC PRICE</span><div class="pricecheck-price-quote"><strong class="pricecheck-source-price">${money(live)}</strong>${estimate ? `<small class="pricecheck-live">${liveCopy}</small>` : ''}</div></td>
       <td class="pricecheck-payout-cell"><span class="pricecheck-mobile-label">RHW PAYS</span><span class="pricecheck-payout"><strong>${payoutCopy}</strong>${payoutStatus}</span>${estimate ? targetMarkup(estimate, fresh) : ''}</td>
-      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${hourlyCopy}${estimate && intake ? `<small class="pricecheck-estimate">${intake}</small>` : ''}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
+      <td class="pricecheck-difference ${tone}"><span class="pricecheck-mobile-label">DIFFERENCE / UNIT</span><strong>${signedMoney(difference)}</strong>${total}${difference !== null && (!fresh || rhw.stale) ? '<small class="pricecheck-estimate">FROM CACHED PRICES</small>' : ''}</td>
     </tr>`;
   }
 
@@ -628,9 +636,15 @@
     if (rhw?.detail) parts.push(rhw.detail);
     note.textContent = parts.join(' // ');
     note.dataset.tone = state.marketTone === 'negative' ? 'error' : (state.marketTone === 'warn' || rhw.stale || !rhw.available ? 'warn' : 'good');
+    const filterToggle = document.getElementById('priceCheckFilterToggle');
+    if (filterToggle) {
+      const activeFilters = [state.sort !== 'commodity', state.quantity !== null, state.hauler !== 'auto'].filter(Boolean).length;
+      const filtersLabel = activeFilters ? `Filters · ${activeFilters} active` : 'Filters';
+      if (filterToggle.textContent !== filtersLabel) filterToggle.textContent = filtersLabel;
+    }
     if (refresh) {
       refresh.disabled = state.loading || !scope;
-      refresh.textContent = state.loading ? 'REFRESHING…' : 'REFRESH MARKET';
+      refresh.textContent = state.loading ? 'Refreshing…' : 'Refresh market';
     }
   }
 

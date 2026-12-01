@@ -44,6 +44,7 @@
   --rhw-section-font: 600 var(--rhw-section-size)/1.25 var(--font-main);
   --rhw-card-title-font: 600 clamp(20px, 1.5vw, 22px)/1.2 var(--font-main);
   --rhw-figure-font: clamp(21px, 1.6vw, 26px)/1.2 var(--font-tech);
+  --rhw-key-figure-font: clamp(24px, 1.8vw, 30px)/1.12 var(--font-tech);
   --rhw-surface-radius: 6px;
 }
 
@@ -4130,12 +4131,6 @@ body[data-workspace="pricecheck"] .app-tabs [data-workspace="pricecheck"].active
 
 .pricecheck-frame { width:min(100%,var(--content-max,1560px));margin:0 auto; }
 
-.pricecheck-heading { display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:12px;padding:14px 16px;border:1px solid rgba(120,173,138,.2);border-left:3px solid var(--palette-positive);border-radius:8px;background:linear-gradient(90deg,rgba(120,173,138,.075),rgba(9,9,9,.94) 52%); }
-
-.pricecheck-heading h2 { margin:0;color:#e8e6df;font-family:var(--font-title);font-size:clamp(28px,2.5vw,38px);font-weight:600;letter-spacing:.055em;line-height:1; }
-
-.pricecheck-heading p { margin:5px 0 0;color:#bebebe;font-family:var(--font-tech);font-size:11px;line-height:1.4;letter-spacing:.045em; }
-
 .pricecheck-refresh { min-height:44px;padding:9px 13px;border:1px solid rgba(120,173,138,.35);border-radius:5px;background:rgba(120,173,138,.075);color:#b8dec3;font-family:var(--font-tech);font-size:11px;font-weight:700;letter-spacing:.07em;clip-path:none;box-shadow:none;white-space:nowrap; }
 
 .pricecheck-refresh:hover, .pricecheck-refresh:focus-visible { border-color:rgba(120,173,138,.58);background:rgba(120,173,138,.13);color:#d0eed8; }
@@ -4164,7 +4159,11 @@ body[data-workspace="pricecheck"] .app-tabs [data-workspace="pricecheck"].active
 
 .pricecheck-note[data-tone="error"] { border-color:rgba(199,94,94,.3);color:#d28b8b; }
 
-.pricecheck-controls { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:8px 14px;margin-bottom:12px; }
+.pricecheck-controls { display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) max-content;align-items:end;gap:10px 12px;margin-bottom:12px; }
+.pricecheck-filter-toggle { display:none; }
+.pricecheck-filter-fields { grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px; }
+.pricecheck-route-details { grid-column:1/-1;display:grid;gap:2px; }
+.pricecheck-controls .pricecheck-trip-note { margin:0; }
 .pricecheck-controls label { display:grid;min-width:0;gap:4px;color:var(--muted);font:13px/1.4 var(--font-main); }
 .pricecheck-controls :is(select,input:not([type="radio"])) { width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--rhw-border);border-radius:var(--rhw-surface-radius);background:var(--surface-input);color:var(--text);font:16px/1.4 var(--font-main); }
 .pricecheck-target-picker { min-width:0;margin:0;padding:0;border:0;color:var(--muted);font:13px/1.4 var(--font-main); }
@@ -4181,12 +4180,21 @@ body[data-workspace="pricecheck"] .app-tabs [data-workspace="pricecheck"].active
 .pricecheck-target { display:grid;gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid var(--rhw-border);overflow-wrap:anywhere; }
 .pricecheck-target small { color:var(--muted);font:12px/1.35 var(--font-main); }
 .pricecheck-target b { color:var(--gold);font:600 14px/1.4 var(--font-main); }
-.pricecheck-difference :is(.pricecheck-total,.pricecheck-hourly) { display:block;margin-top:4px;color:inherit;overflow-wrap:anywhere; }
+.pricecheck-total { display:block;margin-top:4px;color:inherit;overflow-wrap:anywhere; }
+.pricecheck-hourly { margin-top:5px; }
 @media(max-width:760px) {
-  .pricecheck-controls { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
-}
-@media(max-width:560px) {
+  .pricecheck-controls,.pricecheck-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .pricecheck-controls :is(.pricecheck-search,.pricecheck-target-picker) { grid-column:1/-1; }
+  .pricecheck-filter-toggle {
+    display:flex;align-items:center;justify-content:center;gap:8px;min-height:var(--rhw-control-height);padding:8px;
+    border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--rhw-control-fill);color:var(--text);
+  }
+  .pricecheck-filter-toggle::after { content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg); }
+  .pricecheck-filter-toggle[aria-expanded="true"] { border-color:var(--rhw-control-border);background:var(--rhw-selected-fill);color:var(--gold); }
+  .pricecheck-filter-toggle[aria-expanded="true"]::after { transform:translateY(2px) rotate(225deg); }
+  .pricecheck-filter-toggle[aria-expanded="false"] ~ .pricecheck-filter-fields { display:none; }
+  .pricecheck-filter-fields { padding:10px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--panel); }
+  .pricecheck-hauler { grid-column:1/-1; }
 }
 
 .pricecheck-table-wrap { overflow:auto;border:1px solid rgba(120,173,138,.13);border-radius:7px;background:rgba(4,4,4,.7); }
@@ -4233,11 +4241,7 @@ body[data-workspace="pricecheck"] .app-tabs [data-workspace="pricecheck"].active
 
 .pricecheck-difference { text-align:right; }
 
-.pricecheck-difference strong { display:inline-block;min-width:90px;padding:6px 8px;border:1px solid rgba(255,255,255,.08);border-radius:4px;background:rgba(255,255,255,.02);font-size:12px;text-align:center; }
-
-.pricecheck-difference.positive strong { border-color:rgba(120,173,138,.3);background:rgba(120,173,138,.075);color:#8fc6a0; }
-
-.pricecheck-difference.negative strong { border-color:rgba(199,94,94,.34);background:rgba(199,94,94,.08);color:#df8585; }
+.pricecheck-difference strong { display:block;font:16px/1.25 var(--font-tech);overflow-wrap:anywhere; }
 
 .pricecheck-difference.neutral strong { color:#b7b7b1; }
 
@@ -4246,7 +4250,6 @@ body[data-workspace="pricecheck"] .app-tabs [data-workspace="pricecheck"].active
 .pricecheck-mobile-label { display:none; }
 
 @media(max-width:900px){
-.pricecheck-status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .pricecheck-table { min-width:820px; }
 }
 
@@ -4256,18 +4259,13 @@ html.rhw-pricecheck-enabled .app-tabs button { min-width:0;padding-left:5px;padd
 html.rhw-pricecheck-enabled .app-tabs button span { font-size:13px;letter-spacing:.025em;white-space:nowrap; }
 html.rhw-pricecheck-enabled .app-tabs [data-workspace="pricecheck"] span { font-size:11px; }
 .pricecheck-workspace { padding:10px 9px calc(var(--rhw-mobile-dock-height,70px) + 26px); }
-.pricecheck-heading { align-items:stretch;flex-direction:column;padding:11px 12px; }
-.pricecheck-heading h2 { font-size:27px; }
 .pricecheck-refresh { width:100%; }
-.pricecheck-status-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:5px; }
-.pricecheck-status { padding:8px; }
-.pricecheck-status strong { font-size:12px; }
 .pricecheck-table-wrap { border:0;background:transparent;overflow:visible; }
 .pricecheck-table, .pricecheck-table tbody { display:block;min-width:0; }
 .pricecheck-table thead { display:none; }
-.pricecheck-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:"commodity difference" "source source" "price payout";gap:10px 12px;margin-bottom:8px;padding:12px;border:1px solid rgba(120,173,138,.13);border-radius:7px;background:rgba(5,5,5,.82); }
+.pricecheck-row { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:"commodity difference" "source source" "price payout";gap:8px 12px;margin-bottom:8px;padding:10px 12px;border:1px solid rgba(120,173,138,.13);border-radius:7px;background:rgba(5,5,5,.82); }
 .pricecheck-row td { display:block;padding:0;border:0;min-width:0;white-space:normal;overflow-wrap:anywhere; }
-.pricecheck-item-cell { grid-area:commodity;align-self:center; }
+.pricecheck-item-cell { grid-area:commodity;align-self:start; }
 .pricecheck-source-cell { grid-area:source; }
 .pricecheck-price-cell { grid-area:price; }
 .pricecheck-payout-cell { grid-area:payout; }
@@ -4275,9 +4273,9 @@ html.rhw-pricecheck-enabled .app-tabs [data-workspace="pricecheck"] span { font-
 .pricecheck-mobile-label { display:block;margin-bottom:4px;color:var(--muted);font-size:var(--rhw-label-size);letter-spacing:.025em; }
 .pricecheck-item-cell .pricecheck-mobile-label, .pricecheck-source-cell .pricecheck-mobile-label, .pricecheck-commodity small, .pricecheck-source-id, .pricecheck-payout .pricecheck-current { display:none; }
 .pricecheck-difference .pricecheck-mobile-label { font-size:11px; }
-.pricecheck-difference strong { min-width:0;max-width:100%;padding:6px 10px;font-size:17px;line-height:1.25; }
 .pricecheck-source-price { font-size:13px; }
 .pricecheck-payout strong { font-size:13px; }
+.pricecheck-target { margin-top:4px;padding-top:4px; }
 }
 
 @media(max-width:390px){
@@ -4821,10 +4819,6 @@ html.rhw-focus-pass :is(.ops-price-profiles,.ops-price-profile-tools) { backgrou
 
 html.rhw-focus-pass .ops-price-profiles button { color: #dadada;background: #262626;border-color: #616161; }
 
-html.rhw-focus-pass .pricecheck-heading { border-color:var(--line);border-left-color:var(--gold);border-radius:var(--rhw-surface-radius);background:var(--rhw-head-fill); }
-
-html.rhw-focus-pass .pricecheck-heading h2 { color: var(--gold);font: 500 var(--rhw-title-size)/1.2 var(--font-title);letter-spacing: .045em; }
-
 html.rhw-focus-pass .pricecheck-status { background: var(--rhw-head-fill);box-shadow: inset 0 1px #ffffff08;border-color: var(--rhw-border);border-radius:var(--rhw-surface-radius); }
 
 html.rhw-focus-pass .pricecheck-status strong { font: 24px/1.2 var(--font-tech);font-variant-numeric:tabular-nums; }
@@ -4995,7 +4989,6 @@ html.rhw-focus-pass .ops-form-grid { padding: 14px;gap: 14px; }
 html.rhw-focus-pass .ops-material-table :is(th,td) { padding: 10px 8px; }
 html.rhw-focus-pass .ops-mobile-jumps { margin: 0 14px 14px; }
 html.rhw-focus-pass .ops-price-memory { line-height: 1.5; }
-html.rhw-focus-pass .pricecheck-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 html.rhw-focus-pass .rhw-focus-tools-grid { grid-template-columns: 1fr; }
 html.rhw-focus-pass .rhw-focus-tool-card { min-height: 72px; }
 }
@@ -5028,6 +5021,9 @@ html.rhw-focus-pass.rhw-workbench :is(.ops-material-table,.ops-comparison-table,
 
 /* Shared app surfaces are assigned by presentation.js on every workspace. */
 html.rhw-focus-pass.rhw-workbench .rhw-surface { border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:var(--rhw-card-shadow); }
+.rhw-key-metric { min-width:0; }
+.rhw-key-metric .rhw-key-metric-label { display:block;margin:0;color:var(--muted);font:500 var(--rhw-label-size)/1.35 var(--font-main); }
+.rhw-key-metric .rhw-key-metric-value { display:block;color:var(--text);font:var(--rhw-key-figure-font);font-variant-numeric:tabular-nums;letter-spacing:0;overflow-wrap:anywhere; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised); }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.logistics-subhead-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:var(--rhw-section-font);letter-spacing:0;text-transform:none; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head>small { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
@@ -5073,15 +5069,19 @@ html.rhw-focus-pass.rhw-workbench .market-card .supplier-title { color:var(--tex
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-name strong { color:var(--text);font:600 16px/1.35 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row { border-left:0;background:transparent;border-bottom:1px solid var(--line); }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row:hover { background:var(--surface-raised); }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong { font:var(--rhw-figure-font); }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric.price strong { color:var(--gold); }
+html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong:not(.unlisted) { color:var(--palette-text-soft);font:18px/1.25 var(--font-tech); }
+.market-best-price { margin-block:7px 3px; }
+.market-best-price .rhw-key-metric-value { color:var(--gold); }
+.market-card:is(.empty,.low,.stale) .market-best-price .rhw-key-metric-value { color:var(--muted); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status-grid { gap:0;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);overflow:hidden;background:var(--surface-input); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:16px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status:last-child { border-right:0; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:6px;font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-table-wrap { border-color:var(--line);background:var(--panel); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-row { border-color:var(--line);border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench .pricecheck-difference strong { box-shadow:none;background:transparent; }
+html.rhw-focus-pass.rhw-workbench .pricecheck-commodity strong { color:var(--text);font:var(--rhw-card-title-font);letter-spacing:0;overflow-wrap:anywhere; }
+.pricecheck-hourly[data-tone="positive"] .rhw-key-metric-value { color:var(--good); }
+.pricecheck-hourly[data-tone="negative"] .rhw-key-metric-value { color:var(--danger); }
 html.rhw-focus-pass.rhw-workbench :is(.pricecheck-source-price,.pricecheck-payout strong) { font:18px/1.4 var(--font-tech); }
 
 /* Calculator: common form fields, a quiet quote flow and consistent comparison tables. */
@@ -5160,7 +5160,9 @@ html.rhw-focus-pass.rhw-workbench .rhw-full-audit-result { padding:12px;border-b
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-decision-metric strong { font-size:16px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-coverage strong { font-size:30px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-next-ship { min-height:0; }
- html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:12px;border-bottom:1px solid var(--line); }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:8px 7px; }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status small { overflow-wrap:anywhere; }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:3px;font-size:19px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry { grid-template-columns:minmax(0,1fr);padding:12px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry-card dl>div { grid-template-columns:80px minmax(0,1fr); }
  html.rhw-focus-pass.rhw-workbench :is(.rhw-transfer-sheet>header button,.rhw-transfer-sheet>footer button,.rhw-full-audit-actions button) { min-height:48px; }
@@ -5748,8 +5750,6 @@ html.rhw-focus-pass.rhw-workbench .rhw-page-heading { width:min(100%,var(--conte
 .rhw-page-heading p { margin:6px 0 0;max-width:76ch;color:var(--muted);font:.9375rem/1.5 var(--font-main); }
 html.rhw-focus-pass.rhw-workbench :is(.operations-workspace,.comms-workspace,.pricecheck-workspace) { padding:0 var(--layout-gutter) 40px;background:transparent; }
 html.rhw-focus-pass.rhw-workbench .workspace-heading { display:none; }
-html.rhw-focus-pass.rhw-workbench .pricecheck-heading { justify-content:flex-end;min-height:0;margin:0 0 16px;padding:0;border:0;background:none;box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench .pricecheck-heading>div { display:none; }
 html.rhw-focus-pass.rhw-workbench #productionPanel>.panel-head { min-height:0;padding:12px 16px;background:var(--surface-raised); }
 html.rhw-focus-pass.rhw-workbench #productionPanel>.panel-head :is(.section-kicker,.panel-title) { display:none; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-control-head { min-height:0;padding:12px 20px;background:var(--surface-raised);box-shadow:none; }
@@ -6229,7 +6229,7 @@ html.rhw-focus-pass .app-workspace .rhw-supply-icon:is(:hover,:focus-visible) { 
 
 #productionGrid .production-stats {
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
   gap:0;
   margin:0;
   border:1px solid var(--line);
@@ -6250,11 +6250,11 @@ html.rhw-focus-pass .app-workspace .rhw-supply-icon:is(:hover,:focus-visible) { 
   text-align:left;
 }
 #productionGrid .production-capacity {
-  border-left:1px solid var(--line);
+  border-right:1px solid var(--line);
   background:color-mix(in srgb,var(--production-state) 7%,var(--surface-input));
 }
-#productionGrid .production-stat small { display:block;min-height:0;margin:0;color:var(--palette-text-soft);font:500 13px/1.3 var(--font-main); }
-#productionGrid .production-stat strong { color:var(--text);font:var(--rhw-figure-font);font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:none; }
+#productionGrid .production-stock-primary>small { display:block;color:var(--muted);font:500 var(--rhw-label-size)/1.35 var(--font-main); }
+#productionGrid .production-stock-primary>strong { color:var(--palette-text-soft);font:18px/1.25 var(--font-tech);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
 #productionGrid .production-capacity strong { color:var(--production-state); }
 #productionGrid .production-stock-primary>.stock-capacity { width:100%;margin-block-start:4px; }
 .production-stat-value { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:1px 8px;width:100%; }
@@ -6483,6 +6483,12 @@ html.rhw-focus-pass.rhw-workbench .command-briefing {
 .overview-station {
   display:flex;
   flex-direction:column;
+  border-color:var(--palette-line-bright);
+}
+.overview-station::before {
+  content:"";
+  flex:0 0 1px;
+  background:linear-gradient(90deg,var(--palette-gold-muted),var(--gold) 42%,var(--palette-gold-muted));
 }
 .overview-operations { display:grid; }
 html.rhw-focus-pass.rhw-workbench .overview-operation {

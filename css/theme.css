@@ -508,10 +508,6 @@ html.rhw-focus-pass :is(.ops-price-profiles,.ops-price-profile-tools) { backgrou
 
 html.rhw-focus-pass .ops-price-profiles button { color: #dadada;background: #262626;border-color: #616161; }
 
-html.rhw-focus-pass .pricecheck-heading { border-color:var(--line);border-left-color:var(--gold);border-radius:var(--rhw-surface-radius);background:var(--rhw-head-fill); }
-
-html.rhw-focus-pass .pricecheck-heading h2 { color: var(--gold);font: 500 var(--rhw-title-size)/1.2 var(--font-title);letter-spacing: .045em; }
-
 html.rhw-focus-pass .pricecheck-status { background: var(--rhw-head-fill);box-shadow: inset 0 1px #ffffff08;border-color: var(--rhw-border);border-radius:var(--rhw-surface-radius); }
 
 html.rhw-focus-pass .pricecheck-status strong { font: 24px/1.2 var(--font-tech);font-variant-numeric:tabular-nums; }
@@ -682,7 +678,6 @@ html.rhw-focus-pass .ops-form-grid { padding: 14px;gap: 14px; }
 html.rhw-focus-pass .ops-material-table :is(th,td) { padding: 10px 8px; }
 html.rhw-focus-pass .ops-mobile-jumps { margin: 0 14px 14px; }
 html.rhw-focus-pass .ops-price-memory { line-height: 1.5; }
-html.rhw-focus-pass .pricecheck-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 html.rhw-focus-pass .rhw-focus-tools-grid { grid-template-columns: 1fr; }
 html.rhw-focus-pass .rhw-focus-tool-card { min-height: 72px; }
 }
@@ -715,6 +710,9 @@ html.rhw-focus-pass.rhw-workbench :is(.ops-material-table,.ops-comparison-table,
 
 /* Shared app surfaces are assigned by presentation.js on every workspace. */
 html.rhw-focus-pass.rhw-workbench .rhw-surface { border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:var(--rhw-card-shadow); }
+.rhw-key-metric { min-width:0; }
+.rhw-key-metric .rhw-key-metric-label { display:block;margin:0;color:var(--muted);font:500 var(--rhw-label-size)/1.35 var(--font-main); }
+.rhw-key-metric .rhw-key-metric-value { display:block;color:var(--text);font:var(--rhw-key-figure-font);font-variant-numeric:tabular-nums;letter-spacing:0;overflow-wrap:anywhere; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised); }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.logistics-subhead-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:var(--rhw-section-font);letter-spacing:0;text-transform:none; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head>small { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
@@ -760,15 +758,19 @@ html.rhw-focus-pass.rhw-workbench .market-card .supplier-title { color:var(--tex
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-name strong { color:var(--text);font:600 16px/1.35 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row { border-left:0;background:transparent;border-bottom:1px solid var(--line); }
 html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-row:hover { background:var(--surface-raised); }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong { font:var(--rhw-figure-font); }
-html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric.price strong { color:var(--gold); }
+html.rhw-focus-pass.rhw-workbench .market-card .supplier-commodity-metric strong:not(.unlisted) { color:var(--palette-text-soft);font:18px/1.25 var(--font-tech); }
+.market-best-price { margin-block:7px 3px; }
+.market-best-price .rhw-key-metric-value { color:var(--gold); }
+.market-card:is(.empty,.low,.stale) .market-best-price .rhw-key-metric-value { color:var(--muted); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status-grid { gap:0;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);overflow:hidden;background:var(--surface-input); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:16px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status:last-child { border-right:0; }
 html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:6px;font:var(--rhw-figure-font); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-table-wrap { border-color:var(--line);background:var(--panel); }
 html.rhw-focus-pass.rhw-workbench .pricecheck-row { border-color:var(--line);border-radius:var(--rhw-surface-radius);background:var(--panel);box-shadow:none; }
-html.rhw-focus-pass.rhw-workbench .pricecheck-difference strong { box-shadow:none;background:transparent; }
+html.rhw-focus-pass.rhw-workbench .pricecheck-commodity strong { color:var(--text);font:var(--rhw-card-title-font);letter-spacing:0;overflow-wrap:anywhere; }
+.pricecheck-hourly[data-tone="positive"] .rhw-key-metric-value { color:var(--good); }
+.pricecheck-hourly[data-tone="negative"] .rhw-key-metric-value { color:var(--danger); }
 html.rhw-focus-pass.rhw-workbench :is(.pricecheck-source-price,.pricecheck-payout strong) { font:18px/1.4 var(--font-tech); }
 
 /* Calculator: common form fields, a quiet quote flow and consistent comparison tables. */
@@ -847,7 +849,9 @@ html.rhw-focus-pass.rhw-workbench .rhw-full-audit-result { padding:12px;border-b
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-decision-metric strong { font-size:16px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-coverage strong { font-size:30px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-next-ship { min-height:0; }
- html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:12px;border-bottom:1px solid var(--line); }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status { padding:8px 7px; }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status small { overflow-wrap:anywhere; }
+ html.rhw-focus-pass.rhw-workbench .pricecheck-status strong { margin-top:3px;font-size:19px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry { grid-template-columns:minmax(0,1fr);padding:12px; }
  html.rhw-focus-pass.rhw-workbench .sender-registry-card dl>div { grid-template-columns:80px minmax(0,1fr); }
  html.rhw-focus-pass.rhw-workbench :is(.rhw-transfer-sheet>header button,.rhw-transfer-sheet>footer button,.rhw-full-audit-actions button) { min-height:48px; }

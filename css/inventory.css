@@ -120,6 +120,12 @@ html.rhw-focus-pass.rhw-workbench .command-briefing {
 .overview-station {
   display:flex;
   flex-direction:column;
+  border-color:var(--palette-line-bright);
+}
+.overview-station::before {
+  content:"";
+  flex:0 0 1px;
+  background:linear-gradient(90deg,var(--palette-gold-muted),var(--gold) 42%,var(--palette-gold-muted));
 }
 .overview-operations { display:grid; }
 html.rhw-focus-pass.rhw-workbench .overview-operation {
