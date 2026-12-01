@@ -239,6 +239,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const empty = '<div class="supplier-commodity-row market-empty-row"><div class="supplier-commodity-name"><strong>NO SELLERS FOUND</strong><small>NO BASE ABOVE ITS MINIMUM RESERVE</small></div></div>';
     const pricedCount = card.priced.length;
     const unlistedCount = card.unlisted.length;
+    const bestPrice = card.bestPrice === null ? '—' : formatCurrency(card.bestPrice);
     const linkClass = dataIsStale ? 'stale' : (pricedCount ? 'online' : (unlistedCount ? 'degraded' : 'idle'));
     const linkText = dataIsStale ? 'STALE DATA' : (pricedCount ? 'SCAN LIVE' : (unlistedCount ? 'UNLISTED STOCK' : 'NO SUPPLY'));
 
@@ -253,6 +254,10 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
               <span class="remote-badge">${pricedCount} OFFER${pricedCount === 1 ? '' : 'S'}</span>
             </div>
             <div class="supplier-title">${escapeHTML(title)}</div>
+            <div class="market-best-price rhw-key-metric">
+              <small class="rhw-key-metric-label">Best unit price</small>
+              <strong class="rhw-key-metric-value">${escapeHTML(bestPrice)}</strong>
+            </div>
             <div class="remote-facility-subline">${sort === 'price' ? 'SORTED BY BEST PRICE' : 'SORTED BY AVAILABLE STOCK'} // TOP ${Math.min(6, card.allVisible.length)} RESULTS</div>
           </div>
           <span class="remote-link-pill ${linkClass}">${linkText}</span>

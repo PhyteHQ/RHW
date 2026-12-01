@@ -246,6 +246,9 @@ def main():
                     crestWidth:document.querySelector('.crest').getBoundingClientRect().width,
                     mastheadHeight:document.querySelector('.command-header-inner').getBoundingClientRect().height,
                     headerValuesFit:[...document.querySelectorAll('.base-telemetry-stat strong,.uplink-value,#headerDataAge')].filter(e=>e.getBoundingClientRect().width>2).every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1),
+                    priceControls:{search:visible(document.getElementById('priceCheckSearch')),targets:visible(document.getElementById('priceCheckTarget')),
+                      toggle:visible(document.getElementById('priceCheckFilterToggle')),advanced:visible(document.getElementById('priceCheckFilters')),
+                      firstCardTop:document.querySelector('.pricecheck-row')?.getBoundingClientRect().top??null,viewport:innerHeight},
                     tabClipping:[...document.querySelectorAll('.app-tabs button')].some(b=>b.scrollWidth>b.clientWidth+2),
                     noticeVisible:visible(document.getElementById('telemetryNotice')),
                     font:document.fonts.check('16px Barlow'),
@@ -308,6 +311,8 @@ def main():
                           separated:materials.getBoundingClientRect().top>=(target?.bottom??stats.getBoundingClientRect().bottom)+6
                             &&(!target||target.top>=stats.getBoundingClientRect().bottom+6),
                           coverage:card.dataset.productionState==='ok' ? !target&&!!stats.querySelector('.production-batch-covered') : !!target,
+                          primaryFigure:parseFloat(getComputedStyle(stats.querySelector('.rhw-key-metric-value')).fontSize)
+                            >parseFloat(getComputedStyle(stats.querySelector('.production-stock-primary>strong')).fontSize),
                           headerFits:head.scrollWidth<=head.clientWidth+1,
                           sharedFrame:getComputedStyle(card).clipPath==='none'
                             &&getComputedStyle(card).borderRadius===getComputedStyle(document.documentElement).getPropertyValue('--rhw-surface-radius').trim(),
@@ -317,9 +322,9 @@ def main():
                         };
                       });
                     })()""")
-                    assert lanes and all(x['labels']==['In stock','From materials'] and x['columns']==['Material','Stock','Per batch'] for x in lanes), (width, lanes)
+                    assert lanes and all(x['labels']==['From materials','In stock'] and x['columns']==['Material','Stock','Per batch'] for x in lanes), (width, lanes)
                     assert all(x['limitInTable'] and x['separated'] and x['coverage'] and x['headerFits'] and x['sharedFrame']
-                               and x['cardGap']>=10 and x['border']>=1 and x['overflow']<=2 for x in lanes), (width, lanes)
+                               and x['primaryFigure'] and x['cardGap']>=10 and x['border']>=1 and x['overflow']<=2 for x in lanes), (width, lanes)
                 if width <= 760 and workspace == 'operations':
                     assert result['priceLabelSizes'] and min(result['priceLabelSizes']) >= 11, result
                 if route == 'command/shipyard':
@@ -344,9 +349,14 @@ def main():
                       actions:[...document.querySelectorAll('.sender-registry-actions button')].map(e=>e.getBoundingClientRect().height)
                     }))()""")
                     assert senders['labels'] and min(senders['labels'])>=12 and min(senders['values'])>=14 and min(senders['actions'])>=44, (width, senders)
+                if workspace == 'pricecheck':
+                    controls = result['priceControls']
+                    assert controls['search'] and controls['targets'] and controls['toggle'] == (width <= 760), (width, controls)
+                    assert controls['advanced'] == (width > 760), (width, controls)
                 if width <= 760 and workspace == 'pricecheck':
                     # A phone must show the result at the start of each compact
                     # card, including unknown prices and the longest route names.
+                    assert controls['firstCardTop'] is not None and controls['firstCardTop'] < controls['viewport'], (width, controls)
                     assert len(result['priceCards']) == PRICE_ROW_COUNT, result
                     assert len({card['key'] for card in result['priceCards']}) == PRICE_ROW_COUNT, result
                     for card in result['priceCards']:
@@ -476,14 +486,17 @@ def main():
             return {fill:s.backgroundColor,radius:s.borderRadius,border:s.borderColor};
           };
           const sections=[...document.querySelectorAll('#inventoryStatusPanel .summary-grid>.alert-card')];
+          const overviewEdge=getComputedStyle(document.querySelector('.overview-station'),'::before');
           return {stock:style(stock),forum:style(forum),sections:sections.map(n=>n.querySelector('ul')?.id),
             titles:compare('#productionGrid .production-title','.market-card .supplier-title','.shipyard-hull-name','.sender-registry-head strong'),
-            figures:compare('#productionGrid .production-stat strong','.market-card .supplier-commodity-metric strong','#shipyardControl .shipyard-hull-stock'),
+            figures:compare('#productionGrid .production-capacity .rhw-key-metric-value','.market-card .market-best-price .rhw-key-metric-value'),
+            overviewEdge:overviewEdge.flexBasis==='1px'&&overviewEdge.backgroundImage.startsWith('linear-gradient'),
             frames:[cardStyle('#productionGrid .production-card'),cardStyle('.market-card')],
             surfaces:[stock.closest('.alert-card'),forum.closest('.comms-panel')].every(n=>n.classList.contains('rhw-surface'))};
         })()""")
         assert shared_design['stock']==shared_design['forum'] and shared_design['surfaces'], ('Forum and Overview must use the same section typography',shared_design)
         assert shared_design['sections']==['reserveList','exportList','shipStockList'], shared_design
+        assert shared_design['overviewEdge'], shared_design
         for role in ('titles', 'figures', 'frames'):
             assert all(item == shared_design[role][0] for item in shared_design[role][1:]), (role, shared_design)
 
@@ -671,6 +684,8 @@ def main():
           const refresh=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle()&&Math.abs(scrollY-before)<2;
           setMarketSort('materials','stock');
           const sorted=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle();
+          const bestPrice=channel().querySelector('.market-best-price strong').textContent===formatCurrency(9876543)
+            &&channel().querySelector('.supplier-commodity-metric.price strong').textContent!==formatCurrency(9876543);
           const associated=toggle().getAttribute('aria-controls')===channel().querySelector('.supplier-commodity-list').id
             &&toggle().getAttribute('aria-label').includes(channel().querySelector('.supplier-title').textContent);
           const source=allBases;allBases=allBases.slice(0,2);renderMaterialsScan();
@@ -680,7 +695,7 @@ def main():
           const independent=!document.querySelector('#materialsScanGrid [data-market-commodity="niobium"]').classList.contains('mobile-market-expanded');
           const search=document.getElementById('commandGlobalSearch');search.value='Gold';search.focus();renderSupplier();
           const searchFocus=document.activeElement===search&&search.value==='Gold';
-          search.value='';return {refresh,sorted,associated,fewer,restored,independent,searchFocus};
+          search.value='';return {refresh,sorted,bestPrice,associated,fewer,restored,independent,searchFocus};
         })()""")
         assert all(disclosure.values()), disclosure
         # Search results must remain readable across the full toolbar width even
@@ -766,6 +781,29 @@ def main():
         assert price_winners['food'] == 'br01_01_base/commodity_food' and price_winners['noSource'], price_winners
         assert price_winners['count'] == price_winners['distinct'] == PRICE_ROW_COUNT, price_winners
         assert price_winners['targetOnlyWinner'] == price_winners['winner'] and price_winners['targetOnly'], price_winners
+
+        cdp.call('Emulation.setDeviceMetricsOverride', {'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
+        filters = base.ev(cdp, """(()=>{
+          const toggle=document.getElementById('priceCheckFilterToggle');
+          const fields=document.getElementById(toggle.getAttribute('aria-controls'));
+          const visible=node=>Boolean(node.getClientRects().length);
+          const row=document.querySelector('[data-route-key="br01_01_base/commodity_food"]');
+          const primary=row.querySelector('.pricecheck-item-cell .pricecheck-hourly b');
+          const margin=row.querySelector('.pricecheck-difference strong');
+          const primaryRate=primary.textContent.endsWith('/h')
+            &&parseFloat(getComputedStyle(primary).fontSize)>parseFloat(getComputedStyle(margin).fontSize);
+          const initiallyClosed=toggle.getAttribute('aria-expanded')==='false'&&!visible(fields);
+          toggle.click();
+          const opened=toggle.getAttribute('aria-expanded')==='true'&&visible(priceCheckSort)&&visible(priceCheckQuantity)&&visible(priceCheckHauler);
+          priceCheckQuantity.value='42';priceCheckQuantity.dispatchEvent(new Event('input',{bubbles:true}));
+          toggle.click();
+          const compact=toggle.getAttribute('aria-expanded')==='false'&&!visible(fields)&&toggle.textContent==='Filters · 1 active'
+            &&visible(priceCheckSearch)&&visible(priceCheckTarget)&&priceCheckTarget.querySelector('input:checked').value==='750000';
+          toggle.click();const retained=priceCheckQuantity.value==='42';
+          priceCheckQuantity.value='';priceCheckQuantity.dispatchEvent(new Event('input',{bubbles:true}));toggle.click();
+          return {primaryRate,initiallyClosed,opened,compact,retained};
+        })()""")
+        assert all(filters.values()), filters
 
         price_search = base.ev(cdp, """(()=>{
           const search=value=>{
