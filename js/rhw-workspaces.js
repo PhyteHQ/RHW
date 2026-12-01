@@ -110,10 +110,10 @@ const RHW_APP_CONFIG = Object.freeze({
   }),
   forum: Object.freeze({
     // Exported BBCode needs an absolute public URL; the local preview works offline.
-    logoUrl: 'https://i.ibb.co/bMDBZBRJ/Resolution-Heavy-Works-Heraldic-Crest.png',
+    logoUrl: 'https://phytehq.github.io/RHW/assets/rhw-forum-logo.png',
     previewLogoUrl: './assets/rhw-forum-logo.png',
     logoWidth: 240,
-    logoHeight: 299,
+    logoHeight: 300,
     footerUrl: 'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png',
     previewFooterUrl: './assets/rhw-forum-footer.png',
     brandName: 'RESOLUTION',
@@ -1893,7 +1893,7 @@ ${body}
         ${sender.organisation ? `<span>${esc(sender.organisation)}</span>` : ''}
       </div>
       <div class="forum-preview-footer">
-        <img class="forum-preview-footer-art" src="${esc(f.previewFooterUrl)}" width="360" height="107" alt="" loading="lazy" />
+        <img class="forum-preview-footer-art" src="${esc(f.previewFooterUrl)}" width="360" height="120" alt="" loading="lazy" />
         <div class="forum-preview-motto">${esc(footerMotto)}</div>
         <div class="forum-preview-affiliation">${esc(f.brandName)} ${esc(f.brandDivision)}</div>
         <div class="forum-preview-stamp">SECURE TRANSMISSION · ${esc(classification)}<br>SYSTEM TIME: ${esc(systemDate)}</div>
@@ -8740,7 +8740,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (typeof renderManifest === 'function') renderManifest();
     const panel = document.querySelector('[data-command-panel="logistics"]');
     if (!panel || panel.querySelector('.rhw-supply-launcher')) return;
-    panel.insertAdjacentHTML('afterbegin', `<div class="rhw-supply-launcher"><div class="rhw-supply-launcher-copy"><strong>RHW TRADE DESK</strong><span id="logisticsPurchaseRequest" role="status"></span><span class="rhw-supply-launcher-description">Compare ships, travel time and hauling profit.</span></div><div class="rhw-supply-launcher-actions"><button type="button" id="logisticsClearRequest" aria-label="Clear purchase request" hidden>Clear</button><button type="button" class="rhw-supply-button" data-trade-desk aria-haspopup="dialog">Plan route</button></div></div><div class="rhw-logistics-offers-heading"><h3 id="logisticsOffersHeading">Compare offers</h3><span>All known POBs</span></div>`);
+    panel.insertAdjacentHTML('afterbegin', `<div class="rhw-supply-launcher"><div class="rhw-supply-launcher-copy"><strong>Trade Desk</strong><span id="logisticsPurchaseRequest" role="status"></span><span class="rhw-supply-launcher-description">Compare ships, travel time and hauling profit.</span></div><div class="rhw-supply-launcher-actions"><button type="button" id="logisticsClearRequest" aria-label="Clear purchase request" hidden>Clear</button><button type="button" class="rhw-supply-button" data-trade-desk aria-haspopup="dialog">Plan route</button></div></div><div class="rhw-logistics-offers-heading"><h3 id="logisticsOffersHeading">Compare offers</h3><span>All known POBs</span></div>`);
     panel.querySelector('#logisticsClearRequest').addEventListener('click', () => {
       showPurchase(null);
       panel.querySelector('.rhw-supply-launcher [data-trade-desk]').focus({ preventScroll: true });

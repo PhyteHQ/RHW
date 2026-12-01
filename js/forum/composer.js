@@ -354,7 +354,7 @@ ${body}
         ${sender.organisation ? `<span>${esc(sender.organisation)}</span>` : ''}
       </div>
       <div class="forum-preview-footer">
-        <img class="forum-preview-footer-art" src="${esc(f.previewFooterUrl)}" width="360" height="107" alt="" loading="lazy" />
+        <img class="forum-preview-footer-art" src="${esc(f.previewFooterUrl)}" width="360" height="120" alt="" loading="lazy" />
         <div class="forum-preview-motto">${esc(footerMotto)}</div>
         <div class="forum-preview-affiliation">${esc(f.brandName)} ${esc(f.brandDivision)}</div>
         <div class="forum-preview-stamp">SECURE TRANSMISSION · ${esc(classification)}<br>SYSTEM TIME: ${esc(systemDate)}</div>

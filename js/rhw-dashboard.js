@@ -2206,7 +2206,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
               <span class="remote-badge">${identity ? identity.label : 'MARKET SCAN'}</span>
               <span class="remote-badge">${pricedCount} OFFER${pricedCount === 1 ? '' : 'S'}</span>
             </div>
-            <div class="supplier-title">${escapeHTML(String(title).toUpperCase())}</div>
+            <div class="supplier-title">${escapeHTML(title)}</div>
             <div class="remote-facility-subline">${sort === 'price' ? 'SORTED BY BEST PRICE' : 'SORTED BY AVAILABLE STOCK'} // TOP ${Math.min(6, card.allVisible.length)} RESULTS</div>
           </div>
           <span class="remote-link-pill ${linkClass}">${linkText}</span>

@@ -567,6 +567,10 @@ html.rhw-focus-pass.rhw-workbench .comms-frame { container:communications / inli
 }
 @media(min-width:1280px){
  html.rhw-focus-pass.rhw-workbench .command-header-inner { grid-template-columns:minmax(0,1fr) 170px minmax(0,1fr);min-height:240px; }
+ html.rhw-focus-pass.rhw-workbench:not(.eco) body[data-workspace="command"][data-command-node="inventory"][data-inventory-view="status"] .command-header {
+  background:radial-gradient(ellipse at 50% 47%,#202c39 0%,var(--panel) 54%);
+  border-top-color:color-mix(in srgb,var(--gold) 32%,var(--line));
+ }
  html.rhw-focus-pass.rhw-workbench .command-brand { display:contents; }
  html.rhw-focus-pass.rhw-workbench .brand-copy { grid-column:1;grid-row:1; }
  html.rhw-focus-pass.rhw-workbench .command-header-inner .crest-frame { grid-column:2;grid-row:1;width:170px;height:206px; }

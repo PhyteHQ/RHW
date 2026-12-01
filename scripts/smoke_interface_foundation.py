@@ -309,7 +309,8 @@ def main():
                             &&(!target||target.top>=stats.getBoundingClientRect().bottom+6),
                           coverage:card.dataset.productionState==='ok' ? !target&&!!stats.querySelector('.production-batch-covered') : !!target,
                           headerFits:head.scrollWidth<=head.clientWidth+1,
-                          chamfered:getComputedStyle(card).clipPath.startsWith('polygon'),
+                          sharedFrame:getComputedStyle(card).clipPath==='none'
+                            &&getComputedStyle(card).borderRadius===getComputedStyle(document.documentElement).getPropertyValue('--rhw-surface-radius').trim(),
                           cardGap:prev ? (Math.abs(rect.top-prev.top)<1 ? rect.left-prev.right : rect.top-prev.bottom) : 12,
                           border:parseFloat(getComputedStyle(card).borderTopWidth),
                           overflow:card.scrollWidth-card.clientWidth
@@ -317,7 +318,7 @@ def main():
                       });
                     })()""")
                     assert lanes and all(x['labels']==['In stock','From materials'] and x['columns']==['Material','Stock','Per batch'] for x in lanes), (width, lanes)
-                    assert all(x['limitInTable'] and x['separated'] and x['coverage'] and x['headerFits'] and x['chamfered']
+                    assert all(x['limitInTable'] and x['separated'] and x['coverage'] and x['headerFits'] and x['sharedFrame']
                                and x['cardGap']>=10 and x['border']>=1 and x['overflow']<=2 for x in lanes), (width, lanes)
                 if width <= 760 and workspace == 'operations':
                     assert result['priceLabelSizes'] and min(result['priceLabelSizes']) >= 11, result
@@ -469,12 +470,22 @@ def main():
           const stock=document.querySelector('.reserve-panel .alert-title>span:first-child');
           const forum=document.querySelector('#commsComposerPanel .comms-panel-head strong');
           const style=n=>{const s=getComputedStyle(n);return {family:s.fontFamily,size:s.fontSize,weight:s.fontWeight};};
+          const compare=(...selectors)=>selectors.map(selector=>style(document.querySelector(selector)));
+          const cardStyle=selector=>{
+            const s=getComputedStyle(document.querySelector(selector));
+            return {fill:s.backgroundColor,radius:s.borderRadius,border:s.borderColor};
+          };
           const sections=[...document.querySelectorAll('#inventoryStatusPanel .summary-grid>.alert-card')];
           return {stock:style(stock),forum:style(forum),sections:sections.map(n=>n.querySelector('ul')?.id),
+            titles:compare('#productionGrid .production-title','.market-card .supplier-title','.shipyard-hull-name','.sender-registry-head strong'),
+            figures:compare('#productionGrid .production-stat strong','.market-card .supplier-commodity-metric strong','#shipyardControl .shipyard-hull-stock'),
+            frames:[cardStyle('#productionGrid .production-card'),cardStyle('.market-card')],
             surfaces:[stock.closest('.alert-card'),forum.closest('.comms-panel')].every(n=>n.classList.contains('rhw-surface'))};
         })()""")
         assert shared_design['stock']==shared_design['forum'] and shared_design['surfaces'], ('Forum and Overview must use the same section typography',shared_design)
         assert shared_design['sections']==['reserveList','exportList','shipStockList'], shared_design
+        for role in ('titles', 'figures', 'frames'):
+            assert all(item == shared_design[role][0] for item in shared_design[role][1:]), (role, shared_design)
 
         # Production uses current stock only; manual planning is fully retired.
         independent = base.ev(cdp, """(()=>{
@@ -660,7 +671,8 @@ def main():
           const refresh=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle()&&Math.abs(scrollY-before)<2;
           setMarketSort('materials','stock');
           const sorted=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle();
-          const associated=toggle().getAttribute('aria-controls')===channel().querySelector('.supplier-commodity-list').id&&toggle().getAttribute('aria-label').includes('GOLD');
+          const associated=toggle().getAttribute('aria-controls')===channel().querySelector('.supplier-commodity-list').id
+            &&toggle().getAttribute('aria-label').includes(channel().querySelector('.supplier-title').textContent);
           const source=allBases;allBases=allBases.slice(0,2);renderMaterialsScan();
           const fewer=!toggle()&&document.activeElement===channel();
           allBases=source;renderMaterialsScan();
@@ -969,9 +981,9 @@ def main():
               &&bbcode.includes('SECURE TRANSMISSION · PRIORITY // RESTRICTED[br]SYSTEM TIME: 27/11/836')
               &&bbcode.includes('Berth 2 closed.')&&bbcode.includes('27/11/836')};
         })()""")
-        assert forum_offline['images'] == [[320, 399, True], [360, 107, True]], forum_offline
-        assert forum_offline['crest'] == [240, 299], forum_offline
-        assert forum_offline['order'] == ['https://i.ibb.co/bMDBZBRJ/Resolution-Heavy-Works-Heraldic-Crest.png',
+        assert forum_offline['images'] == [[320, 400, True], [360, 120, True]], forum_offline
+        assert forum_offline['crest'] == [240, 300], forum_offline
+        assert forum_offline['order'] == ['https://phytehq.github.io/RHW/assets/rhw-forum-logo.png',
                                           'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png'], forum_offline
         assert forum_offline['details'] == ['FROM', 'TO', 'ISSUED AT', 'SECURITY'], forum_offline
         assert all(forum_offline[key] for key in ('identity', 'stamp', 'footer', 'style')), forum_offline

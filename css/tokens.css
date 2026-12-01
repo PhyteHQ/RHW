@@ -38,5 +38,8 @@
   --rhw-body-size: 15px;
   --rhw-label-size: 12px;
   --rhw-section-size: 22px;
+  --rhw-section-font: 600 var(--rhw-section-size)/1.25 var(--font-main);
+  --rhw-card-title-font: 600 clamp(20px, 1.5vw, 22px)/1.2 var(--font-main);
+  --rhw-figure-font: clamp(21px, 1.6vw, 26px)/1.2 var(--font-tech);
   --rhw-surface-radius: 6px;
 }

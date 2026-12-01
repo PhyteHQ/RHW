@@ -57,13 +57,13 @@ app.store.set(app.config.storageKeys.calculatorState, { quantity: 8, materialPri
 assert.deepEqual(plain(app.store.get(app.config.storageKeys.calculatorState)), { quantity: 8 });
 app.store.set(app.config.storageKeys.calculatorPriceProfiles, [{ prices: { ore: 0 } }]);
 assert.equal(app.store.get(app.config.storageKeys.calculatorPriceProfiles)[0].prices.ore, 0);
-assert.match(app.config.forum.logoUrl, /^https:\/\//, 'Exported forum images need a public URL');
+assert.equal(app.config.forum.logoUrl, 'https://phytehq.github.io/RHW/assets/rhw-forum-logo.png');
 assert.equal(app.config.forum.previewLogoUrl, './assets/rhw-forum-logo.png');
 assert.equal(app.config.forum.footerUrl, 'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png');
 assert.equal(app.config.forum.previewFooterUrl, './assets/rhw-forum-footer.png');
 
 const official = app.comms.buildBbcode(app.storage.defaultState());
-assert.match(official, /^\[align=center\]\[img=240x299\]/);
+assert.match(official, /^\[align=center\]\[img=240x300\]/);
 assert.ok(official.includes('[color=#CDD4DC]HEAVY WORKS') && official.includes('Under the Crown. For the Crown.'));
 assert.ok(official.includes('Official Corporate Correspondence') && official.includes('OFFICE OF THE CHIEF EXECUTIVE'));
 assert.ok(official.includes('[color=#80AAD8]REGARDING') && official.includes('UNTITLED CORRESPONDENCE'));

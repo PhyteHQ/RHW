@@ -3,15 +3,13 @@
 Shared values live in `css/tokens.css`. Edit the owning theme/layout/component
 sources and regenerate assets with `python3 scripts/build_app_assets.py`.
 
-- Teko: page titles (28 px), panel titles (24 px) and product/hull
-  names (22 px). Branding and the generated forum document retain their own
-  identity hierarchy.
-- Barlow: interface labels, actions and explanatory copy. Small utility copy
-  stays readable in System + Data, catalog details and Backup + Drafts.
-- Share Tech Mono: stock, monetary amounts, cycle quantities and technical IDs.
+- Barlow for page, section and card titles, controls and explanatory copy.
+  The shared title and figure tokens live in `css/tokens.css`.
+- Share Tech Mono for stock, prices, quantities and technical IDs.
+- The Forum document uses Georgia, its own palette and RHW crest artwork.
 - Gold marks navigation, selected controls and primary actions. Green, amber
   and red retain their ready, warning and critical meanings.
-- Cards use the same dark surfaces, restrained borders, 2 px corners and shared
+- Cards use the same dark surfaces, restrained borders, 6 px corners and shared
   shadows. Panel spacing is 16 px; inner card spacing is 12 px.
 - Primary controls have 44 px targets. Compact production actions may use
   36 px on desktop and expand to 44 px on phones. Inline stock links and icons
