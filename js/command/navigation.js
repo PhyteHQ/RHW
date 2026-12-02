@@ -45,9 +45,11 @@
     <div class="inventory-view-nav" role="tablist" aria-label="Inventory views">
       <button type="button" id="inventoryStatusTab" role="tab" aria-controls="inventoryStatusPanel" data-inventory-view="status"><span>STATUS BOARD</span><small>FACILITY + RESERVES + EXPORT</small></button>
       <button type="button" id="inventoryManifestTab" role="tab" aria-controls="inventoryManifestPanel" data-inventory-view="manifest"><span>FULL MANIFEST</span><small>SEARCH + FILTER + PRICES</small></button>
+      <button type="button" id="inventoryHistoryTab" role="tab" aria-controls="inventoryHistoryPanel" data-inventory-view="history"><span>HISTORY</span></button>
     </div>
     <section id="inventoryStatusPanel" class="inventory-view-panel" role="tabpanel" aria-labelledby="inventoryStatusTab" data-inventory-panel="status"></section>
-    <section id="inventoryManifestPanel" class="inventory-view-panel" role="tabpanel" aria-labelledby="inventoryManifestTab" data-inventory-panel="manifest" hidden></section>`;
+    <section id="inventoryManifestPanel" class="inventory-view-panel" role="tabpanel" aria-labelledby="inventoryManifestTab" data-inventory-panel="manifest" hidden></section>
+    <section id="inventoryHistoryPanel" class="inventory-view-panel" role="tabpanel" aria-labelledby="inventoryHistoryTab" data-inventory-panel="history" hidden></section>`;
   }
 
   function safeOperationalItems() {
@@ -234,7 +236,7 @@
   }
 
   function activateInventoryView(view) {
-    const valid = ['status', 'manifest'].includes(view) ? view : 'status';
+    const valid = ['status', 'manifest', 'history'].includes(view) ? view : 'status';
     app.state.inventoryView = valid;
     document.body.dataset.inventoryView = valid;
     app.store.set(app.config.storageKeys.inventoryView, valid);

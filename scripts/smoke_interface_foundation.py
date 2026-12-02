@@ -221,6 +221,73 @@ def main():
                 raise AssertionError('Initial fixture stock did not load: ' + str(base.ev(cdp, 'telemetrySnapshot()')))
             time.sleep(.05)
         assert base.ev(cdp, 'window.__rhwNpcRequests') == 0, 'COMMAND startup must not fetch the Price Check market'
+        base.ev(cdp, """(()=>{
+          const now=Date.now(), hour=3600000;
+          const samples=[
+            [480,{'Food Rations':120,'Reactor Systems':1,'Niobium Ore':4}],
+            [72,{'Food Rations':65,'Reactor Systems':3,'Niobium Ore':4}],
+            [12,{'Reactor Systems':4}],
+            [6,{'Food Rations':21,'Reactor Systems':5,'Niobium Ore':6}],
+            [1,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6}]
+          ].map(([age,stock])=>({at:new Date(now-age*hour).toISOString(),stock}));
+          const months=new Map();
+          for(const sample of samples){
+            const month=sample.at.slice(0,7);
+            if(!months.has(month))months.set(month,{schema:1,month,samples:[]});
+            months.get(month).samples.push(sample);
+          }
+          const archive='https://raw.githubusercontent.com/PhyteHQ/RHW/stock-history/';
+          const fetchArchive=window.fetch;
+          window.__rhwHistoryRequests=[];
+          window.fetch=(input,options)=>{
+            const url=String(input?.url||input);
+            if(!url.startsWith(archive))return fetchArchive(input,options);
+            window.__rhwHistoryRequests.push(url);
+            if(window.__rhwRejectHistory)return Promise.resolve(new Response('',{status:503}));
+            const path=new URL(url).pathname;
+            const value=path.endsWith('/index.json')
+              ?{schema:1,months:[...months.keys()],latest:samples.at(-1).at}
+              :months.get(path.split('/').at(-1).slice(0,-5));
+            return Promise.resolve(new Response(JSON.stringify(value),{status:200}));
+          };
+          return true;
+        })()""")
+        for width in (360, 1366):
+            cdp.call('Emulation.setDeviceMetricsOverride', {
+                'width': width, 'height': 940, 'deviceScaleFactor': 1, 'mobile': width <= 760})
+            history = base.ev(cdp, """(async()=>{
+              const tab=document.getElementById('inventoryHistoryTab'),panel=document.getElementById('inventoryHistoryPanel');
+              const find=attr=>panel.querySelector('[data-history-'+attr+']');
+              const text=attr=>find(attr).textContent;
+              const settle=async()=>{
+                for(let i=0;i<60&&find('refresh').disabled;i++)await new Promise(r=>setTimeout(r,25));
+                return !find('refresh').disabled;
+              };
+              tab.click();await settle();
+              const group=find('group');
+              const selectGroup=value=>{group.value=value;group.dispatchEvent(new Event('change',{bubbles:true}));};
+              selectGroup('supplies');
+              panel.querySelector('[data-history-days="7"]').click();
+              const week=[text('first'),text('last'),text('delta'),text('count')];
+              panel.querySelector('[data-history-days="30"]').click();
+              const month=[text('first'),text('last'),text('delta'),text('count')];
+              selectGroup('imports');
+              const imports=[...find('item').options].map(option=>option.value);
+              selectGroup('exports');
+              const exports=[...find('item').options].map(option=>option.value);
+              const active=tab.getAttribute('aria-selected')==='true'&&!panel.hidden;
+              const canvas=panel.querySelector('canvas'), chart=canvas.width>0&&canvas.getAttribute('aria-label').includes('30 days');
+              const fits=panel.scrollWidth<=panel.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+2;
+              window.__rhwRejectHistory=true;find('refresh').click();await settle();
+              const retained=text('status').includes('Archive unavailable')&&text('last')==='5';
+              window.__rhwRejectHistory=false;find('refresh').click();await settle();
+              document.getElementById('inventoryStatusTab').click();
+              return {week,month,imports,exports,active,chart,fits,retained,returned:panel.hidden};
+            })()""")
+            assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
+            assert history['month'] == ['120', '0', '-120', '4 measured points'], (width, history)
+            assert history['imports'] == ['niobium ore'] and history['exports'] == ['reactor systems'], (width, history)
+            assert all(history[key] for key in ('active', 'chart', 'fits', 'retained', 'returned')), (width, history)
         report = []
         for width in WIDTHS:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 940 if width > 760 else 844, 'deviceScaleFactor': 1, 'mobile': width <= 760})

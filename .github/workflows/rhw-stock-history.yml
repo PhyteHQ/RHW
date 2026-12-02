@@ -1,0 +1,54 @@
+name: RHW Stock History
+
+on:
+  schedule:
+    - cron: '09 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rhw-stock-history.yml'
+      - 'scripts/capture_stock_history.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rhw-stock-history
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.repository == 'PhyteHQ/RHW'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout collector from main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Verify the stock archive contract
+        run: python3 scripts/test_stock_history.py
+
+      - name: Record and publish the RHW stock snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          collector="$RUNNER_TEMP/rhw-capture-stock-history.py"
+          cp scripts/capture_stock_history.py "$collector"
+          if git ls-remote --exit-code origin refs/heads/stock-history; then
+            git fetch --no-tags origin refs/heads/stock-history
+            git switch --detach FETCH_HEAD
+          else
+            status=$?
+            if [[ "$status" != 2 ]]; then exit "$status"; fi
+            git switch --orphan stock-history
+          fi
+          python3 "$collector" --directory .
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- index.json months/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'data: record RHW stock snapshot'
+          git push origin HEAD:refs/heads/stock-history

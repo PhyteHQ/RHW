@@ -55,6 +55,9 @@ On phones, search and profit targets appear above the offers. The Filters panel
 contains sort, quantity and hauler controls. The Overview station card uses a
 steel border and a thin brass accent. Calculator uses the same form controls,
 summary strips, quote flow and comparison surfaces.
+Inventory History reads the public RHW quantity archive on demand. The 7-day
+and 30-day views show the first and last recorded values for each commodity.
+Gaps remain visible when samples are missing.
 Forum editor, generated-code controls, drafts, sender cards and their editor use
 readable Barlow labels and common actions. The preview's TO line opens the To ·
 Recipient field in the editor. The salutation below it can use the recipient's

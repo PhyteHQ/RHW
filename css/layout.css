@@ -35,7 +35,7 @@ html.rhw-focus-pass body[data-command-node="inventory"] #commandControlDeck { gr
 
 html.rhw-focus-pass body[data-command-node="inventory"] #commandControlDeck:has(#commandGlobalAlerts[hidden]) { grid-template-columns: minmax(280px,320px) minmax(0,1fr); }
 
-html.rhw-focus-pass #commandControlDeck .inventory-view-nav { position: relative;top: auto;display: grid;grid-template-columns: 1fr 1fr;gap: 0;padding: 0;border: 1px solid var(--rhw-border);border-radius: 2px;background: var(--surface-input); }
+html.rhw-focus-pass #commandControlDeck .inventory-view-nav { position: relative;top: auto;display: grid;grid-template-columns: repeat(3,minmax(0,1fr));gap: 0;padding: 0;border: 1px solid var(--rhw-border);border-radius: 2px;background: var(--surface-input); }
 
 html.rhw-focus-pass body:not([data-command-node="inventory"]) #commandControlDeck .inventory-view-nav { display: none; }
 

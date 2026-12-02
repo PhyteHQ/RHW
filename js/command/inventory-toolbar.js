@@ -159,7 +159,8 @@
     if (!deck || inventoryNav?.parentElement !== deck) failures.push('inventory-toolbar');
     if (document.getElementById('commandGlobalAlerts')?.parentElement !== deck) failures.push('alerts-toolbar');
     if (!document.querySelector('#commandAlertDetails .command-focus-modes')) failures.push('unified-attention');
-    if (inventoryNav?.querySelectorAll('.rhw-subview-index').length !== 2) failures.push('inventory-mode-indexes');
+    const inventoryTabs = inventoryNav?.querySelectorAll('[data-inventory-view]') ?? [];
+    if ([...inventoryTabs].some(button => !button.querySelector('.rhw-subview-index'))) failures.push('inventory-mode-indexes');
     if (inventoryNav?.dataset.rhwCompactInteraction !== 'true') failures.push('inventory-interaction');
     if (!all?.hidden) failures.push('all-areas-visible');
     if (attention?.dataset.rhwAttentionToggle !== 'true') failures.push('attention-toggle');

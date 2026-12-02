@@ -161,7 +161,7 @@ def main() -> int:
                 raise RuntimeError(f"COMMAND search is hidden or too small to use: {result}")
             if initial.get("commandCount") != 4 or any(h < 43.5 or h > 50 for h in initial.get("commandHeights", [])):
                 raise RuntimeError(f"COMMAND module cards are not compact/touch-safe: {result}")
-            if initial.get("modeCount") != 2 or initial.get("indexes") != 2 or any(h < 43.5 or h > 58 for h in initial.get("modeHeights", [])):
+            if initial.get("modeCount") != 3 or initial.get("indexes") != 3 or any(h < 43.5 or h > 58 for h in initial.get("modeHeights", [])):
                 raise RuntimeError(f"Inventory mode controls are not unified/touch-safe: {result}")
             if not initial.get("toolbar") or not initial.get("separateContext"):
                 raise RuntimeError(f"Inventory toolbar / scrolling context is misplaced: {result}")
