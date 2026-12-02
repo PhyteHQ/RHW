@@ -1627,9 +1627,31 @@ h1 { font-size: 27px; }
 
 .forum-preview-meta dd { display: grid;grid-template-columns: auto minmax(0, 1fr);gap: 8px;min-width: 0;margin: 0;color: var(--forum-steel);overflow-wrap: anywhere; }
 
-.forum-preview-meta dd span[aria-hidden="true"] { color: var(--forum-rule); }
+.forum-preview-meta dd > span[aria-hidden="true"] { color: var(--forum-rule); }
 
 .forum-preview-meta .encryption { color: var(--forum-blue); }
+
+.forum-preview-recipient {
+  display: inline-flex;
+  justify-self: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 1px 0;
+  color: var(--forum-blue);
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.forum-preview-recipient:is(:hover, :focus-visible) { color: var(--forum-brass);background: transparent;box-shadow: none; }
+.forum-preview-recipient:focus-visible { outline: 1px solid var(--forum-brass);outline-offset: 2px; }
 
 .forum-preview-body { padding: 20px 12px 0;font-size: 17px;line-height: 1.65;overflow-wrap: anywhere; }
 
