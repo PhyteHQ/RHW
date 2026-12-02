@@ -58,10 +58,9 @@
                 <label class="comms-field"><span>CUSTOM SENDER NAME</span><input id="customSenderName" type="text" maxlength="80" placeholder="Character name" /></label>
                 <label class="comms-field"><span>SENDER ROLE / TITLE</span><input id="commsSignatureTitle" type="text" maxlength="120" placeholder="Role / organisation" /></label>
               </div>
-              <div class="comms-field comms-wide">
+              <div class="comms-field comms-wide comms-recipient">
                 <label for="commsRecipient">TO · RECIPIENT</label>
-                <input id="commsRecipient" name="recipient" type="text" maxlength="180" placeholder="Enter a name or office" aria-describedby="commsRecipientHint" />
-                <small id="commsRecipientHint">Fills the TO line and openings that use [Recipient].</small>
+                <input id="commsRecipient" name="recipient" type="text" maxlength="180" placeholder="Name or office" />
               </div>
               <div class="comms-field comms-wide">
                 <label for="commsSalutation">SALUTATION / OPENING</label>
