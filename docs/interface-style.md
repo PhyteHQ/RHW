@@ -56,8 +56,9 @@ contains sort, quantity and hauler controls. The Overview station card uses a
 steel border and a thin brass accent. Calculator uses the same form controls,
 summary strips, quote flow and comparison surfaces.
 Forum editor, generated-code controls, drafts, sender cards and their editor use
-readable Barlow labels and common actions. The salutation sits below the recipient
-and can use the recipient's name. The crest, location and subject lead the forum
+readable Barlow labels and common actions. The preview's TO line opens the To ·
+Recipient field in the editor. The salutation below it can use the recipient's
+name. The crest, location and subject lead the forum
 letter, with dispatch details above the body and the lily and motto below the
 signature. Tools, Backup, System and Discovery use matching inner
 cards and separators, rather than only matching outer dialog backgrounds.

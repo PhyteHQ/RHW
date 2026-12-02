@@ -58,7 +58,11 @@
                 <label class="comms-field"><span>CUSTOM SENDER NAME</span><input id="customSenderName" type="text" maxlength="80" placeholder="Character name" /></label>
                 <label class="comms-field"><span>SENDER ROLE / TITLE</span><input id="commsSignatureTitle" type="text" maxlength="120" placeholder="Role / organisation" /></label>
               </div>
-              <label class="comms-field comms-wide comms-recipient"><span>RECIPIENT ID</span><input id="commsRecipient" type="text" maxlength="180" placeholder="Name or office" /></label>
+              <div class="comms-field comms-wide">
+                <label for="commsRecipient">TO · RECIPIENT</label>
+                <input id="commsRecipient" name="recipient" type="text" maxlength="180" placeholder="Enter a name or office" aria-describedby="commsRecipientHint" />
+                <small id="commsRecipientHint">Fills the TO line and openings that use [Recipient].</small>
+              </div>
               <div class="comms-field comms-wide">
                 <label for="commsSalutation">SALUTATION / OPENING</label>
                 <select id="commsSalutation">${selectOptions(app.config.salutations)}</select>
@@ -318,6 +322,7 @@ ${body}
     const f = app.config.forum;
     const { sender, subject, documentLine, salutation, closing, stamp, footerMotto, details } = transmission(state);
     const esc = app.util.escape;
+    const hasRecipient = Boolean(String(state.recipient || '').trim());
     target.style.setProperty('--forum-brass', f.brandColor);
     target.style.setProperty('--forum-rule', f.lineColor);
     target.style.setProperty('--forum-steel', f.steelColor);
@@ -333,7 +338,12 @@ ${body}
       </header>
       <div class="forum-preview-routing">
         <dl class="forum-preview-meta">
-          ${details.map(([label, value, kind]) => `<dt>${label}</dt><dd${kind === 'encrypted' ? ' class="encryption"' : ''}><span aria-hidden="true">│</span><span>${esc(value)}</span></dd>`).join('')}
+          ${details.map(([label, value, kind]) => {
+            const content = label === 'TO'
+              ? `<button type="button" class="forum-preview-recipient" data-edit-forum-recipient aria-controls="commsRecipient" aria-label="${hasRecipient ? esc(value + ', edit recipient') : 'Add recipient'}"><span>${hasRecipient ? esc(value) : 'Add recipient'}</span><span aria-hidden="true">✎</span></button>`
+              : `<span>${esc(value)}</span>`;
+            return `<dt>${label}</dt><dd${kind === 'encrypted' ? ' class="encryption"' : ''}><span aria-hidden="true">│</span>${content}</dd>`;
+          }).join('')}
         </dl>
         <div class="forum-preview-stamp">${esc(stamp)}</div>
       </div>
@@ -669,6 +679,13 @@ ${body}
     form.addEventListener('input', event => {
       if (['commsTemplate', 'commsSender', 'commsClassification', 'commsClosing', 'commsSalutation'].includes(event.target.id)) return;
       syncFromForm();
+    });
+    document.getElementById('forumLivePreview')?.addEventListener('click', event => {
+      if (!event.target.closest('[data-edit-forum-recipient]')) return;
+      if (window.matchMedia('(max-width: 760px)').matches) app.mobileUi?.setForumView('write');
+      const recipient = document.getElementById('commsRecipient');
+      recipient.scrollIntoView({ block: 'center', behavior: 'instant' });
+      recipient.focus({ preventScroll: true });
     });
     document.getElementById('commsTemplate')?.addEventListener('change', event => applyTemplate(event.target.value));
     document.getElementById('commsSender')?.addEventListener('change', event => applySender(event.target.value));

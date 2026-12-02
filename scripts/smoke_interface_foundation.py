@@ -1028,6 +1028,39 @@ def main():
                                           'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png'], forum_offline
         assert forum_offline['details'] == ['FROM', 'TO', 'ISSUED AT', 'SECURITY'], forum_offline
         assert all(forum_offline[key] for key in ('identity', 'stamp', 'footer', 'style')), forum_offline
+        for width, height in ((1946, 1221), (390, 844)):
+            cdp.call('Emulation.setDeviceMetricsOverride', {
+                'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': width <= 760})
+            point = base.ev(cdp, """(()=>{
+              const a=RHWV4;
+              a.state.comms={...a.storage.defaultState(),salutation:'__recipient__'};
+              a.comms.renderForm();
+              a.mobileUi.setForumView('preview');
+              const button=document.querySelector('[data-edit-forum-recipient]');
+              button.scrollIntoView({block:'center',behavior:'instant'});
+              const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+              if (!button.contains(document.elementFromPoint(x,y))) throw Error('Add recipient is covered');
+              return {x,y};
+            })()""")
+            for event in ('mousePressed', 'mouseReleased'):
+                cdp.call('Input.dispatchMouseEvent', {'type': event, 'button': 'left', 'clickCount': 1, **point})
+            for text in ('Commodore', ' Ashford'):
+                cdp.call('Input.insertText', {'text': text})
+            recipient_entry = base.ev(cdp, """(()=>{
+              const field=document.getElementById('commsRecipient');
+              const link=document.querySelector('[data-edit-forum-recipient]');
+              const code=document.getElementById('forumBbcodeOutput').value;
+              return {
+                focus:document.activeElement===field && field.labels[0].textContent==='TO · RECIPIENT',
+                value:field.value==='Commodore Ashford' && RHWV4.state.comms.recipient===field.value,
+                preview:link.querySelector('span').textContent===field.value
+                  &&document.querySelector('.forum-preview-salutation').textContent==='To Commodore Ashford,',
+                export:code.includes(']Commodore Ashford[/color]')&&code.includes('To Commodore Ashford,')
+                  &&!code.includes('UNSPECIFIED RECIPIENT'),
+                write:innerWidth>760||document.body.dataset.commsMobileView==='write'
+              };
+            })()""")
+            assert all(recipient_entry.values()), (width, recipient_entry)
         cdp.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True})
         forum_greeting = base.ev(cdp, """(()=>{
           const a=RHWV4,composer=document.getElementById('commsComposerPanel');
