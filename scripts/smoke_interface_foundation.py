@@ -1001,22 +1001,25 @@ def main():
           const today=[String(now.getDate()).padStart(2,'0'),String(now.getMonth()+1).padStart(2,'0'),now.getFullYear()-1190].join('/');
           const images=[...preview.querySelectorAll('img')];
           await Promise.all(images.map(img=>{img.loading='eager';return img.decode();}));
-          const state={...RHWV4.state.comms,templateKey:'incident',classification:'',subject:'Docking Notice',
+          const state={...RHWV4.storage.defaultState(),templateKey:'incident',classification:'',subject:'Docking Notice',
             message:'## Yard access\\n!warning Berth 2 closed.',footerMotto:'Custom transmission motto',systemDate:'27/11/836'};
           const bbcode=RHWV4.comms.buildBbcode(state);
           return {images:images.map(img=>[img.naturalWidth,img.naturalHeight,new URL(img.src).origin===location.origin]),
             crest:[images[0].width,images[0].height],
             order:[...bbcode.matchAll(/\\[img(?:=[^\\]]+)?\\](.*?)\\[\\/img\\]/g)].map(match=>match[1]),
-            identity:preview.querySelector('.forum-preview-brand-name').textContent==='RESOLUTION'
+            identity:images[0].alt==='Resolution Heavy Works'
+              &&preview.querySelector('.forum-preview-place').textContent==='NEW LONDON · BRETONIA'
+              &&preview.querySelector('.forum-preview-subject').textContent==='UNTITLED CORRESPONDENCE'
               &&preview.querySelector('.forum-preview-document').textContent.includes('OFFICE OF THE CHIEF EXECUTIVE'),
             details:[...preview.querySelectorAll('.forum-preview-meta dt')].map(label=>label.textContent),
-            stamp:preview.querySelector('.forum-preview-stamp').textContent.includes('SECURE TRANSMISSION · RES OFFICIAL')
-              &&preview.querySelector('.forum-preview-stamp').textContent.includes('SYSTEM TIME: '+today)
-              &&!preview.querySelector('.forum-preview-stamp').textContent.includes('[RES] SYSTEM TIME'),
+            stamp:preview.querySelector('.forum-preview-routing .forum-preview-stamp').textContent
+              ==='SECURE TRANSMISSION · RES OFFICIAL · SYSTEM TIME: '+today,
             footer:bbcode.indexOf('[align=right]')<bbcode.indexOf('rhw-forum-footer.png')
-              &&bbcode.indexOf('rhw-forum-footer.png')<bbcode.indexOf('Custom transmission motto'),
+              &&bbcode.indexOf('rhw-forum-footer.png')<bbcode.indexOf('Custom transmission motto')
+              &&preview.querySelector('.forum-preview-footer').childElementCount===2,
             style:!bbcode.includes('[table')&&bbcode.includes('[font=Georgia][size=x-large][b][color=#C9AA70]Docking Notice')
-              &&bbcode.includes('SECURE TRANSMISSION · PRIORITY // RESTRICTED[br]SYSTEM TIME: 27/11/836')
+              &&bbcode.includes('SECURE TRANSMISSION · PRIORITY // RESTRICTED · SYSTEM TIME: 27/11/836')
+              &&bbcode.indexOf('Docking Notice')<bbcode.indexOf('UNSPECIFIED RECIPIENT')
               &&bbcode.includes('Berth 2 closed.')&&bbcode.includes('27/11/836')};
         })()""")
         assert forum_offline['images'] == [[320, 400, True], [360, 120, True]], forum_offline
@@ -1025,6 +1028,40 @@ def main():
                                           'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png'], forum_offline
         assert forum_offline['details'] == ['FROM', 'TO', 'ISSUED AT', 'SECURITY'], forum_offline
         assert all(forum_offline[key] for key in ('identity', 'stamp', 'footer', 'style')), forum_offline
+        cdp.call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True})
+        forum_greeting = base.ev(cdp, """(()=>{
+          const a=RHWV4,composer=document.getElementById('commsComposerPanel');
+          const switchTo=view=>document.querySelector('[data-comms-mobile-view="'+view+'"]').click();
+          switchTo('write');
+          a.state.comms=a.storage.defaultState();a.comms.renderForm();
+          const recipient=document.getElementById('commsRecipient'),opening=document.getElementById('commsSalutation');
+          const custom=document.getElementById('commsSalutationCustom'), output=document.getElementById('forumBbcodeOutput');
+          const openingBelow=opening.getBoundingClientRect().top>recipient.getBoundingClientRect().bottom
+            &&!composer.querySelector('.comms-advanced').open&&opening.getBoundingClientRect().width>0;
+          const change=(input,value,event='input')=>{input.value=value;input.dispatchEvent(new Event(event,{bubbles:true}));};
+          const salutation=()=>document.querySelector('.forum-preview-salutation')?.textContent;
+          change(opening,'__dear_recipient__','change');
+          const fallback=salutation()==='Dear Sir or Madam,';
+          change(recipient,'Commodore Ashford');
+          const named=salutation()==='Dear Commodore Ashford,'&&output.value.includes('Dear Commodore Ashford,');
+          change(opening,'__custom__','change');change(custom,'Greetings, Commodore,');
+          const customWorks=!custom.hidden&&salutation()==='Greetings, Commodore,';
+          change(opening,'__none__','change');
+          const noOpening=!salutation()&&custom.hidden;
+          change(opening,'__dear_recipient__','change');change(recipient,'Captain Taylor');
+          change(document.getElementById('commsSubject'),'Dunkirk-Class Procurement Offer');
+          change(document.getElementById('commsMessage'),'We have received your request.');
+          let copied='';const copy=a.util.copy;
+          try{a.util.copy=async value=>{copied=value;return true;};document.getElementById('copyBbcodeBtn').click();}
+          finally{a.util.copy=copy;}
+          const exported=copied===output.value&&copied.includes('Dear Captain Taylor,');
+          switchTo('preview');
+          const preview=document.getElementById('forumLivePreview');
+          const fits=preview.clientWidth>0&&preview.scrollWidth<=preview.clientWidth+1;
+          return {openingBelow,fallback,named,customWorks,noOpening,exported,fits};
+        })()""")
+        assert all(forum_greeting.values()), forum_greeting
+        capture_card(cdp, '#forumLivePreview', '390-forum-letterhead')
         (OUT / 'checks.json').write_text(json.dumps({'layouts': report, 'connectionHeaders': header_states, 'shipyard': shipyard, 'shipyardRowHeaders': row_header_checks, 'marketLayouts': market_layouts, 'disclosure': disclosure, 'commandSearch': command_search, 'retired': retired, 'keyboard': focused, 'priceFocus': price_focus, 'priceEdit': price_edit, 'productionRecipe': production_recipe, 'failedSave': failed_save, 'offlinePrices': offline_prices, 'offline': offline}, indent=2))
         print(f'Bundled interface passed: {len(report)} layouts, production recipe, rejected save, cached prices, keyboard focus, local fonts and offline reload.')
         return 0

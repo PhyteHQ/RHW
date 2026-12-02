@@ -116,10 +116,6 @@ const RHW_APP_CONFIG = Object.freeze({
     logoHeight: 300,
     footerUrl: 'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png',
     previewFooterUrl: './assets/rhw-forum-footer.png',
-    brandName: 'RESOLUTION',
-    brandDivision: 'HEAVY WORKS',
-    affiliation: 'BRETONIA MINING AND MANUFACTURING',
-    headerMotto: 'Under the Crown. For the Crown.',
     locationLine: 'NEW LONDON · BRETONIA',
     brandColor: '#C9AA70',
     textColor: '#E4E8EE',
@@ -162,13 +158,14 @@ const RHW_APP_CONFIG = Object.freeze({
     Object.freeze({ key: 'neutral', label: 'NEUTRAL — Regards,', value: 'Regards,' })
   ]),
   salutations: Object.freeze([
+    Object.freeze({ key: 'formal', label: 'Dear Sir or Madam,', value: 'Dear Sir or Madam,' }),
+    Object.freeze({ key: 'named', label: 'Dear [Recipient],', value: '__dear_recipient__' }),
+    Object.freeze({ key: 'recipient', label: 'To [Recipient],', value: '__recipient__' }),
     Object.freeze({ key: 'crown', label: 'CROWN / ROYAL OFFICE — To the appropriate officers of the Crown,', value: 'To the appropriate officers of the Crown,' }),
     Object.freeze({ key: 'military', label: 'MILITARY / ADMIRALTY — To the appropriate officers of the Bretonia Armed Forces,', value: 'To the appropriate officers of the Bretonia Armed Forces,' }),
     Object.freeze({ key: 'business', label: 'BUSINESS PARTNER — To our valued commercial partner,', value: 'To our valued commercial partner,' }),
     Object.freeze({ key: 'supplier', label: 'SUPPLIER / CONTRACTOR — To our appointed supplier,', value: 'To our appointed supplier,' }),
     Object.freeze({ key: 'internal', label: 'INTERNAL RHW / BMM — To the relevant RHW/BMM departments,', value: 'To the relevant RHW/BMM departments,' }),
-    Object.freeze({ key: 'formal', label: 'FORMAL GENERAL — Dear Sir or Madam,', value: 'Dear Sir or Madam,' }),
-    Object.freeze({ key: 'recipient', label: 'USE RECIPIENT FIELD — To [recipient],', value: '__recipient__' }),
     Object.freeze({ key: 'none', label: 'NO SALUTATION', value: '__none__' })
   ]),
   senders: Object.freeze([
@@ -1598,6 +1595,11 @@ const RHW_APP_CONFIG = Object.freeze({
                 <label class="comms-field"><span>SENDER ROLE / TITLE</span><input id="commsSignatureTitle" type="text" maxlength="120" placeholder="Role / organisation" /></label>
               </div>
               <label class="comms-field comms-wide comms-recipient"><span>RECIPIENT ID</span><input id="commsRecipient" type="text" maxlength="180" placeholder="Name or office" /></label>
+              <div class="comms-field comms-wide">
+                <label for="commsSalutation">SALUTATION / OPENING</label>
+                <select id="commsSalutation">${selectOptions(app.config.salutations)}</select>
+                <input id="commsSalutationCustom" type="text" maxlength="160" aria-label="Custom opening" placeholder="Custom opening" hidden />
+              </div>
               <label class="comms-field comms-wide"><span>SUBJECT</span><input id="commsSubject" type="text" maxlength="180" /></label>
               <div class="comms-field comms-wide message-field"><label for="commsMessage">MESSAGE</label>
                 <div class="comms-editor-toolbar" role="toolbar" aria-label="Message formatting">
@@ -1612,14 +1614,13 @@ const RHW_APP_CONFIG = Object.freeze({
             <section class="comms-document-control">
               <div class="comms-document-control-grid">
                 <label class="comms-field"><span>DOCUMENT TYPE</span><select id="commsTemplate">${templateOptions()}</select><small id="templateDescription"></small></label>
-                <label class="comms-field"><span>SECURITY CLASSIFICATION</span><select id="commsClassification">${classificationOptions()}</select><small>SHOWN IN THE FOOTER STAMP</small></label>
+                <label class="comms-field"><span>SECURITY CLASSIFICATION</span><select id="commsClassification">${classificationOptions()}</select><small>SHOWN WITH THE DISPATCH DETAILS</small></label>
               </div>
             </section>
 
               <div class="comms-field-grid">
               <label class="comms-field"><span>LOCATION</span><input id="commsLocation" type="text" maxlength="160" /></label>
               <label class="comms-field"><span>ENCRYPTION</span><div class="comms-inline-control"><input id="commsEncryption" type="text" maxlength="120" /><button type="button" id="randomizeCipherBtn" class="comms-mini-action">↻ ROLL CIPHER</button></div><small>RP CIPHER DESIGNATION // DOES NOT ENCRYPT THE POST</small></label>
-              <label class="comms-field comms-wide"><span>SALUTATION / OPENING</span><select id="commsSalutation">${selectOptions(app.config.salutations)}</select><input id="commsSalutationCustom" type="text" maxlength="160" placeholder="Custom opening" hidden /><small>OPTIONAL OPENING BASED ON RECIPIENT CONTEXT</small></label>
               <label class="comms-field"><span>SIGN-OFF / CLOSING</span><select id="commsClosing">${selectOptions(app.config.closings)}</select><input id="commsClosingCustom" type="text" maxlength="100" placeholder="Custom sign-off" hidden /><small>PRESETS BY RECIPIENT CONTEXT</small></label>
               <label class="comms-field"><span>SYSTEM TIME</span><input id="commsSystemDate" type="text" maxlength="40" placeholder="Today's date" /><small>AUTOMATIC SIRIUS DATE // LEAVE EMPTY FOR TODAY</small></label>
                 <label class="comms-field comms-wide"><span>FOOTER MOTTO</span><input id="commsFooterMotto" type="text" maxlength="180" /></label>
@@ -1723,10 +1724,9 @@ const RHW_APP_CONFIG = Object.freeze({
   function resolvedSalutation(state = app.state.comms) {
     const raw = String(state?.salutation || '').trim();
     if (!raw || raw === '__none__') return '';
-    if (raw === '__recipient__') {
-      const recipient = String(state?.recipient || '').trim();
-      return recipient ? `To ${recipient},` : 'To the appropriate recipient,';
-    }
+    const recipient = String(state?.recipient || '').trim();
+    if (raw === '__dear_recipient__') return recipient ? `Dear ${recipient},` : app.template('formal').salutation;
+    if (raw === '__recipient__') return recipient ? `To ${recipient},` : 'To the appropriate recipient,';
     return raw;
   }
 
@@ -1802,12 +1802,14 @@ const RHW_APP_CONFIG = Object.freeze({
     const sender = app.storage.resolveSender(state);
     const template = app.template(state.templateKey);
     const classification = state.classification || template.classification;
+    const systemDate = systemDateOverride(state) || todaySystemDate();
     const field = (name, fallback) => String(state[name] || '').trim() || fallback;
     return {
-      sender, template, classification, subject: field('subject', 'UNTITLED CORRESPONDENCE'),
+      sender, subject: field('subject', 'UNTITLED CORRESPONDENCE'),
+      documentLine: [template.documentLabel, template.officeLabel].filter(Boolean).join(' · '),
       salutation: resolvedSalutation(state),
       closing: field('closing', template.closing),
-      systemDate: systemDateOverride(state) || todaySystemDate(),
+      stamp: `SECURE TRANSMISSION · ${classification} · SYSTEM TIME: ${systemDate}`,
       footerMotto: field('footerMotto', app.config.forum.footerMotto),
       details: [
         ['FROM', sender.name],
@@ -1820,31 +1822,20 @@ const RHW_APP_CONFIG = Object.freeze({
 
   function buildBbcode(state = app.state.comms) {
     const f = app.config.forum;
-    const { sender, template, classification, subject, salutation, closing, systemDate, footerMotto, details } = transmission(state);
+    const { sender, subject, documentLine, salutation, closing, stamp, footerMotto, details } = transmission(state);
     const body = [salutation, bodyToBbcode(state.message, f.brandColor)].filter(Boolean).join('\n\n');
-    // Keep the reference's columns while allowing field values to wrap.
-    const space = '\u00a0';
-    const valueWidth = 34;
     const rows = details.map(([label, value, kind]) => {
-      const paddedLabel = label.padEnd(10).replaceAll(' ', space);
-      const paddedValue = value.padEnd(valueWidth, space);
-      return `[b][color=${f.brandColor}]${paddedLabel}[/color][/b][color=${f.lineColor}]${space}│${space}[/color][color=${kind === 'encrypted' ? f.blueColor : f.steelColor}]${paddedValue}[/color]`;
+      const paddedLabel = label.padEnd(9).replaceAll(' ', '\u00a0');
+      return `[b][color=${f.brandColor}]${paddedLabel}[/color][/b][color=${f.lineColor}] │ [/color][color=${kind === 'encrypted' ? f.blueColor : f.steelColor}]${value}[/color]`;
     }).join('[br]');
-    const brassRule = `[hrc]${f.brandColor}[/hrc]`;
     const role = sender.title ? `[br][font=Georgia][size=small][color=${f.steelColor}]${sender.title}[/color][/size][/font]` : '';
     const organisation = sender.organisation ? `[br][font=Consolas][size=small][color=${f.blueColor}]${sender.organisation}[/color][/size][/font]` : '';
 
-    return `[align=center][img=${f.logoWidth}x${f.logoHeight}]${f.logoUrl}[/img][br][size=xx-large][font=Georgia][b][color=${f.brandColor}]${f.brandName}[/color][/b][/font][/size][br][size=large][font=Georgia][color=${f.steelColor}]${f.brandDivision}[/color][/font][/size][br][size=small][font=Consolas][color=${f.blueColor}]${f.affiliation}[/color][/font][/size][br][font=Georgia][i][color=${f.brandColor}]${f.headerMotto}[/color][/i][/font][br][size=small][font=Consolas][color=${f.mutedColor}]${f.locationLine}[/color][/font][/size][/align]
+    return `[align=center][img=${f.logoWidth}x${f.logoHeight}]${f.logoUrl}[/img][br][font=Consolas][size=small][color=${f.mutedColor}]${f.locationLine}[/color][/size][/font][br][br][font=Georgia][size=x-large][b][color=${f.brandColor}]${subject}[/color][/b][/size][/font][br][font=Consolas][size=small][color=${f.blueColor}]${documentLine}[/color][/size][/font][/align]
 
-${brassRule}
-[align=center][font=Georgia][size=large][color=${f.brandColor}]${template.documentLabel}[/color][/size][/font][br][font=Consolas][size=small][color=${f.blueColor}]${template.officeLabel || template.label}[/color][/size][/font][/align]
 [hrc]${f.lineColor}[/hrc]
-
-[align=center][font=Consolas][size=small]${rows}[/size][/font][/align]
-
-${brassRule}
-[align=center][font=Consolas][size=small][color=${f.blueColor}]REGARDING[/color][/size][/font][br][font=Georgia][size=x-large][b][color=${f.brandColor}]${subject}[/color][/b][/size][/font][/align]
-${brassRule}
+[pi amount=12][align=left][font=Consolas][size=small]${rows}[/size][br][size=x-small][color=${f.mutedColor}]${stamp}[/color][/size][/font][/align][/pi]
+[hrc]${f.brandColor}[/hrc]
 
 [pi amount=12][font=Georgia][size=large][color=${f.textColor}]
 
@@ -1854,14 +1845,14 @@ ${body}
 
 [pi amount=12][align=right][font=Georgia][i][color=${f.steelColor}]${closing}[/color][/i][/font][br][size=x-large][font=Georgia][i][color=${f.brandColor}]${sender.name}[/color][/i][/font][/size]${role}${organisation}[/align][/pi]
 
-[align=center][img]${f.footerUrl}[/img][br][font=Georgia][size=large][i][color=${f.brandColor}]${footerMotto}[/color][/i][/size][/font][br][font=Consolas][size=small][color=${f.blueColor}]${f.brandName} ${f.brandDivision}[/color][/size][/font][br][font=Consolas][size=x-small][color=${f.mutedColor}]SECURE TRANSMISSION · ${classification}[br]SYSTEM TIME: ${systemDate}[/color][/size][/font][/align]`;
+[align=center][img]${f.footerUrl}[/img][br][font=Georgia][size=large][i][color=${f.brandColor}]${footerMotto}[/color][/i][/size][/font][/align]`;
   }
 
   function renderPreview(state = app.state.comms) {
     const target = document.getElementById('forumLivePreview');
     if (!target || !state) return;
     const f = app.config.forum;
-    const { sender, template, classification, subject, salutation, closing, systemDate, footerMotto, details } = transmission(state);
+    const { sender, subject, documentLine, salutation, closing, stamp, footerMotto, details } = transmission(state);
     const esc = app.util.escape;
     target.style.setProperty('--forum-brass', f.brandColor);
     target.style.setProperty('--forum-rule', f.lineColor);
@@ -1870,22 +1861,18 @@ ${body}
     target.style.setProperty('--forum-blue', f.blueColor);
     target.style.setProperty('--forum-text', f.textColor);
     target.innerHTML = `
-      <div class="forum-preview-identity">
-        <img class="forum-preview-header-art" src="${esc(f.previewLogoUrl)}" width="${f.logoWidth}" height="${f.logoHeight}" alt="" loading="lazy" />
-        <div class="forum-preview-brand-name">${esc(f.brandName)}</div>
-        <div class="forum-preview-brand-division">${esc(f.brandDivision)}</div>
-        <div class="forum-preview-affiliation">${esc(f.affiliation)}</div>
-        <div class="forum-preview-motto">${esc(f.headerMotto)}</div>
+      <header class="forum-preview-identity">
+        <img class="forum-preview-header-art" src="${esc(f.previewLogoUrl)}" width="${f.logoWidth}" height="${f.logoHeight}" alt="Resolution Heavy Works" loading="lazy" />
         <div class="forum-preview-place">${esc(f.locationLine)}</div>
+        <h3 class="forum-preview-subject">${esc(subject)}</h3>
+        <div class="forum-preview-document">${esc(documentLine)}</div>
+      </header>
+      <div class="forum-preview-routing">
+        <dl class="forum-preview-meta">
+          ${details.map(([label, value, kind]) => `<dt>${label}</dt><dd${kind === 'encrypted' ? ' class="encryption"' : ''}><span aria-hidden="true">│</span><span>${esc(value)}</span></dd>`).join('')}
+        </dl>
+        <div class="forum-preview-stamp">${esc(stamp)}</div>
       </div>
-      <div class="forum-preview-document">
-        <strong>${esc(template.documentLabel)}</strong>
-        <span>${esc(template.officeLabel || template.label)}</span>
-      </div>
-      <dl class="forum-preview-meta">
-        ${details.map(([label, value, kind]) => `<dt>${label}</dt><dd${kind === 'encrypted' ? ' class="encryption"' : ''}><span aria-hidden="true">│</span><span>${esc(value)}</span></dd>`).join('')}
-      </dl>
-      <div class="forum-preview-subject"><small>REGARDING</small><strong>${esc(subject)}</strong></div>
       <div class="forum-preview-body">${salutation ? `<p class="forum-preview-salutation">${esc(salutation)}</p>` : ''}${String(state.message || '').trim() ? bodyToPreview(state.message) : '<span class="preview-placeholder">AWAITING CORRESPONDENCE BODY</span>'}</div>
       <div class="forum-preview-signature">
         <em>${esc(closing)}</em><strong>${esc(sender.name)}</strong>
@@ -1895,8 +1882,6 @@ ${body}
       <div class="forum-preview-footer">
         <img class="forum-preview-footer-art" src="${esc(f.previewFooterUrl)}" width="360" height="120" alt="" loading="lazy" />
         <div class="forum-preview-motto">${esc(footerMotto)}</div>
-        <div class="forum-preview-affiliation">${esc(f.brandName)} ${esc(f.brandDivision)}</div>
-        <div class="forum-preview-stamp">SECURE TRANSMISSION · ${esc(classification)}<br>SYSTEM TIME: ${esc(systemDate)}</div>
       </div>`;
     app.rendered?.('forum-preview');
   }
