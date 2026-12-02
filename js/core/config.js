@@ -44,10 +44,6 @@ const RHW_APP_CONFIG = Object.freeze({
     logoHeight: 300,
     footerUrl: 'https://phytehq.github.io/RHW/assets/rhw-forum-footer.png',
     previewFooterUrl: './assets/rhw-forum-footer.png',
-    brandName: 'RESOLUTION',
-    brandDivision: 'HEAVY WORKS',
-    affiliation: 'BRETONIA MINING AND MANUFACTURING',
-    headerMotto: 'Under the Crown. For the Crown.',
     locationLine: 'NEW LONDON · BRETONIA',
     brandColor: '#C9AA70',
     textColor: '#E4E8EE',
@@ -90,13 +86,14 @@ const RHW_APP_CONFIG = Object.freeze({
     Object.freeze({ key: 'neutral', label: 'NEUTRAL — Regards,', value: 'Regards,' })
   ]),
   salutations: Object.freeze([
+    Object.freeze({ key: 'formal', label: 'Dear Sir or Madam,', value: 'Dear Sir or Madam,' }),
+    Object.freeze({ key: 'named', label: 'Dear [Recipient],', value: '__dear_recipient__' }),
+    Object.freeze({ key: 'recipient', label: 'To [Recipient],', value: '__recipient__' }),
     Object.freeze({ key: 'crown', label: 'CROWN / ROYAL OFFICE — To the appropriate officers of the Crown,', value: 'To the appropriate officers of the Crown,' }),
     Object.freeze({ key: 'military', label: 'MILITARY / ADMIRALTY — To the appropriate officers of the Bretonia Armed Forces,', value: 'To the appropriate officers of the Bretonia Armed Forces,' }),
     Object.freeze({ key: 'business', label: 'BUSINESS PARTNER — To our valued commercial partner,', value: 'To our valued commercial partner,' }),
     Object.freeze({ key: 'supplier', label: 'SUPPLIER / CONTRACTOR — To our appointed supplier,', value: 'To our appointed supplier,' }),
     Object.freeze({ key: 'internal', label: 'INTERNAL RHW / BMM — To the relevant RHW/BMM departments,', value: 'To the relevant RHW/BMM departments,' }),
-    Object.freeze({ key: 'formal', label: 'FORMAL GENERAL — Dear Sir or Madam,', value: 'Dear Sir or Madam,' }),
-    Object.freeze({ key: 'recipient', label: 'USE RECIPIENT FIELD — To [recipient],', value: '__recipient__' }),
     Object.freeze({ key: 'none', label: 'NO SALUTATION', value: '__none__' })
   ]),
   senders: Object.freeze([

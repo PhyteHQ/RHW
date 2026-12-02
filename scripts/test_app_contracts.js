@@ -64,15 +64,24 @@ assert.equal(app.config.forum.previewFooterUrl, './assets/rhw-forum-footer.png')
 
 const official = app.comms.buildBbcode(app.storage.defaultState());
 assert.match(official, /^\[align=center\]\[img=240x300\]/);
-assert.ok(official.includes('[color=#CDD4DC]HEAVY WORKS') && official.includes('Under the Crown. For the Crown.'));
-assert.ok(official.includes('Official Corporate Correspondence') && official.includes('OFFICE OF THE CHIEF EXECUTIVE'));
-assert.ok(official.includes('[color=#80AAD8]REGARDING') && official.includes('UNTITLED CORRESPONDENCE'));
+assert.ok(official.includes('[color=#C9AA70]UNTITLED CORRESPONDENCE'));
+assert.ok(official.includes('Official Corporate Correspondence · OFFICE OF THE CHIEF EXECUTIVE'));
 assert.ok(official.includes('Chief Executive Officer') && official.includes('Industry in Service of the Crown.'));
 const today = new Date();
 const todayStamp = [String(today.getDate()).padStart(2, '0'), String(today.getMonth() + 1).padStart(2, '0'), today.getFullYear() - 1190].join('/');
-assert.ok(official.includes('SECURE TRANSMISSION · RES OFFICIAL[br]SYSTEM TIME: ' + todayStamp));
+const blocks = [app.config.forum.logoUrl, 'NEW LONDON · BRETONIA', 'UNTITLED CORRESPONDENCE',
+  'Official Corporate Correspondence', 'UNSPECIFIED RECIPIENT', 'SECURE TRANSMISSION · RES OFFICIAL · SYSTEM TIME: ' + todayStamp,
+  'Dear Sir or Madam,', 'Chief Executive Officer', app.config.forum.footerUrl, 'Industry in Service of the Crown.'];
+assert.ok(blocks.map(block => official.indexOf(block)).every((position, index, positions) =>
+  position > (positions[index - 1] ?? -1)), 'Letterhead, routing, body and footer follow reading order');
 assert.ok(!official.includes('[RES] SYSTEM TIME') && !official.includes('SYSTEM TIME: UNSET'));
 const autoState = app.storage.defaultState();
+const namedState = { ...autoState, recipient: '  Commodore Ashford  ', salutation: '__dear_recipient__', message: 'We have received your request.' };
+assert.ok(app.comms.buildBbcode(app.storage.normalizeState(namedState)).includes('Dear Commodore Ashford,\n\nWe have received your request.'));
+assert.equal(app.comms.resolvedSalutation({ ...namedState, recipient: '' }), 'Dear Sir or Madam,');
+assert.equal(app.comms.resolvedSalutation({ ...namedState, salutation: '__recipient__' }), 'To Commodore Ashford,');
+assert.equal(app.comms.resolvedSalutation({ ...namedState, salutation: '__none__' }), '');
+assert.equal(app.comms.resolvedSalutation({ ...namedState, salutation: 'Greetings, Commodore,' }), 'Greetings, Commodore,');
 assert.equal(autoState.systemDate, '', 'Automatic dates must not be persisted in drafts');
 let fakeYear = 2026, fakeMonth = 10, fakeDay = 27;
 context.Date = class extends Date {

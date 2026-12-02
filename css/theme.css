@@ -148,7 +148,7 @@ html.rhw-focus-pass .app-workspace :is(input,select,textarea) { font-size: 16px 
 html.rhw-focus-pass .app-workspace button { min-height: var(--rhw-control-height);font: 500 var(--rhw-control-size)/1.4 var(--font-main);letter-spacing: .025em; }
 
 /* Barlow for the interface and monospace for quantities. */
-html.rhw-focus-pass :is(.ops-field>span,.ops-form-grid label>span,.comms-field>span,.message-field>label,.supply-fields>label,.production-kicker,.pricecheck-status>small,.shipyard-section-title) { color:var(--muted);font:500 var(--rhw-label-size)/1.5 var(--font-main);letter-spacing:.025em; }
+html.rhw-focus-pass :is(.ops-field>span,.ops-form-grid label>span,.comms-field>:is(span,label),.supply-fields>label,.production-kicker,.pricecheck-status>small,.shipyard-section-title) { color:var(--muted);font:500 var(--rhw-label-size)/1.5 var(--font-main);letter-spacing:.025em; }
 
 html.rhw-focus-pass :is(.ops-panel-head,.comms-panel-head,.panel-head) { padding:var(--rhw-space-card) var(--rhw-space-panel); }
 
@@ -700,7 +700,7 @@ html.rhw-focus-pass.rhw-workbench :is(.comms-actions button,.comms-draft-actions
 html.rhw-focus-pass.rhw-workbench :is(.comms-actions button,.comms-draft-actions button,.sender-registry-actions button,.sender-editor-head button,.comms-surface-actions button,.comms-mini-action,.comms-panel-head-actions button,.ops-quantity-control button,.ops-mobile-jumps button,.ops-mobile-quote-jump,.comms-mobile-view-switch button,.comms-bbcode-toggle,.rhw-focus-tool-card):not(:disabled):hover { border-color:var(--gold);background:var(--rhw-control-hover);color:var(--gold); }
 html.rhw-focus-pass.rhw-workbench :is(.comms-actions,.comms-surface-actions) button.comms-primary { background:var(--rhw-action-fill);border-color:var(--rhw-control-border);color:var(--gold); }
 html.rhw-focus-pass.rhw-workbench :is(.comms-field,.ops-field,.ops-form-grid label,.supply-fields label) { gap:7px; }
-html.rhw-focus-pass.rhw-workbench :is(.comms-field>span,.message-field>label,.ops-field>span,.sender-editor label>span) { color:var(--muted);font:500 12px/1.5 var(--font-main);letter-spacing:.025em; }
+html.rhw-focus-pass.rhw-workbench :is(.comms-field>:is(span,label),.ops-field>span,.sender-editor label>span) { color:var(--muted);font:500 12px/1.5 var(--font-main);letter-spacing:.025em; }
 html.rhw-focus-pass.rhw-workbench :is(input,select,textarea) { border-color:var(--line);background:var(--surface-input);color:var(--text);box-shadow:none; }
 html.rhw-focus-pass.rhw-workbench :is(input,select,textarea):hover { border-color:var(--palette-line-bright); }
 html.rhw-focus-pass.rhw-workbench :is(input,select,textarea):focus { border-color:var(--gold); }
