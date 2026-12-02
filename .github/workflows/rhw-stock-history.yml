@@ -2,7 +2,7 @@ name: RHW Stock History
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '09 */6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,6 +27,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: main
+
+      - name: Verify the stock archive contract
+        run: python3 scripts/test_stock_history.py
 
       - name: Record and publish the RHW stock snapshot
         shell: bash

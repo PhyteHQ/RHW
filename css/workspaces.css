@@ -599,7 +599,7 @@ html[data-rhw-app="v4"] body[data-workspace="comms"] .rhw-workspace-root { backg
 @media (max-width: 430px) {
 .workspace-subnav button { min-width: 118px; }
 .workspace-subnav button span { font-size: 9.5px; }
-.inventory-view-nav { grid-template-columns: 1fr 1fr; }
+.inventory-view-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .inventory-view-nav button { padding-inline: 9px;text-align: center; }
 }
 
