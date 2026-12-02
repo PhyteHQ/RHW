@@ -1098,17 +1098,19 @@ def main():
         for width, height in ((1946, 1221), (390, 844)):
             cdp.call('Emulation.setDeviceMetricsOverride', {
                 'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': width <= 760})
-            point = base.ev(cdp, """(()=>{
+            point = base.ev(cdp, """(async()=>{
               const a=RHWV4;
               a.state.comms={...a.storage.defaultState(),salutation:'__recipient__'};
               a.comms.renderForm();
               a.mobileUi.setForumView('preview');
               const button=document.querySelector('[data-edit-forum-recipient]');
               button.scrollIntoView({block:'center',behavior:'instant'});
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
               const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
               if (!button.contains(document.elementFromPoint(x,y))) throw Error('Add recipient is covered');
               return {x,y};
             })()""")
+            cdp.call('Input.dispatchMouseEvent', {'type': 'mouseMoved', **point})
             for event in ('mousePressed', 'mouseReleased'):
                 cdp.call('Input.dispatchMouseEvent', {'type': event, 'button': 'left', 'clickCount': 1, **point})
             for text in ('Commodore', ' Ashford'):
