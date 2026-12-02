@@ -1,4 +1,4 @@
-/* GENERATED release revision: sha256-f79b5e504c34d03eba20 */
+/* GENERATED release revision: sha256-ff911216b0575d1a8d2d */
 /* RHW V4.0.2 · unified workspace service worker
    App assets are available offline. Live telemetry remains network-only. */
 importScripts('./js/build-info.js', './js/app-shell.js');

@@ -263,7 +263,13 @@ def main():
                 for(let i=0;i<60&&find('refresh').disabled;i++)await new Promise(r=>setTimeout(r,25));
                 return !find('refresh').disabled;
               };
-              tab.click();await settle();
+              const shortcut=document.getElementById('overviewHistoryShortcut'),heading=document.getElementById('rhwPageHeading');
+              window.scrollTo({top:0,behavior:'instant'});
+              const bounds=shortcut.getBoundingClientRect();
+              const shortcutVisible=!shortcut.hidden&&heading.contains(shortcut)&&bounds.height>=44&&bounds.bottom<=innerHeight
+                &&bounds.top<document.getElementById('commandBriefing').getBoundingClientRect().top;
+              shortcut.click();await settle();
+              const shortcutOpened=shortcut.hidden&&document.activeElement===tab&&tab.getAttribute('aria-selected')==='true';
               const group=find('group');
               const selectGroup=value=>{group.value=value;group.dispatchEvent(new Event('change',{bubbles:true}));};
               selectGroup('supplies');
@@ -282,12 +288,12 @@ def main():
               const retained=text('status').includes('Archive unavailable')&&text('last')==='5';
               window.__rhwRejectHistory=false;find('refresh').click();await settle();
               document.getElementById('inventoryStatusTab').click();
-              return {week,month,imports,exports,active,chart,fits,retained,returned:panel.hidden};
+              return {week,month,imports,exports,active,chart,fits,retained,shortcutVisible,shortcutOpened,returned:panel.hidden&&!shortcut.hidden};
             })()""")
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
             assert history['month'] == ['120', '0', '-120', '4 measured points'], (width, history)
             assert history['imports'] == ['niobium ore'] and history['exports'] == ['reactor systems'], (width, history)
-            assert all(history[key] for key in ('active', 'chart', 'fits', 'retained', 'returned')), (width, history)
+            assert all(history[key] for key in ('active', 'chart', 'fits', 'retained', 'shortcutVisible', 'shortcutOpened', 'returned')), (width, history)
         report = []
         for width in WIDTHS:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 940 if width > 760 else 844, 'deviceScaleFactor': 1, 'mobile': width <= 760})
