@@ -46,6 +46,11 @@ jobs:
             node --check "${file}"
           done
 
+      - name: Validate stock history analytics and collector
+        run: |
+          node scripts/test_inventory_analytics.js
+          python3 scripts/test_stock_history.py
+
       - name: Validate retired-data archive compatibility
         run: node scripts/test_legacy_archive.js
 
