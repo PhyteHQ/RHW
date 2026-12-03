@@ -746,3 +746,48 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-next .command-
   .stock-history-filters button { grid-column:1/-1; }
   .stock-history-metrics > div { padding:8px; }
 }
+
+/* Inventory analytics: compact mobile-first filters and independent stock charts. */
+.stock-history-period { flex-wrap:wrap; }
+.stock-history-period button { flex:0 1 auto; }
+.stock-history-coverage { margin:0;color:var(--muted);font:12px/1.5 var(--font-main);overflow-wrap:anywhere; }
+.stock-history :is(.stock-history-all-controls,.stock-history-compare-tools) {
+  display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:end;gap:8px;
+}
+.stock-history :is(.stock-history-all-controls,.stock-history-compare-tools) label {
+  display:grid;min-width:0;gap:4px;color:var(--muted);font:500 13px/1.4 var(--font-main);
+}
+.stock-history input[type="search"] {
+  width:100%;min-width:0;min-height:var(--rhw-control-height);padding:8px 12px;border:1px solid var(--rhw-border);
+  border-radius:var(--rhw-surface-radius);background:var(--surface-input);color:var(--text);font:500 14px/1.4 var(--font-main);
+}
+.stock-history input:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
+.stock-history-all { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px; }
+.stock-history-card { display:grid;min-width:0;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
+.stock-history .stock-history-card-open { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;min-height:36px;border:0;border-radius:0;background:transparent;text-align:left;color:var(--palette-blue); }
+.stock-history-card-open span { color:var(--text);font-weight:600;overflow-wrap:anywhere; }
+.stock-history-card-open small { white-space:nowrap;color:var(--muted);font-size:11px; }
+.stock-history-card-values { display:flex;justify-content:space-between;align-items:flex-end;gap:8px; }
+.stock-history-card-values div { min-width:0; }
+.stock-history-card-values div:last-child { text-align:right; }
+.stock-history-card-values strong { display:block;color:var(--text);font:var(--rhw-figure-font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
+.stock-history-card canvas { display:block;width:100%;height:100px; }
+.stock-history-card-foot { display:flex;justify-content:space-between;gap:8px; }
+.stock-history :is(.stock-history-card-values small,.stock-history-card-foot,.stock-history-card-at,.stock-history-empty,.stock-history-legend-name small) { color:var(--muted);font:12px/1.45 var(--font-main); }
+.stock-history [data-direction="up"] { color:var(--good); }
+.stock-history [data-direction="down"] { color:var(--danger); }
+.stock-history-compare { display:grid;gap:12px;min-width:0; }
+.stock-history-legend { display:grid;gap:6px; }
+.stock-history-legend-row { display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius); }
+.stock-history-legend-name { overflow-wrap:anywhere;color:var(--text);font:500 13px/1.4 var(--font-main); }
+.stock-history-legend-name small { display:block; }
+.stock-history-legend-row strong { font:600 13px/1.4 var(--font-main);font-variant-numeric:tabular-nums; }
+.stock-history-swatch { width:10px;height:10px;border-radius:50%; }
+.stock-history-legend-row button { min-height:32px;padding:4px 10px; }
+.stock-history [hidden] { display:none !important; }
+@media(max-width:640px) {
+  .stock-history-period { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
+  .stock-history-period button { padding:7px 4px;white-space:nowrap;font-size:12px; }
+  .stock-history :is(.stock-history-all-controls,.stock-history-compare-tools) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stock-history .stock-history-all-controls input { padding:8px; }
+}

@@ -224,11 +224,13 @@ def main():
         base.ev(cdp, """(()=>{
           const now=Date.now(), hour=3600000;
           const samples=[
+            [24000,{'Food Rations':200,'Reactor Systems':2,'Niobium Ore':3}],
+            [2400,{'Food Rations':150,'Reactor Systems':1,'Niobium Ore':3}],
             [480,{'Food Rations':120,'Reactor Systems':1,'Niobium Ore':4}],
             [72,{'Food Rations':65,'Reactor Systems':3,'Niobium Ore':4}],
             [12,{'Reactor Systems':4}],
             [6,{'Food Rations':21,'Reactor Systems':5,'Niobium Ore':6}],
-            [1,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6}]
+            [1,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6,'Crew':12,'Scientists':2,'Niobium':800,'Toxic Waste':5,'Bretonia Battleship':1,'Civilian Cruiser':1,'Unknown Stock':9}]
           ].map(([age,stock])=>({at:new Date(now-age*hour).toISOString(),stock}));
           const months=new Map();
           for(const sample of samples){
@@ -266,28 +268,60 @@ def main():
               tab.click();await settle();
               const group=find('group');
               const selectGroup=value=>{group.value=value;group.dispatchEvent(new Event('change',{bubbles:true}));};
+              const item=value=>{const el=find('item');el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+              const range=async value=>{panel.querySelector('[data-history-days="'+value+'"]').click();await settle();};
               selectGroup('supplies');
-              panel.querySelector('[data-history-days="7"]').click();
+              await range('7');item('food rations');
               const week=[text('first'),text('last'),text('delta'),text('count')];
-              panel.querySelector('[data-history-days="30"]').click();
+              await range('30');
               const month=[text('first'),text('last'),text('delta'),text('count')];
+              await range('1');
+              const daily=[text('first'),text('last'),text('delta'),text('count')];
+              await range('180');
+              const halfYear=text('first')==='150';
+              await range('365');
+              const year=text('first')==='150';
+              await range('all');
+              const lifetime=[text('first'),text('last'),text('delta'),text('count')];
+              await range('30');
               selectGroup('imports');
               const imports=[...find('item').options].map(option=>option.value);
               selectGroup('exports');
               const exports=[...find('item').options].map(option=>option.value);
+              const exportAll=find('item').value==='all'&&find('cards').querySelectorAll('article').length===1;
+              selectGroup('all');
+              const allCount=find('cards').querySelectorAll('article').length;
+              const search=find('search');search.value='reactor';search.dispatchEvent(new Event('input',{bubbles:true}));
+              const searchWorks=find('cards').querySelectorAll('article').length===1;
+              find('cards').querySelector('[data-history-open]').click();
+              const openWorks=find('item').value==='reactor systems';
+              item('compare');
+              const add=key=>{const el=find('add');el.value=key;el.dispatchEvent(new Event('change',{bubbles:true}));};
+              ['food rations','reactor systems','niobium ore','crew','niobium'].forEach(add);
+              const comparison=find('legend').querySelectorAll('[data-history-remove]').length===5&&find('add').disabled;
+              find('legend').querySelector('[data-history-remove]').click();
+              const removable=find('legend').querySelectorAll('[data-history-remove]').length===4&&!find('add').disabled;
+              selectGroup('personnel');const personnel=find('cards').querySelectorAll('article').length===2;
+              selectGroup('shipyard');const shipyard=find('cards').querySelectorAll('article').length===2;
+              selectGroup('reserves');const reserves=find('cards').querySelectorAll('article').length===1;
+              selectGroup('byproducts');const byproducts=find('cards').querySelectorAll('article').length===1;
+              selectGroup('exports');item('reactor systems');
               const active=tab.getAttribute('aria-selected')==='true'&&!panel.hidden;
-              const canvas=panel.querySelector('canvas'), chart=canvas.width>0&&canvas.getAttribute('aria-label').includes('30 days');
+              const canvas=panel.querySelector('.stock-history-results canvas'), chart=canvas.width>0&&canvas.getAttribute('aria-label').includes('30 days');
               const fits=panel.scrollWidth<=panel.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+2;
               window.__rhwRejectHistory=true;find('refresh').click();await settle();
               const retained=text('status').includes('Archive unavailable')&&text('last')==='5';
               window.__rhwRejectHistory=false;find('refresh').click();await settle();
               document.getElementById('inventoryStatusTab').click();
-              return {week,month,imports,exports,active,chart,fits,retained,returned:panel.hidden};
+              return {week,month,daily,halfYear,year,lifetime,imports,exports,exportAll,allCount,searchWorks,openWorks,comparison,removable,personnel,shipyard,reserves,byproducts,active,chart,fits,retained,returned:panel.hidden};
             })()""")
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
             assert history['month'] == ['120', '0', '-120', '4 measured points'], (width, history)
-            assert history['imports'] == ['niobium ore'] and history['exports'] == ['reactor systems'], (width, history)
-            assert all(history[key] for key in ('active', 'chart', 'fits', 'retained', 'returned')), (width, history)
+            assert history['daily'] == ['21', '0', '-21', '2 measured points'], (width, history)
+            assert history['lifetime'] == ['200', '0', '-200', '6 measured points'], (width, history)
+            assert history['imports'] == ['all', 'compare', 'niobium ore'] and history['exports'] == ['all', 'compare', 'reactor systems'], (width, history)
+            assert history['allCount'] == 10, (width, history)
+            assert all(history[key] for key in ('active','chart','fits','retained','returned','halfYear','year','exportAll','searchWorks','openWorks','comparison','removable','personnel','shipyard','reserves','byproducts')), (width, history)
         report = []
         for width in WIDTHS:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 940 if width > 760 else 844, 'deviceScaleFactor': 1, 'mobile': width <= 760})
