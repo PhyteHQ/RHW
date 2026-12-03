@@ -1,14 +1,10 @@
-name: RHW Stock History
+name: RHW Stock History (external trigger)
 
 on:
-  schedule:
-    - cron: '09 */6 * * *'
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [stock-history-trigger]
     paths:
-      - '.github/workflows/rhw-stock-history.yml'
-      - 'scripts/capture_stock_history.py'
+      - '.github/rhw-stock-history-trigger.json'
 
 permissions:
   contents: write
