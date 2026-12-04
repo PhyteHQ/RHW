@@ -53,7 +53,7 @@
       failures.push('feature:shipyard-market-scan');
     }
 
-    const requiredMaterialTargets = ['gold', 'gold ore', 'niobium', 'niobium ore', 'prototype components'];
+    const requiredMaterialTargets = ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components'];
     const materialTargets = typeof MATERIALS_SCAN === 'undefined'
       ? [] : MATERIALS_SCAN.map(value => String(value || '').trim().toLowerCase());
     if (materialTargets.length !== requiredMaterialTargets.length || requiredMaterialTargets.some(target => !materialTargets.includes(target)) || materialTargets.some(target => marketTargets.includes(target))) {

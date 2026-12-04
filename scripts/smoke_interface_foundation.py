@@ -404,14 +404,20 @@ def main():
                         const target=card.querySelector('.production-batch-target')?.getBoundingClientRect();
                         const materials=card.querySelector('.production-input-table');
                         const head=card.querySelector('.production-card-head');
+                        const state=card.dataset.productionState;
+                        const limit=materials.querySelector('.production-limit');
+                        const unknownInput=[...materials.querySelectorAll('.production-input-stock strong')].some(n=>n.textContent.trim()==='Unknown');
                         const rect=card.getBoundingClientRect(),prev=cards[index-1]?.getBoundingClientRect();
                         return {
+                          state,
                           labels:[...stats.querySelectorAll('small')].map(n=>n.textContent.trim()),
                           columns:[...materials.querySelectorAll('thead th')].map(n=>n.textContent.trim()),
-                          limitInTable:materials.querySelector('.production-limit')?.textContent==='Limiting material',
+                          limitInTable:state==='waiting' ? !limit&&unknownInput : limit?.textContent==='Limiting material',
                           separated:materials.getBoundingClientRect().top>=(target?.bottom??stats.getBoundingClientRect().bottom)+6
                             &&(!target||target.top>=stats.getBoundingClientRect().bottom+6),
-                          coverage:card.dataset.productionState==='ok' ? !target&&!!stats.querySelector('.production-batch-covered') : !!target,
+                          coverage:state==='waiting'
+                            ? !target&&!stats.querySelector('.production-batch-covered')&&stats.querySelector('.rhw-key-metric-value').textContent.trim()==='–'
+                            : state==='ok' ? !target&&!!stats.querySelector('.production-batch-covered') : !!target,
                           primaryFigure:parseFloat(getComputedStyle(stats.querySelector('.rhw-key-metric-value')).fontSize)
                             >parseFloat(getComputedStyle(stats.querySelector('.production-stock-primary>strong')).fontSize),
                           headerFits:head.scrollWidth<=head.clientWidth+1,

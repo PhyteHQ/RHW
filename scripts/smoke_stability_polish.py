@@ -149,7 +149,7 @@ def main() -> int:
             })()""")
             if len(fixture['ships']) != 6 or 'prototype components' in fixture['ships']:
                 raise RuntimeError(f"Ship scan target partition failed: {fixture}")
-            if fixture['materials'] != ['gold', 'gold ore', 'niobium', 'niobium ore', 'prototype components']:
+            if fixture['materials'] != ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components']:
                 raise RuntimeError(f"Material scan target partition failed: {fixture}")
             if fixture['tabs'] != ['SHIP COMPONENTS', 'INDUSTRIAL MATERIALS']:
                 raise RuntimeError(f"Logistics naming failed: {fixture}")
