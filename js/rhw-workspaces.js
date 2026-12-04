@@ -3422,6 +3422,38 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return dialog;
   }
 
+  // Operational stock belongs to Overview; prospective Hydro economics belong
+  // to the selected production recipe and use the exact same reference model.
+  function hydroPlanningContent(module, snapshot) {
+    const population = app.inventoryModel.population(snapshot);
+    const waterTarget = DASHBOARD_CONFIG.hydroponics?.plannedWaterPrice ?? 5;
+    const quote = app.production.hydroEstimate({ population, recipeId: module.recipeId,
+      waterPrice: waterTarget,
+      fertilizerPrice: snapshot.available ? priceSell(findCommodity('Fertilizers')) : null,
+      foodPrice: snapshot.available ? priceSell(findCommodity('Food Rations')) : null });
+    const approximate = value => Number.isFinite(value) ? `~${runwayDays.format(value)}` : 'Unknown';
+    const currency = value => Number.isFinite(value) ? `${value < 0 ? '−' : ''}$${runwayDays.format(Math.abs(value))}` : 'Unknown';
+    const savings = quote?.savingsPerDay;
+    return `<section class="hydro-planning" aria-label="Hydroponics Bay supply planning">
+      <div class="hydro-planning-metrics">
+        <div><small>Food / day · reference</small><strong data-hydro-food-per-day>${approximate(quote?.foodPerDay)}</strong></div>
+        <div><small>Food needed / day</small><strong data-hydro-food-demand>${number(quote?.foodDemandPerDay)}</strong></div>
+      </div>
+      <p class="hydro-planning-target">Water buy target <strong>${currency(waterTarget)} / unit</strong></p>
+      <details class="hydro-supply-estimate" data-detail-hydro-estimate>
+        <summary data-detail-hydro-toggle>Supply estimate</summary><dl>
+        <div><dt>Food / batch</dt><dd>${number(quote?.foodPerBatch)}</dd></div>
+        <div><dt>Water / day</dt><dd>${approximate(quote?.waterPerDay)}</dd></div>
+        ${quote?.fertilizerPerBatch > 0 ? `<div data-hydro-fertilizer><dt>Fertilizers / day</dt><dd>${approximate(quote?.fertilizerPerDay)}</dd></div>` : ''}
+        <div><dt>Food still to buy / day</dt><dd>${approximate(quote?.foodToBuyPerDay)}</dd></div>
+        <div><dt>Inputs / batch</dt><dd>${currency(quote?.inputCostPerBatch)}</dd></div>
+        <div><dt>${savings < 0 ? 'Extra food cost' : 'Food cost saved'} / day</dt><dd>${currency(Number.isFinite(savings) ? Math.abs(savings) : null)}</dd></div>
+        </dl><p>Reference average at continuous production. Requires ${number(quote?.crewRequired)} available crew. Coverage uses the reported or saved population; live upkeep is unchanged.</p>
+        <p>${!quote || quote.inputCostPerBatch === null || quote.savingsPerDay === null ? 'Missing delivery prices or recipe data keep the affected cost estimate unknown. ' : ''}Uses the ${currency(waterTarget)} water target and reported RHW buy prices${snapshot.stale ? ' from saved stock' : ''}; building costs and any additional crew upkeep are excluded.</p>
+      </details>
+    </section>`;
+  }
+
   function recipeContent() {
     const module = app.production.modules().find(entry => entry.product === selected.product);
     if (!module) return '<h2 id="rhwItemDetailTitle">RECIPE UNAVAILABLE</h2><p>This recipe is not available in the current catalog.</p>';
@@ -3438,7 +3470,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const stock = findCommodity(module.product);
     const quantity = snapshot.available ? firstFiniteApiStockValue(stock, ['quantity', 'amount', 'stock']) : null;
     const body = card?.querySelector('.production-materials')?.innerHTML || '<p class="rhw-detail-empty">Material coverage is unknown until verified stock and this recipe are available.</p>';
-    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
+    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}${kind === 'hydro' ? hydroPlanningContent(module, snapshot) : ''}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
   }
 
   function materialContent() {
@@ -3471,13 +3503,15 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const active = document.activeElement;
     const body = document.getElementById('rhwItemDetailBody');
     const focusedInside = body.contains(active);
-    const attributes = ['data-detail-mox', 'data-detail-hydro', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
+    const estimateOpen = body.querySelector('[data-detail-hydro-estimate]')?.open;
+    const attributes = ['data-detail-mox', 'data-detail-hydro', 'data-detail-hydro-toggle', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
     const focusAttribute = focusedInside && attributes.find(name => active.hasAttribute(name));
     const focusValue = focusAttribute ? active.getAttribute(focusAttribute) : null;
     body.innerHTML = markup;
+    if (estimateOpen && body.querySelector('[data-detail-hydro-estimate]')) body.querySelector('[data-detail-hydro-estimate]').open = true;
     signature = markup;
     if (focusedInside) {
-      const replacement = focusAttribute && [...body.querySelectorAll('button,select')].find(node => node.getAttribute(focusAttribute) === focusValue);
+      const replacement = focusAttribute && [...body.querySelectorAll('button,select,summary')].find(node => node.getAttribute(focusAttribute) === focusValue);
       (replacement || dialog.querySelector('[data-item-detail-close]')).focus({ preventScroll: true });
     }
   }
@@ -3555,13 +3589,6 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     else if (target.hasAttribute('data-inventory-hull')) hull(target.dataset.inventoryHull);
     else if (target.dataset.inventoryRecipe) recipe(target.dataset.inventoryRecipe);
     else if (target.dataset.inventoryMaterial) material(target.dataset.inventoryMaterial, explicit || target.querySelector('button'));
-  });
-  document.addEventListener('change', event => {
-    if (!event.target.matches?.('[data-overview-hydro]')) return;
-    if (!app.production.selectHydroRecipe(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
-    window.renderAll?.();
-    app.requestUiUpdate?.();
-    document.querySelector('[data-overview-hydro]')?.focus({ preventScroll: true });
   });
   const render = () => { renderOverview(); app.command?.updateOverview?.(); };
   app.lifecycle.on('command:ready', 'inventory-population-form', 94, installPopulationForm);
