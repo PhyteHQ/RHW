@@ -194,7 +194,7 @@ async function models() {
   run(ctx, 'js/command/production-model.js');
   const moduleRegistry = vm.runInContext('PRODUCTION_MODULES', ctx);
   assert.equal(moduleRegistry.length, 9);
-  assert.ok(moduleRegistry.every(module => Object.keys(module).every(key => ['product','recipeId','group','label','planned'].includes(key))), 'The registry must not carry duplicate recipe quantities');
+  assert.ok(moduleRegistry.every(module => Object.keys(module).every(key => ['product','recipeId','group','label','planned','facility','aliases'].includes(key))), 'The registry must not carry duplicate recipe quantities');
   const productionModules = app.production.recipes();
   assert.equal(productionModules.length, 9, 'All configured modules resolve from the catalog');
   for (const spec of productionModules) {

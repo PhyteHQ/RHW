@@ -1,4 +1,4 @@
-name: Build Food Rations card
+name: Build and verify Food Rations card
 on:
   push:
     branches: [food-rations-card]
