@@ -4521,7 +4521,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     // A product may also be unpacked or refined by another recipe. Production
     // shortcuts must price the module shown on the card, not a name match.
     const modules = app.production?.modules?.() || (typeof PRODUCTION_MODULES !== 'undefined' ? PRODUCTION_MODULES : []);
-    const module = modules.find(entry => normalize(entry.product) === target || normalize(entry.label) === target);
+    const module = modules.find(entry => normalize(entry.product) === target || normalize(entry.label) === target || (entry.aliases || []).some(alias => normalize(alias) === target));
     if (module?.recipeId) return core.recipe(module.recipeId);
     const recipes = [...(core.state.catalog.recipes || [])];
     const scored = recipes.map(recipe => {
