@@ -409,7 +409,7 @@ function renderProductionModules() {
   const renderCard = module => {
     const recipe = model.requirements(module);
     const label = module.label || module.product;
-    const searchText = escapeHTML(normalize(`${label} ${module.product}`));
+    const searchText = escapeHTML(normalize([label, module.product, module.facility, ...(module.aliases || [])].filter(Boolean).join(' ')));
     const kind = module.product === 'MOX' ? 'mox' : module.product === 'Food Rations' ? 'hydro' : null;
     const options = kind === 'mox' ? model.moxRecipes : kind === 'hydro' ? model.hydroRecipes : [];
     const variant = kind ? `<label class="production-variant"><span class="visually-hidden">${escapeHTML(label)} recipe</span><select data-production-${kind} aria-label="${escapeHTML(label)} recipe">${options.map(option => `<option value="${escapeHTML(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${escapeHTML(option.shortLabel)}</option>`).join('')}</select></label>` : '';
@@ -483,7 +483,7 @@ function renderProductionModules() {
                   <span class="module-state ${analysis.cardState}" title="Standalone input coverage, before competition or incoming production">${inputStatus}</span>
                 </div>
               </div>
-              ${module.planned ? '<p class="production-plan-note">Food Rations · recipe planning for the new Hydro Bay.</p>' : ''}
+              ${module.planned ? '<p class="production-plan-note">Hydroponics Bay · planned module.</p>' : ''}
               <div class="production-stats">
                 <div class="production-stat production-capacity rhw-key-metric" role="group" aria-label="From materials: ${number(analysis.possibleOutput)} additional units${batchCoverage ? ` across ${batchCoverage}` : ''}" title="Additional units covered by current materials; prerequisites and module activity are not checked">
                   <small class="rhw-key-metric-label">From materials</small><div class="production-stat-value">

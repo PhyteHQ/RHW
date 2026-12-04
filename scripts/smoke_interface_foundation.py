@@ -717,7 +717,7 @@ def main():
             assert overview['columns'] == [columns, columns, columns] and overview['height'] < 460, (width, overview)
             assert overview['actions'] and overview['valuesFit'] and overview['materialsFit'], (width, overview)
             assert overview['groups'] == ['exports','smelter','support'], overview
-            assert overview['order'] == ['Multi-Mode Focusing Chamber','Superstructure Systems','Reactor Systems','Niobium','Gold','Silver','Basic Alloy','MOX','Hydro Bay'], overview
+            assert overview['order'] == ['Multi-Mode Focusing Chamber','Superstructure Systems','Reactor Systems','Niobium','Gold','Silver','Basic Alloy','MOX','Food Rations'], overview
             disclosure = base.ev(cdp, """(()=>{
               const card=productionGrid.querySelector('.production-card'),toggle=card.querySelector('.production-card-toggle');
               const hidden=!card.querySelector('.production-materials').getClientRects().length;

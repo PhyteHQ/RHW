@@ -55,7 +55,7 @@ def main():
         assert 'Prototype Components' in state['delivered'] and '40' in state['delivered'] and 'Military Salvage' not in state['delivered'], state
         assert state['goldName'] == 'Gold' and state['goldTotalLabel'] == 'Total' and state['goldParts'] == [['Gold', '0'], ['Wildcat Gold', '8.600']], state
         assert 'Wildcat Gold' in state['gold'] and '0 input batches' in state['gold'].lower(), state
-        assert not state['phantom'] and state['inputMeters'] == ['Toxic Waste'], state
+        assert not state['phantom'] and state['inputMeters'] == ['Toxic Waste', 'Water', 'Fertilizers'], state
         assert sorted(state['inputs']) == sorted(['Gold Ore', 'Niobium Ore', 'Silver Ore', 'Scrap Metal', 'Toxic Waste', 'Water', 'Fertilizers']), state
         assert len(state['ships']) == 2 and any('Archon' in n and '2' in n for n in state['ships']), state
         assert not any(n in state['exports'] for n in ['Gold', 'Wildcat Gold', 'Niobium', 'Prototype Components', 'MOX']), state
@@ -63,6 +63,15 @@ def main():
           return inventoryStatusPanel.querySelectorAll('[data-input-name="Toxic Waste"]').length===1
             &&waste.textContent.includes('10.200')&&waste.textContent.includes('10 input batches · BASIC MOX')
             &&waste.querySelector('.stock-capacity-max-label').textContent==='Max 100.000';})()""")
+        assert base.ev(cdp, """(()=>{const row=baseProductionList.children[2];
+          return row.classList.contains('overview-hydro-card') && row.classList.contains('alert-ok')
+            && row.querySelector('.inventory-production-link').textContent==='Food Rations'
+            && row.querySelector('.overview-row-qty').textContent==='33.277'
+            && row.querySelector(':scope>.stock-capacity .stock-capacity-max-label').textContent==='Max 100.000'
+            && row.querySelector('.overview-stock-detail').textContent.includes('Hydroponics Bay')
+            && row.querySelector('.hydro-planned').textContent==='PLANNED'
+            && row.querySelector('[data-input-name=Water] [role=meter]').getAttribute('aria-valuenow')==='4000'
+            && row.querySelector('[data-input-name=Fertilizers] [role=meter]').getAttribute('aria-valuenow')==='400';})()"""), 'Food Rations uses shared stock card and real input meters'
         reported_population = "['2.900 · Darkstat', '2.900 · Darkstat cache'].includes(rhwPopulationTotal.textContent)"
         assert base.ev(cdp, f"""maintenanceList.querySelectorAll('[role="meter"]').length===3 &&
           !smelterList.children[1].querySelector('[role="meter"]') &&
@@ -100,7 +109,7 @@ def main():
                 ordered:sections.slice(1).every((section,i)=>sections[i].bottom<=section.top),
                 reserveColumns:getComputedStyle(smelterList).gridTemplateColumns.split(' ').length,
                 reserveCardsFit:[...smelterList.children,...baseProductionList.children,...reserveList.children].every(card=>card.scrollWidth<=card.clientWidth+1),
-                reserveQuantityInline:[...smelterList.children,...reserveList.children].every(card=>{
+                reserveQuantityInline:[...smelterList.children,...baseProductionList.children,...reserveList.children].every(card=>{
                   const name=r(card.querySelector('.overview-item-copy')),stock=r(card.querySelector('.overview-stock-value'));
                   return stock.left>=name.right-1&&stock.top<name.bottom&&stock.bottom>name.top;
                 }),
@@ -153,6 +162,7 @@ def main():
         base.ev(cdp, "(()=>{const s=rhwItemDetails.querySelector('[data-detail-hydro]');s.value='recipe_fow_advanced';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         assert base.ev(cdp, "rhwItemDetails.dataset.recipeId==='recipe_fow_advanced'&&rhwItemDetails.textContent.includes('Fertilizers')&&RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_advanced'&&JSON.stringify(items)===inventoryBefore")
         assert base.ev(cdp, "!document.querySelector('[data-production-plan],[data-production-hull-plan],#productionPlanSummary') && !RHWV4.productionPlan && !RHWV4.productionScenario")
+        assert base.ev(cdp, "rhwItemDetails.querySelector('#rhwItemDetailTitle').textContent==='Food Rations' && RHWV4.productionPricing.findRecipeForLabel('Food Rations').id==='recipe_fow_advanced'")
         # A stock click opens the matching ship preview without any plan controls.
         base.ev(cdp, '(()=>{RHWV4.itemDetails.close();RHWV4.navigate(\'command\',\'inventory\');shipStockList.querySelector(\'[data-inventory-hull="barge"]\').click();return true;})()')
         wait(cdp, "document.body.dataset.commandNode==='shipyard' && RHWV4.shipyard.selectedHull().key==='barge'")
@@ -160,11 +170,14 @@ def main():
         # An unreported PC stock is displayed as unknown, never an invented zero.
         base.ev(cdp, "(()=>{items.find(n=>n.name==='Prototype Components').quantity=null;RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');renderOverview();return true;})()")
         assert base.ev(cdp, "reserveList.children[0].classList.contains('alert-waiting') && reserveList.children[0].querySelector('.overview-row-qty').textContent==='–'")
-        base.ev(cdp, "(()=>{items.filter(n=>['Basic Alloy','Toxic Waste'].includes(n.name)).forEach(n=>n.quantity=null);renderOverview();return true;})()")
+        base.ev(cdp, "(()=>{items.filter(n=>['Basic Alloy','Toxic Waste','Food Rations','Water'].includes(n.name)).forEach(n=>n.quantity=null);renderOverview();return true;})()")
         assert base.ev(cdp, """(()=>{const waste=baseProductionList.querySelector('[data-input-name="Toxic Waste"]');
           return maintenanceList.firstElementChild.textContent.includes('STOCK UNKNOWN') && !maintenanceList.firstElementChild.querySelector('[role=meter]')
             && !maintenanceList.firstElementChild.textContent.includes('FACILITY STABLE') && waste.textContent.includes('Stock unknown')
-            && !waste.querySelector('[role=meter]') && !waste.textContent.includes('CONTAINMENT CRITICAL');})()"""), 'Unknown stock must not claim stability, capacity or overflow'
+            && !waste.querySelector('[role=meter]') && !waste.textContent.includes('CONTAINMENT CRITICAL')
+            && baseProductionList.children[2].querySelector('.overview-row-qty').textContent==='–'
+            && !baseProductionList.children[2].querySelector(':scope>.stock-capacity')
+            && !baseProductionList.children[2].querySelector('[data-input-name=Water] [role=meter]');})()"""), 'Unknown stock must not claim stability, capacity or overflow'
         base.ev(cdp, """(()=>{
           const stock=(name,quantity)=>({name,quantity,min_stock:0,max_stock:1000000,category:'commodity'});
           const names=new Set();

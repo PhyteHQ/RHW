@@ -162,7 +162,7 @@ const DASHBOARD_CONFIG = Object.freeze({
     Object.freeze({ product: 'Silver', recipeId: 'recipe_silver_advanced', group: 'smelter' }),
     Object.freeze({ product: 'Basic Alloy', recipeId: 'recipe_scrap_advanced', group: 'support' }),
     Object.freeze({ product: 'MOX', recipeId: 'recipe_mox_fuel_basic', group: 'support' }),
-    Object.freeze({ product: 'Food Rations', label: 'Hydro Bay', recipeId: 'recipe_fow_advanced', group: 'support', planned: true })
+    Object.freeze({ product: 'Food Rations', facility: 'Hydroponics Bay', aliases: Object.freeze(['Hydro Bay', 'Hydroponics Bay']), recipeId: 'recipe_fow_advanced', group: 'support', planned: true })
   ]),
   alerts: Object.freeze({
     'basic alloy': { type: 'min', red: 2500, yellow: 15000 },
