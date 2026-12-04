@@ -46,13 +46,6 @@
     else if (target.dataset.inventoryRecipe) recipe(target.dataset.inventoryRecipe);
     else if (target.dataset.inventoryMaterial) material(target.dataset.inventoryMaterial, explicit || target.querySelector('button'));
   });
-  document.addEventListener('change', event => {
-    if (!event.target.matches?.('[data-overview-hydro]')) return;
-    if (!app.production.selectHydroRecipe(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
-    window.renderAll?.();
-    app.requestUiUpdate?.();
-    document.querySelector('[data-overview-hydro]')?.focus({ preventScroll: true });
-  });
   const render = () => { renderOverview(); app.command?.updateOverview?.(); };
   app.lifecycle.on('command:ready', 'inventory-population-form', 94, installPopulationForm);
   app.lifecycle.on('catalog:loaded', 'inventory-reserves', 55, render);

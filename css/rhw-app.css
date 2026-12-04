@@ -6951,28 +6951,24 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-lis
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row { grid-template-rows:auto auto; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>button { font-size:14px; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>small { font-size:12px; }
-.overview-hydro-controls { display:grid;grid-column:1/-1;min-width:0;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line); }
-.overview-hydro-head { display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font:14px/1.4 var(--font-main); }
-.overview-hydro-head .hydro-planned { align-self:center;max-width:none;white-space:nowrap;color:var(--gold);border-color:var(--palette-gold-muted);background:var(--gold-soft); }
-.overview-hydro-card .inventory-reserve-inputs { margin-top:0; }
-.overview-hydro-variant { display:grid;gap:5px;color:var(--muted);font:14px/1.4 var(--font-main); }
-.overview-hydro-variant select { min-width:0;width:100%;min-height:44px;padding:8px 30px 8px 10px;border:1px solid var(--line);border-radius:3px;background-color:var(--surface-raised);color:var(--text);font:14px/1.4 var(--font-main); }
-.overview-hydro-metrics { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
-.overview-hydro-metrics>div { display:grid;align-content:start;gap:5px; }
-.overview-hydro-metrics small { color:var(--muted);font:14px/1.4 var(--font-main); }
-.overview-hydro-metrics strong { color:var(--text);font:23px/1.2 var(--font-tech);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
-.overview-hydro-target { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin:0;color:var(--muted);font:14px/1.5 var(--font-main); }
-.overview-hydro-target strong { color:var(--gold);white-space:nowrap; }
-.overview-hydro-estimate { width:100%;border-top:1px solid var(--line);font:14px/1.5 var(--font-main); }
-.overview-hydro-estimate summary { display:flex;align-items:center;min-height:44px;color:var(--gold);cursor:pointer; }
-.overview-hydro-estimate summary::after { content:'+';margin-left:auto;font-size:20px; }
-.overview-hydro-estimate[open] summary::after { content:'−'; }
-.overview-hydro-estimate dl { display:grid;gap:8px;margin:4px 0 12px; }
-.overview-hydro-estimate dl>div { display:flex;justify-content:space-between;gap:12px; }
-.overview-hydro-estimate dt { color:var(--muted); }
-.overview-hydro-estimate dd { margin:0;color:var(--text);text-align:right;font-variant-numeric:tabular-nums; }
-.overview-hydro-estimate p { margin:10px 0;color:var(--muted);font-size:13px; }
-.overview-hydro-estimate summary:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
+/* Hydro planning lives inside recipe details, never the stock overview. */
+.hydro-planning { display:grid;min-width:0;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
+.hydro-planning-metrics { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.hydro-planning-metrics>div { display:grid;align-content:start;gap:5px;min-width:0; }
+.hydro-planning-metrics small { color:var(--muted);font:13px/1.4 var(--font-main); }
+.hydro-planning-metrics strong { color:var(--text);font:23px/1.2 var(--font-tech);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
+.hydro-planning-target { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin:0;color:var(--muted);font:14px/1.5 var(--font-main); }
+.hydro-planning-target strong { color:var(--gold);white-space:nowrap; }
+.hydro-supply-estimate { width:100%;min-width:0;border-top:1px solid var(--line);font:14px/1.5 var(--font-main); }
+.hydro-supply-estimate summary { display:flex;align-items:center;min-height:44px;color:var(--gold);cursor:pointer; }
+.hydro-supply-estimate summary::after { content:'+';margin-left:auto;font-size:20px; }
+.hydro-supply-estimate[open] summary::after { content:'−'; }
+.hydro-supply-estimate dl { display:grid;gap:8px;margin:4px 0 12px; }
+.hydro-supply-estimate dl>div { display:flex;justify-content:space-between;gap:12px; }
+.hydro-supply-estimate dt { color:var(--muted); }
+.hydro-supply-estimate dd { margin:0;color:var(--text);text-align:right;font-variant-numeric:tabular-nums; }
+.hydro-supply-estimate p { margin:10px 0;color:var(--muted);font:13px/1.5 var(--font-main); }
+.hydro-supply-estimate summary:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-row-qty { color:var(--text);text-shadow:none; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-next .command-priority-item small { text-transform:none; }
 
