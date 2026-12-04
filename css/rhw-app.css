@@ -6951,9 +6951,10 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-lis
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row { grid-template-rows:auto auto; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>button { font-size:14px; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>small { font-size:12px; }
-html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel #baseProductionList>li.overview-hydro-card { display:flex;flex-direction:column;gap:12px; }
-.overview-hydro-head { display:flex;align-items:center;justify-content:space-between;gap:8px; }
-.overview-hydro-head .hydro-planned { align-self:center;color:var(--gold);border-color:var(--palette-gold-muted);background:var(--gold-soft); }
+.overview-hydro-controls { display:grid;grid-column:1/-1;min-width:0;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line); }
+.overview-hydro-head { display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font:14px/1.4 var(--font-main); }
+.overview-hydro-head .hydro-planned { align-self:center;max-width:none;white-space:nowrap;color:var(--gold);border-color:var(--palette-gold-muted);background:var(--gold-soft); }
+.overview-hydro-card .inventory-reserve-inputs { margin-top:0; }
 .overview-hydro-variant { display:grid;gap:5px;color:var(--muted);font:14px/1.4 var(--font-main); }
 .overview-hydro-variant select { min-width:0;width:100%;min-height:44px;padding:8px 30px 8px 10px;border:1px solid var(--line);border-radius:3px;background-color:var(--surface-raised);color:var(--text);font:14px/1.4 var(--font-main); }
 .overview-hydro-metrics { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }

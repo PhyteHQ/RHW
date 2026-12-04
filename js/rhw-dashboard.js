@@ -511,7 +511,7 @@ const DASHBOARD_CONFIG = Object.freeze({
     Object.freeze({ product: 'Silver', recipeId: 'recipe_silver_advanced', group: 'smelter' }),
     Object.freeze({ product: 'Basic Alloy', recipeId: 'recipe_scrap_advanced', group: 'support' }),
     Object.freeze({ product: 'MOX', recipeId: 'recipe_mox_fuel_basic', group: 'support' }),
-    Object.freeze({ product: 'Food Rations', label: 'Hydro Bay', recipeId: 'recipe_fow_advanced', group: 'support', planned: true })
+    Object.freeze({ product: 'Food Rations', facility: 'Hydroponics Bay', aliases: Object.freeze(['Hydro Bay', 'Hydroponics Bay']), recipeId: 'recipe_fow_advanced', group: 'support', planned: true })
   ]),
   alerts: Object.freeze({
     'basic alloy': { type: 'min', red: 2500, yellow: 15000 },
@@ -1694,7 +1694,7 @@ function renderProductionModules() {
   const renderCard = module => {
     const recipe = model.requirements(module);
     const label = module.label || module.product;
-    const searchText = escapeHTML(normalize(`${label} ${module.product}`));
+    const searchText = escapeHTML(normalize([label, module.product, module.facility, ...(module.aliases || [])].filter(Boolean).join(' ')));
     const kind = module.product === 'MOX' ? 'mox' : module.product === 'Food Rations' ? 'hydro' : null;
     const options = kind === 'mox' ? model.moxRecipes : kind === 'hydro' ? model.hydroRecipes : [];
     const variant = kind ? `<label class="production-variant"><span class="visually-hidden">${escapeHTML(label)} recipe</span><select data-production-${kind} aria-label="${escapeHTML(label)} recipe">${options.map(option => `<option value="${escapeHTML(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${escapeHTML(option.shortLabel)}</option>`).join('')}</select></label>` : '';
@@ -1768,7 +1768,7 @@ function renderProductionModules() {
                   <span class="module-state ${analysis.cardState}" title="Standalone input coverage, before competition or incoming production">${inputStatus}</span>
                 </div>
               </div>
-              ${module.planned ? '<p class="production-plan-note">Food Rations · recipe planning for the new Hydro Bay.</p>' : ''}
+              ${module.planned ? '<p class="production-plan-note">Hydroponics Bay · planned module.</p>' : ''}
               <div class="production-stats">
                 <div class="production-stat production-capacity rhw-key-metric" role="group" aria-label="From materials: ${number(analysis.possibleOutput)} additional units${batchCoverage ? ` across ${batchCoverage}` : ''}" title="Additional units covered by current materials; prerequisites and module activity are not checked">
                   <small class="rhw-key-metric-label">From materials</small><div class="production-stat-value">
@@ -2351,7 +2351,7 @@ function renderOverviewTelemetryState(message, state = 'low') {
   });
 }
 
-function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '' }) {
+function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', footer = '' }) {
   const reference = overviewStockReference(item, role);
   const modules = globalThis.RHWV4?.production?.modules?.() || DASHBOARD_CONFIG.productionModules;
   const recipeId = !pooledStock && modules.find(module => keyFromName(module.product) === keyFromName(name))?.recipeId;
@@ -2371,6 +2371,7 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
             ${breakdown}
             ${renderStockCapacity(capacityItem, state)}
             ${role === 'reserve' && input ? `<div class="inventory-reserve-inputs">${input}</div>` : input}
+            ${footer}
           </li>`;
 }
 
@@ -2455,14 +2456,16 @@ function renderList(target, list, emptyText, roleOverride = null, population = n
   }).join('');
 }
 
-function inventoryInputRow(name, recipeId) {
+function inventoryInputRow(name, recipeId, { showCapacity = false } = {}) {
   const model = window.RHWV4.inventoryModel;
   const moxFeedstock = keyFromName(name) === 'toxic waste';
   const entry = moxFeedstock ? model.moxFeedstock() : model.input(name, recipeId);
   const batches = entry.cycles === 1 ? 'input batch' : 'input batches';
   const hint = entry.stock === null ? 'Stock unknown' : entry.cycles === null ? 'Recipe unknown'
     : `${number(entry.cycles)} ${batches}${moxFeedstock ? ` · ${entry.variant} MOX` : ''}`;
-  const limits = moxFeedstock && entry.stock !== null ? renderStockCapacity(entry.item, entry.state) : '';
+  const inputState = entry.cycles === null ? 'waiting' : entry.cycles < 1 ? 'critical' : entry.cycles < 2 ? 'low' : 'ok';
+  const limits = (moxFeedstock || showCapacity) && entry.stock !== null
+    ? renderStockCapacity(entry.item, moxFeedstock ? entry.state : inputState) : '';
   return `<div class="inventory-input-row" data-input-name="${escapeHTML(name)}"><span>Input</span><button type="button" data-inventory-recipe="${escapeHTML(recipeId)}">${escapeHTML(name)}</button><strong>${number(entry.stock)}</strong><small>${hint}</small>${limits}</div>`;
 }
 
@@ -2543,12 +2546,15 @@ function renderHydroOverview(population) {
   const savings = quote?.savingsPerDay;
   const inputNames = batch?.ingredients.map(([name]) => name) || [];
   const options = app.production.hydroRecipes || [];
-  return `<li class="overview-stock-row overview-hydro-card alert-waiting" data-inventory-recipe="${escapeHTML(module.recipeId)}">
-    <div class="overview-hydro-head"><button type="button" class="inventory-production-link" data-inventory-recipe="${escapeHTML(module.recipeId)}">Hydro Bay</button><span class="pill hydro-planned">PLANNED</span></div>
+  const record = app.inventoryModel.record(module.product);
+  const stock = record.stock;
+  const state = stock === null ? 'waiting' : stateForRole(record.item, 'maintenance');
+  const coverage = stock === null ? null : maintenanceRunway(record.item, stock, population);
+  const footer = `<div class="overview-hydro-controls">
+    <div class="overview-hydro-head"><span>Recipe planning</span><span class="pill hydro-planned">PLANNED</span></div>
     <label class="overview-hydro-variant"><span>Recipe</span><select data-overview-hydro aria-label="Hydro Bay recipe">${options.map(option => `<option value="${escapeHTML(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${escapeHTML(option.label)}</option>`).join('')}</select></label>
     <div class="overview-hydro-metrics"><div><small>Food / day · reference</small><strong>${approximate(quote?.foodPerDay)}</strong></div><div><small>Food needed / day</small><strong>${number(quote?.foodDemandPerDay)}</strong></div></div>
     <p class="overview-hydro-target">Water buy target <strong>$5 / unit</strong></p>
-    <div class="inventory-reserve-inputs">${inputNames.map(name => inventoryInputRow(name, module.recipeId)).join('')}</div>
     <details class="overview-hydro-estimate"><summary>Supply estimate</summary><dl>
       <div><dt>Food / batch</dt><dd>${number(quote?.foodPerBatch)}</dd></div>
       <div><dt>Water / day</dt><dd>${approximate(quote?.waterPerDay)}</dd></div>
@@ -2558,7 +2564,14 @@ function renderHydroOverview(population) {
       <div><dt>${savings < 0 ? 'Extra food cost' : 'Food cost saved'} / day</dt><dd>${currency(Number.isFinite(savings) ? Math.abs(savings) : null)}</dd></div>
     </dl><p>Reference average at continuous production. Requires ${number(quote?.crewRequired)} available crew. Coverage uses the population shown above; live upkeep is unchanged.</p>
     <p>${quote?.inputCostPerBatch === null || quote?.savingsPerDay === null ? 'Missing delivery prices keep the affected cost estimate unknown. ' : ''}Uses the $5 water target and reported RHW buy prices${telemetrySnapshot().stale ? ' from saved stock' : ''}; building costs and any additional crew upkeep are excluded.</p></details>
-  </li>`;
+  </div>`;
+  return renderOverviewRow({ role: 'maintenance', name: module.product, item: record.item,
+    state, quantityValue: stock, capacityItem: stock === null ? null : record.item,
+    extraClass: 'overview-hydro-card',
+    detail: `Hydroponics Bay · ${stock === null ? 'STOCK UNKNOWN' : coverage?.detail || 'FOOD RESERVE'}`,
+    detailTitle: coverage?.detailTitle,
+    input: `<div class="inventory-reserve-inputs">${inputNames.map(name => inventoryInputRow(name, module.recipeId, { showCapacity: true })).join('')}</div>`,
+    footer });
 }
 
 function renderOverview() {

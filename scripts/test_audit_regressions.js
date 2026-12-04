@@ -194,7 +194,7 @@ async function models() {
   run(ctx, 'js/command/production-model.js');
   const moduleRegistry = vm.runInContext('PRODUCTION_MODULES', ctx);
   assert.equal(moduleRegistry.length, 9);
-  assert.ok(moduleRegistry.every(module => Object.keys(module).every(key => ['product','recipeId','group','label','planned'].includes(key))), 'The registry must not carry duplicate recipe quantities');
+  assert.ok(moduleRegistry.every(module => Object.keys(module).every(key => ['product','recipeId','group','label','planned','facility','aliases'].includes(key))), 'The registry must not carry duplicate recipe quantities');
   const productionModules = app.production.recipes();
   assert.equal(productionModules.length, 9, 'All configured modules resolve from the catalog');
   for (const spec of productionModules) {
@@ -207,7 +207,9 @@ async function models() {
     assert.deepEqual(canonical(core.materialRows(plan).map(row => [row.name, row.required])), canonical(Array.from(spec.ingredients, row => [...row])), `${spec.product} inputs agree with Production`);
   }
   assert.equal(app.productionPricing.findRecipeForLabel('Basic Alloy').id, 'recipe_scrap_advanced', 'A production shortcut must not unpack a sealed container');
-  assert.equal(app.productionPricing.findRecipeForLabel('Hydro Bay').id, 'recipe_fow_advanced', 'The Hydro display label opens Food Rations, not the module construction recipe');
+  assert.equal(app.productionPricing.findRecipeForLabel('Hydro Bay').id, 'recipe_fow_advanced', 'The legacy Hydro label opens Food Rations, not the module construction recipe');
+  assert.equal(app.productionPricing.findRecipeForLabel('Hydroponics Bay').id, 'recipe_fow_advanced');
+  assert.equal(app.productionPricing.findRecipeForLabel('Food Rations').id, 'recipe_fow_advanced');
   const alloy = core.state.recipesById.get('recipe_scrap_advanced');
   core.state.recipesById.delete(alloy.id);
   assert.equal(app.productionPricing.findRecipeForLabel('Basic Alloy'), null, 'A missing module recipe must not silently choose another variant');
