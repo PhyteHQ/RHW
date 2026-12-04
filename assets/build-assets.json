@@ -1,8 +1,8 @@
 {
   "css/rhw-app.css": {
     "sources": 12,
-    "bytes": 466759,
-    "sha256": "6a3ee6c872b7fe277e94ab37bf9b31ffa8499ec5b592435416a1d3413fbb7e1e"
+    "bytes": 466915,
+    "sha256": "dc8e10a804ce4cf960a6f48e9688c9f77b29a90c210c748476506db4b8dc20ac"
   },
   "js/rhw-dashboard.js": {
     "sources": 15,

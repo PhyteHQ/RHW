@@ -261,9 +261,14 @@ def test_v402(cdp, workspace, node):
             raise RuntimeError(f"V4.0.2 telemetry truth-state failed: {states}")
         cache = base.ev(cdp, """(()=>{
           lastLoaded=null;lastSyncError='test outage';renderOverview();
+          const rows=[...document.querySelectorAll('#inventoryStatusPanel .overview-stock-row')]
+            .filter(row=>row.querySelector('.overview-row-qty'));
           return{retired:!document.getElementById('newswirePanel')&&!document.getElementById('newswireFilter'),
             navigation:!!document.querySelector('#rhwAppNav .app-tabs'),
-            unknown:document.querySelectorAll('#inventoryStatusPanel .telemetry-placeholder').length===4&&[...document.querySelectorAll('#inventoryStatusPanel .telemetry-placeholder')].every(row=>/stock unknown/i.test(row.textContent))};
+            unknown:rows.length===12&&rows.every(row=>row.classList.contains('alert-waiting')
+              &&row.querySelector('.overview-row-qty').textContent.trim()==='–'
+              &&row.querySelector('.overview-item-copy')?.textContent.trim()
+              &&!row.querySelector('[role="meter"]'))&&shipStockCount.textContent.trim()==='—'};
         })()""")
         if cache != {"retired": True, "navigation": True, "unknown": True}:
             raise RuntimeError(f"No-cache stock / navigation without Newswire failed: {cache}")
