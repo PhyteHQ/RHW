@@ -68,8 +68,9 @@ def main():
             && row.querySelector('.inventory-production-link').textContent==='Food Rations'
             && row.querySelector('.overview-row-qty').textContent==='33.277'
             && row.querySelector(':scope>.stock-capacity .stock-capacity-max-label').textContent==='Max 100.000'
-            && row.querySelector('.overview-stock-detail').textContent.includes('Hydroponics Bay')
-            && row.querySelector('.hydro-planned').textContent==='PLANNED'
+            && row.querySelector('.overview-stock-detail').textContent==='~5,7 days'
+            && !row.querySelector('select,details,.hydro-planning,.overview-hydro-controls')
+            && !/Food \/ day|Water buy target|Supply estimate|PLANNED/i.test(row.textContent)
             && row.querySelector('[data-input-name=Water] [role=meter]').getAttribute('aria-valuenow')==='4000'
             && row.querySelector('[data-input-name=Fertilizers] [role=meter]').getAttribute('aria-valuenow')==='400';})()"""), 'Food Rations uses shared stock card and real input meters'
         reported_population = "['2.900 · Darkstat', '2.900 · Darkstat cache'].includes(rhwPopulationTotal.textContent)"
@@ -153,14 +154,32 @@ def main():
         wait(cdp, "!!document.querySelector('.inventory-target[data-production-recipe=\"recipe_mox_fuel_advanced\"]')")
         assert base.ev(cdp, "JSON.stringify(items)===inventoryBefore&&RHWV4.productionPricing.findRecipeForLabel('MOX').id==='recipe_mox_fuel_advanced'")
         base.ev(cdp, "(()=>{const s=document.querySelector('[data-production-mox]');s.value='recipe_mox_fuel_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
-        # A Hydro recipe is a plan. Switching it changes inputs and keeps the
-        # card, detail surface and calculator on the same recipe without stock edits.
-        base.ev(cdp, "(()=>{RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');const s=baseProductionList.querySelector('[data-overview-hydro]');s.value='recipe_fow_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
-        assert base.ev(cdp, "(()=>{const row=baseProductionList.querySelector('.overview-hydro-card');return row.dataset.inventoryRecipe==='recipe_fow_basic'&&row.textContent.toLowerCase().includes('planned')&&!row.querySelector('[data-input-name=Fertilizers]')&&RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_basic'&&JSON.stringify(items)===inventoryBefore;})()")
+        # Overview contains only stock and input rows. The recipe and all
+        # estimates are accessible in Production and the shared detail dialog.
+        base.ev(cdp, "(()=>{RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');return true})()")
         base.ev(cdp, "baseProductionList.querySelector('.overview-hydro-card .inventory-production-link').click()")
         wait(cdp, "rhwItemDetails.open && !!rhwItemDetails.querySelector('[data-detail-hydro]')")
+        assert base.ev(cdp, """(()=>{const dialog=rhwItemDetails,plan=dialog.querySelector('.hydro-planning');
+          return !!plan && dialog.textContent.includes('Planned module')
+            && plan.querySelector('[data-hydro-food-per-day]').textContent==='~4.909,1'
+            && plan.querySelector('[data-hydro-food-demand]').textContent==='2.400'
+            && plan.textContent.includes('$5 / unit') && plan.textContent.includes('Food still to buy / day')
+            && plan.querySelector('[data-hydro-fertilizer]') && !!plan.querySelector('[data-detail-hydro-estimate]');})()"""), 'All Hydro planning is available in recipe details'
+        base.ev(cdp, "(()=>{rhwItemDetails.querySelector('[data-detail-hydro-estimate]').open=true;const s=rhwItemDetails.querySelector('[data-detail-hydro]');s.value='recipe_fow_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        assert base.ev(cdp, """(()=>{const row=baseProductionList.querySelector('.overview-hydro-card'),plan=rhwItemDetails.querySelector('.hydro-planning');
+          return row.dataset.inventoryRecipe==='recipe_fow_basic'&&!row.querySelector('[data-input-name=Fertilizers],select,details')
+            && rhwItemDetails.dataset.recipeId==='recipe_fow_basic'
+            && plan.querySelector('[data-hydro-food-per-day]').textContent==='~3.600'
+            && !plan.querySelector('[data-hydro-fertilizer]')
+            && plan.querySelector('[data-detail-hydro-estimate]').open
+            && RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_basic'
+            && JSON.stringify(items)===inventoryBefore;})()"""), 'Recipe changes propagate to stock inputs without moving planning back to Overview'
         base.ev(cdp, "(()=>{const s=rhwItemDetails.querySelector('[data-detail-hydro]');s.value='recipe_fow_advanced';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         assert base.ev(cdp, "rhwItemDetails.dataset.recipeId==='recipe_fow_advanced'&&rhwItemDetails.textContent.includes('Fertilizers')&&RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_advanced'&&JSON.stringify(items)===inventoryBefore")
+        for width in [360, 390, 1440]:
+            cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 850, 'deviceScaleFactor': 1, 'mobile': width < 760})
+            assert base.ev(cdp, """(()=>{const plan=rhwItemDetails.querySelector('.hydro-planning');
+              return plan.scrollWidth<=plan.clientWidth+1&&rhwItemDetails.scrollWidth<=rhwItemDetails.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+2;})()"""), width
         assert base.ev(cdp, "!document.querySelector('[data-production-plan],[data-production-hull-plan],#productionPlanSummary') && !RHWV4.productionPlan && !RHWV4.productionScenario")
         assert base.ev(cdp, "rhwItemDetails.querySelector('#rhwItemDetailTitle').textContent==='Food Rations' && RHWV4.productionPricing.findRecipeForLabel('Food Rations').id==='recipe_fow_advanced'")
         # A stock click opens the matching ship preview without any plan controls.

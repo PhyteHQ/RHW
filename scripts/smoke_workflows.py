@@ -266,7 +266,7 @@ def test_v402(cdp, workspace, node):
           return{retired:!document.getElementById('newswirePanel')&&!document.getElementById('newswireFilter'),
             navigation:!!document.querySelector('#rhwAppNav .app-tabs'),
             unknown:rows.length===13&&rows.filter(row=>row.closest('#baseProductionList')).length===3
-              &&rows.some(row=>row.classList.contains('overview-hydro-card')&&row.querySelector('.inventory-production-link')?.textContent.trim()==='Food Rations')
+              &&rows.some(row=>row.classList.contains('overview-hydro-card')&&row.querySelector('.inventory-production-link')?.textContent.trim()==='Food Rations'&&!row.querySelector('select,details,.hydro-planning'))
               &&rows.every(row=>row.classList.contains('alert-waiting')
               &&row.querySelector('.overview-row-qty').textContent.trim()==='–'
               &&row.querySelector('.overview-item-copy')?.textContent.trim()
