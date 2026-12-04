@@ -28,11 +28,14 @@
       }
     });
     dialog.addEventListener('change', event => {
-      if (!event.target.matches('[data-detail-mox]')) return;
-      if (!app.production.selectMoxRecipe(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
+      const kind = event.target.matches('[data-detail-mox]') ? 'mox'
+        : event.target.matches('[data-detail-hydro]') ? 'hydro' : null;
+      if (!kind) return;
+      const select = kind === 'mox' ? app.production.selectMoxRecipe : app.production.selectHydroRecipe;
+      if (!select(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
       signature = '';
       renderAll(); app.requestUiUpdate(); refresh();
-      dialog.querySelector('[data-detail-mox]')?.focus({ preventScroll: true });
+      dialog.querySelector(`[data-detail-${kind}]`)?.focus({ preventScroll: true });
     });
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
@@ -57,12 +60,15 @@
     focusRecipe = module.recipeId;
     dialog.dataset.recipeId = module.recipeId;
     card?.querySelector('.production-card-toggle')?.setAttribute('aria-expanded', 'true');
-    const variant = module.product === 'MOX' ? `<label class="production-variant detail-variant">MOX recipe<select data-detail-mox aria-label="MOX recipe in details">${app.production.moxRecipes.map(option => `<option value="${option.recipeId}"${option.recipeId === module.recipeId ? ' selected' : ''}>${option.label}</option>`).join('')}</select></label>` : '';
+    const label = module.label || displayRecipeName(module.product);
+    const kind = module.product === 'MOX' ? 'mox' : module.product === 'Food Rations' ? 'hydro' : null;
+    const options = kind === 'mox' ? app.production.moxRecipes : kind === 'hydro' ? app.production.hydroRecipes : [];
+    const variant = kind ? `<label class="production-variant detail-variant">${esc(label)} recipe<select data-detail-${kind} aria-label="${esc(label)} recipe in details">${options.map(option => `<option value="${esc(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select></label>` : '';
     const snapshot = telemetrySnapshot();
     const stock = findCommodity(module.product);
     const quantity = snapshot.available ? firstFiniteApiStockValue(stock, ['quantity', 'amount', 'stock']) : null;
     const body = card?.querySelector('.production-materials')?.innerHTML || '<p class="rhw-detail-empty">Material coverage is unknown until verified stock and this recipe are available.</p>';
-    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(displayRecipeName(module.product))}</h2><strong>${number(quantity)} <small>IN STOCK</small></strong></div>${variant}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
+    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
   }
 
   function materialContent() {
@@ -71,7 +77,7 @@
     const entry = app.inventoryModel.record(name);
     const keys = (spec?.members || [name]).map(keyFromName);
     const options = [];
-    if (spec) options.push({ id: spec.recipeId, label: 'PRODUCE · ' + spec.members[0] });
+    if (spec?.recipeId) options.push({ id: spec.recipeId, label: 'PRODUCE · ' + spec.members[0] });
     for (const recipe of app.production.recipes()) {
       const consumed = recipe.ingredients.some(([n]) => keys.includes(keyFromName(n)))
         || Object.values(recipe.inputOptions || {}).some(group => group.some(n => keys.includes(keyFromName(n))));
@@ -95,7 +101,7 @@
     const active = document.activeElement;
     const body = document.getElementById('rhwItemDetailBody');
     const focusedInside = body.contains(active);
-    const attributes = ['data-detail-mox', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
+    const attributes = ['data-detail-mox', 'data-detail-hydro', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
     const focusAttribute = focusedInside && attributes.find(name => active.hasAttribute(name));
     const focusValue = focusAttribute ? active.getAttribute(focusAttribute) : null;
     body.innerHTML = markup;

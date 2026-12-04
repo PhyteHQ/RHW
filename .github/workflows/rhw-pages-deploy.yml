@@ -90,6 +90,7 @@ jobs:
           node scripts/test_shipyard.js
           node scripts/test_production_plan.js
           node scripts/test_inventory_reserves.js
+          node scripts/test_hydroponics.js
 
       - name: Validate Logistics market scans
         run: node scripts/test_logistics_scans.js

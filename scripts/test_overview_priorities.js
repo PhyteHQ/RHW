@@ -47,6 +47,9 @@ production = [{ product: 'Chambers', recipe: { product: 'Chambers' }, cardState:
 assert.match(tasks()[0].meta, /3 batches covered.*batch 4/, 'Restock planning does not mislabel a covered next batch as blocked');
 production = [{ cardState: 'waiting', possibleCycles: null, nextCycleGap: null }];
 assert.equal(tasks().length, 0, 'Unknown inputs are not fabricated as a zero-stock deficit');
+production = [{ recipe: { product: 'Food Rations', planned: true }, cardState: 'critical', possibleCycles: 0,
+  nextCycleGap: 1000, bottleneck: { name: 'Water' } }];
+assert.equal(tasks().length, 0, 'A planned Hydro Bay does not create an operational restock task');
 
 snapshot = { available: false, label: 'UNAVAILABLE' };
 assert.equal(tasks().length, 1);
@@ -83,6 +86,10 @@ assert.match(nodes.get('overviewOperations').innerHTML, /Coverage unknown/, 'An 
 production.push({ recipe: { product: 'MOX' }, possibleCycles: 3, cardState: 'low', nextCycleGap: 10, bottleneck: { name: 'Toxic Waste' } });
 app.pobOverview.render();
 assert.match(nodes.get('overviewOperations').innerHTML, /2 \/ 2 supplied/);
+app.production = { modules: () => [{ product: 'Gold' }, { product: 'MOX' }, { product: 'Food Rations', planned: true }] };
+production.push({ recipe: { product: 'Food Rations', planned: true }, possibleCycles: 0, cardState: 'critical', nextCycleGap: 1000, bottleneck: { name: 'Water' } });
+app.pobOverview.render();
+assert.match(nodes.get('overviewOperations').innerHTML, /2 \/ 2 supplied/, 'The planned Hydro Bay is excluded from active recipe coverage');
 snapshot = { available: false, label: 'UNAVAILABLE' };
 app.pobOverview.render();
 assert.match(nodes.get('overviewOperations').innerHTML, /Ship stock unknown/);

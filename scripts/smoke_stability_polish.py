@@ -192,7 +192,7 @@ def main() -> int:
                         raise RuntimeError(f"Logistics {view} offer disclosure failed: {geometry}")
                     if not geometry['independent'] or geometry['selected'] != 'true' or geometry['first'] != 'Scan Test 7':
                         raise RuntimeError(f"Logistics {view} sort interaction failed: {geometry}")
-                    if not geometry['inputsFit'] or (view == 'materials' and set(geometry['inputNames']) != {'gold ore', 'niobium ore', 'military salvage'}):
+                    if not geometry['inputsFit'] or (view == 'materials' and set(geometry['inputNames']) != {'gold ore', 'niobium ore', 'silver ore'}):
                         raise RuntimeError(f"Logistics {view} seller input stocks at {width}px failed: {geometry}")
 
             # Desktop places both metals above their respective ores, while

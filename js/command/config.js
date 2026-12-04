@@ -10,6 +10,8 @@ const DASHBOARD_CONFIG = Object.freeze({
   fetchTimeoutMs: 18000,
   // Owner-reported upkeep after the Basic Alloy consumption rollback.
   maintenanceDailyReference: Object.freeze({ 'basic alloy': 4300 }),
+  // Planning price agreed by the owner; never replaces a live market quote.
+  hydroponics: Object.freeze({ plannedWaterPrice: 5 }),
   storageKeys: Object.freeze({
     view: 'rhw-dashboard-v3.5:view',
     eco: 'rhw-dashboard-v3.5:eco'
@@ -23,11 +25,11 @@ const DASHBOARD_CONFIG = Object.freeze({
   roles: Object.freeze({
     maintenance: ['basic alloy', 'food rations', 'consumer goods'],
     export: ['multi-mode focusing chamber', 'multi-mode focusing chambers', 'superstructure systems', 'reactor systems'],
-    reserve: ['gold', 'wildcat gold', 'niobium', 'prototype components', 'mox'],
+    reserve: ['gold', 'wildcat gold', 'niobium', 'silver', 'prototype components', 'mox'],
     byproduct: ['toxic waste'],
-    procurement: ['ablative armor plating', 'avionics systems', 'energy field equipment', 'exotic systems', 'gold ore', 'hull panels', 'hydrocarbons', 'interior systems', 'prototype components', 'propulsion systems', 'mox', 'uranium', 'super alloy', 'titanium', 'industrial materials', 'niobium ore', 'scrap metal', 'military salvage'],
+    procurement: ['ablative armor plating', 'avionics systems', 'energy field equipment', 'exotic systems', 'gold ore', 'hull panels', 'hydrocarbons', 'interior systems', 'prototype components', 'propulsion systems', 'mox', 'uranium', 'super alloy', 'titanium', 'industrial materials', 'niobium ore', 'silver ore', 'scrap metal', 'water', 'fertilizers'],
     shipyard: ['avionics systems', 'interior systems', 'propulsion systems', 'superstructure systems', 'reactor systems', 'exotic systems'],
-    feedstock: ['gold ore', 'niobium ore', 'scrap metal', 'military salvage'],
+    feedstock: ['gold ore', 'niobium ore', 'silver ore', 'scrap metal', 'water', 'fertilizers'],
     confiscated: []
   }),
   marketScan: Object.freeze([
@@ -43,12 +45,14 @@ const DASHBOARD_CONFIG = Object.freeze({
     'Gold Ore',
     'Niobium',
     'Niobium Ore',
+    'Silver',
+    'Silver Ore',
     'Prototype Components'
   ]),
   materialFeedstocks: Object.freeze({
     'gold': 'Gold Ore',
     'niobium': 'Niobium Ore',
-    'prototype components': 'Military Salvage'
+    'silver': 'Silver Ore'
   }),
   remoteFacilities: Object.freeze([
     Object.freeze({
@@ -137,21 +141,28 @@ const DASHBOARD_CONFIG = Object.freeze({
     ])
   }),
   reserveCards: Object.freeze([
-    Object.freeze({ key: 'gold', label: 'Gold', members: ['Gold', 'Wildcat Gold'], recipeId: 'recipe_gold_advanced', input: 'Gold Ore' }),
-    Object.freeze({ key: 'niobium', label: 'Niobium', members: ['Niobium'], recipeId: 'recipe_niobium_advanced', input: 'Niobium Ore' }),
-    Object.freeze({ key: 'prototype components', label: 'Prototype Components', members: ['Prototype Components'], recipeId: 'recipe_milsal', input: 'Military Salvage' }),
-    Object.freeze({ key: 'mox', label: 'MOX', members: ['MOX'], recipeId: 'recipe_mox_fuel_basic', input: 'Toxic Waste' })
+    Object.freeze({ key: 'niobium', label: 'Niobium', members: ['Niobium'], recipeId: 'recipe_niobium_advanced', input: 'Niobium Ore', group: 'smelter' }),
+    Object.freeze({ key: 'gold', label: 'Gold', members: ['Gold', 'Wildcat Gold'], recipeId: 'recipe_gold_advanced', input: 'Gold Ore', group: 'smelter' }),
+    Object.freeze({ key: 'silver', label: 'Silver', members: ['Silver'], recipeId: 'recipe_silver_advanced', input: 'Silver Ore', group: 'smelter' }),
+    Object.freeze({ key: 'prototype components', label: 'Prototype Components', members: ['Prototype Components'], supply: 'delivered' }),
+    Object.freeze({ key: 'mox', label: 'MOX', members: ['MOX'], recipeId: 'recipe_mox_fuel_basic', input: 'Toxic Waste', group: 'support' })
   ]),
-  exportOrder: ['Multi-Mode Focusing Chamber', 'Reactor Systems', 'Superstructure Systems'],
+  exportOrder: ['Multi-Mode Focusing Chamber', 'Superstructure Systems', 'Reactor Systems'],
+  productionGroups: Object.freeze([
+    Object.freeze({ key: 'exports', label: 'Exports' }),
+    Object.freeze({ key: 'smelter', label: 'Smelter', description: 'Niobium, Gold and Silver recipes for the existing refinery.' }),
+    Object.freeze({ key: 'support', label: 'Facility production' })
+  ]),
   productionModules: Object.freeze([
-    Object.freeze({ product: 'Multi-Mode Focusing Chamber', recipeId: 'recipe_weapon_part_focusing_chamber' }),
-    Object.freeze({ product: 'Reactor Systems', recipeId: 'ship_part_reactor' }),
-    Object.freeze({ product: 'Superstructure Systems', recipeId: 'ship_part_superstructure' }),
-    Object.freeze({ product: 'Basic Alloy', recipeId: 'recipe_scrap_advanced' }),
-    Object.freeze({ product: 'Gold', recipeId: 'recipe_gold_advanced' }),
-    Object.freeze({ product: 'Niobium', recipeId: 'recipe_niobium_advanced' }),
-    Object.freeze({ product: 'Prototype Components', recipeId: 'recipe_milsal' }),
-    Object.freeze({ product: 'MOX', recipeId: 'recipe_mox_fuel_basic' })
+    Object.freeze({ product: 'Multi-Mode Focusing Chamber', recipeId: 'recipe_weapon_part_focusing_chamber', group: 'exports' }),
+    Object.freeze({ product: 'Superstructure Systems', recipeId: 'ship_part_superstructure', group: 'exports' }),
+    Object.freeze({ product: 'Reactor Systems', recipeId: 'ship_part_reactor', group: 'exports' }),
+    Object.freeze({ product: 'Niobium', recipeId: 'recipe_niobium_advanced', group: 'smelter' }),
+    Object.freeze({ product: 'Gold', recipeId: 'recipe_gold_advanced', group: 'smelter' }),
+    Object.freeze({ product: 'Silver', recipeId: 'recipe_silver_advanced', group: 'smelter' }),
+    Object.freeze({ product: 'Basic Alloy', recipeId: 'recipe_scrap_advanced', group: 'support' }),
+    Object.freeze({ product: 'MOX', recipeId: 'recipe_mox_fuel_basic', group: 'support' }),
+    Object.freeze({ product: 'Food Rations', label: 'Hydro Bay', recipeId: 'recipe_fow_advanced', group: 'support', planned: true })
   ]),
   alerts: Object.freeze({
     'basic alloy': { type: 'min', red: 2500, yellow: 15000 },

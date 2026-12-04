@@ -596,7 +596,7 @@ def main():
             surfaces:[stock.closest('.alert-card'),forum.closest('.comms-panel')].every(n=>n.classList.contains('rhw-surface'))};
         })()""")
         assert shared_design['stock']==shared_design['forum'] and shared_design['surfaces'], ('Forum and Overview must use the same section typography',shared_design)
-        assert shared_design['sections']==['reserveList','exportList','shipStockList'], shared_design
+        assert shared_design['sections']==['exportList','smelterList','baseProductionList','reserveList','shipStockList'], shared_design
         assert shared_design['overviewEdge'], shared_design
         for role in ('titles', 'figures', 'frames'):
             assert all(item == shared_design[role][0] for item in shared_design[role][1:]), (role, shared_design)
@@ -611,11 +611,13 @@ def main():
           rebuildItemCaches();app.navigate('command','production');renderProductionModules();
           const cards=[...productionGrid.querySelectorAll('.production-card')];
           const noPlan=!document.querySelector('[data-production-plan],[data-production-hull-plan],#productionPlanSummary,#productionShipPlan')&&!app.productionPlan&&!app.productionScenario;
-          const compact=cards.length===8&&cards.every(card=>card.querySelectorAll('.production-stats>.production-stat').length===2);
+          const compact=cards.length===9&&cards.every(card=>card.querySelectorAll('.production-stats>.production-stat').length===2);
           const timing=cards.every(card=>card.querySelector('.production-cycle-time')?.textContent.includes('/ CYCLE')&&card.querySelector('.production-runtime'));
-          const pc=cards.find(card=>card.dataset.productionRecipe==='recipe_milsal');
-          const pcTime=pc.querySelector('.production-cycle-time').textContent.includes('2h 5m');
-          return {noPlan,compact,timing,pcTime};
+          const silver=cards.find(card=>card.dataset.productionRecipe==='recipe_silver_advanced');
+          const silverTime=silver.querySelector('.production-cycle-time').textContent.includes('16m');
+          const noPc=cards.every(card=>card.dataset.productionRecipe!=='recipe_milsal');
+          const planned=cards.find(card=>card.dataset.productionProduct==='food rations')?.textContent.includes('Planned module');
+          return {noPlan,compact,timing,silverTime,noPc,planned};
         })()""")
         assert all(independent.values()), independent
         # Recipe choice changes the exact MOX calculation; one unavailable
@@ -633,10 +635,10 @@ def main():
           select.value='recipe_mox_fuel_basic';select.dispatchEvent(new Event('change',{bubbles:true}));
           const basic=app.production.recipes().find(r=>r.product==='MOX').output===333;
           const basicInputs=[...productionGrid.querySelectorAll('[data-production-recipe="recipe_mox_fuel_basic"] .production-input-name')].map(n=>n.textContent);
-          const saved=core.state.recipesById.get('recipe_milsal');core.state.recipesById.delete(saved.id);renderProductionModules();
-          const isolated=productionGrid.querySelectorAll('.production-card').length===8
+          const saved=core.state.recipesById.get('recipe_silver_advanced');core.state.recipesById.delete(saved.id);renderProductionModules();
+          const isolated=productionGrid.querySelectorAll('.production-card').length===9
             &&productionGrid.querySelectorAll('.production-unavailable').length===1
-            &&productionGrid.querySelectorAll('.production-capacity').length===7;
+            &&productionGrid.querySelectorAll('.production-capacity').length===8;
           core.state.recipesById.set(saved.id,saved);renderProductionModules();
           return {exact,basic,isolated,advancedInputs,basicInputs};
         })()""")
@@ -705,11 +707,11 @@ def main():
                 actions:cards.every(c=>c.querySelectorAll('.production-card-actions>button').length===2),
                 order:cards.map(c=>c.querySelector('.production-title').textContent)};
             })()""")
-            columns = 3 if overview['panelWidth'] >= 1320 else 2 if overview['panelWidth'] >= 760 else 1
-            assert overview['columns'] == [columns, columns] and overview['height'] < 460, (width, overview)
+            columns = 3 if overview['panelWidth'] >= 1120 else 2 if overview['panelWidth'] >= 760 else 1
+            assert overview['columns'] == [columns, columns, columns] and overview['height'] < 460, (width, overview)
             assert overview['actions'] and overview['valuesFit'] and overview['materialsFit'], (width, overview)
-            assert overview['groups'] == ['exports','internal'], overview
-            assert overview['order'] == ['Multi-Mode Focusing Chamber','Reactor Systems','Superstructure Systems','Basic Alloy','Gold','Niobium','Prototype Components','MOX'], overview
+            assert overview['groups'] == ['exports','smelter','support'], overview
+            assert overview['order'] == ['Multi-Mode Focusing Chamber','Superstructure Systems','Reactor Systems','Niobium','Gold','Silver','Basic Alloy','MOX','Hydro Bay'], overview
             disclosure = base.ev(cdp, """(()=>{
               const card=productionGrid.querySelector('.production-card'),toggle=card.querySelector('.production-card-toggle');
               const hidden=!card.querySelector('.production-materials').getClientRects().length;
@@ -1024,7 +1026,7 @@ def main():
           core.state.catalog=null;renderProductionModules();
           production.unavailable=productionGrid.textContent.includes('PRODUCTION RECIPES UNAVAILABLE')&&!productionGrid.querySelector('.production-card');
           core.state.catalog=catalog;renderProductionModules();
-          production.restored=productionGrid.querySelectorAll('.production-card').length===8;
+          production.restored=productionGrid.querySelectorAll('.production-card').length===9;
           const costing=document.querySelector('[data-production-product="basic alloy"] .production-calc-button');
           if(!costing)return {production,debug:{titles:[...productionGrid.querySelectorAll('.production-title')].map(n=>n.textContent),buttons:productionGrid.querySelectorAll('.production-calc-button').length,bridge:!!RHWV4.productionPricing,installed:productionGrid.dataset.v40ProductionCalculatorBridge,selfTest:RHWV4.productionPricing?.selfTest()}};
           costing.click();
@@ -1033,7 +1035,7 @@ def main():
             quantity:1,affiliationId:'br_m_grp',useInventory:false,recursive:false,routingPolicy:'first'}).actualOutput,
             materialNames:document.getElementById('opsMaterialPanel').textContent};
         })()""")
-        assert production_recipe['production']['cards'] == 8 and production_recipe['production']['crew'] >= 3 and all(production_recipe['production'][key] for key in ('materialCoverage','unavailable','restored')), production_recipe
+        assert production_recipe['production']['cards'] == 9 and production_recipe['production']['crew'] >= 3 and all(production_recipe['production'][key] for key in ('materialCoverage','unavailable','restored')), production_recipe
         assert production_recipe['recipe'] == 'recipe_scrap_advanced' and production_recipe['output'] == 750, production_recipe
         assert 'Scrap Metal' in production_recipe['materialNames'] and 'Sealed Container' not in production_recipe['materialNames'], production_recipe
         # A rejected named-save must leave the old archive and the newly typed

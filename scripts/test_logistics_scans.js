@@ -33,7 +33,7 @@ run('js/shared/utils.js');
 run('js/command/production.js');
 run('js/command/logistics.js');
 assert.deepEqual([...ctx.MARKET_SCAN], ['Avionics Systems', 'Interior Systems', 'Propulsion Systems', 'Superstructure Systems', 'Reactor Systems', 'Exotic Systems']);
-assert.deepEqual([...ctx.MATERIALS_SCAN], ['Gold', 'Gold Ore', 'Niobium', 'Niobium Ore', 'Prototype Components']);
+assert.deepEqual([...ctx.MATERIALS_SCAN], ['Gold', 'Gold Ore', 'Niobium', 'Niobium Ore', 'Silver', 'Silver Ore', 'Prototype Components']);
 for (const name of ['Gold Ore', 'Niobium Ore', 'Unknown commodity']) {
   assert.equal(ctx.purchaseSourceTarget(name), null);
   assert.equal(ctx.purchaseSourceButton(name, 10), '');
@@ -71,21 +71,22 @@ ctx.allBases = [
 ];
 ctx.renderSupplier();
 assert.equal(ctx.link.state, 'online', 'A valid scan does not depend on Lisheen or Shelton');
-assert.equal(ctx.link.label, '6 SHIP OFFERS · 7 MATERIAL OFFERS');
+assert.equal(ctx.link.label, '6 SHIP OFFERS · 9 MATERIAL OFFERS');
 let ships = cards(ctx.els.marketScanGrid), materials = cards(ctx.els.materialsScanGrid);
 assert.equal(Object.keys(ships).length, 6);
-assert.equal(Object.keys(materials).length, 5);
+assert.equal(Object.keys(materials).length, 7);
 assert.ok(!ships['prototype components']);
 assert.match(materials['prototype components'], /Independent POB/);
 assert.deepEqual(rowNames(materials.gold), ['Cheapest POB', 'Independent POB', 'Largest POB']);
 assert.match(materials.gold, /100 FOR SALE \/\/ 120 TOTAL · 20 BASE RESERVE/);
 assert.doesNotMatch(materials.gold, /Reserve Only|Invalid stock/);
 for (const name of ['gold ore', 'niobium', 'niobium ore']) assert.match(materials[name], /NOT LISTED/);
-assert.equal(ctx.els.materialsScanMeta.textContent, '3 BASES · 7 PRICED OFFERS');
+assert.equal(ctx.els.materialsScanMeta.textContent, '3 BASES · 9 PRICED OFFERS');
 assert.deepEqual(inputs(materials.gold).map(i => [i.name, i.stock]), [['gold ore', '1.234'], ['gold ore', '120'], ['gold ore', '0']],
   'Each seller shows its own total input stock, including fully reserved inputs and explicit zero');
 assert.deepEqual(inputs(materials.niobium).map(i => [i.name, i.stock]), [['niobium ore', '120'], ['niobium ore', 'NOT REPORTED']]);
-assert.deepEqual(inputs(materials['prototype components']).map(i => [i.name, i.stock]), [['military salvage', '4.500']]);
+assert.deepEqual(inputs(materials['prototype components']), [], 'Delivered PCs do not imply a Military Salvage production chain');
+assert.deepEqual(inputs(materials.silver).map(i => [i.name, i.stock]), [['silver ore', '120']]);
 assert.doesNotMatch(ctx.els.marketScanGrid.innerHTML, /market-feedstock/);
 for (const key of ['gold ore', 'niobium ore']) assert.equal(inputs(materials[key]).length, 0, 'Ore offers do not display a production input');
 for (const raw of [undefined, null, '', '  ', 'invalid', -1, Infinity, true]) {

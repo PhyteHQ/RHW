@@ -111,7 +111,7 @@
       actions.push(action);
     });
 
-    productionAnalysis().filter(entry => ['critical', 'low'].includes(entry.cardState) && entry.bottleneck && entry.nextCycleGap > 0).forEach(constrained => actions.push({
+    productionAnalysis().filter(entry => !entry.recipe?.planned && ['critical', 'low'].includes(entry.cardState) && entry.bottleneck && entry.nextCycleGap > 0).forEach(constrained => actions.push({
       state: 'advisory', label: 'Production', rank: constrained.cardState === 'critical' ? 2 : 3,
       node: 'production',
       target: constrained.recipe.product,
@@ -221,7 +221,7 @@
     write('v40OverviewShipyardMeta', yard?.bottleneck ? `NEXT ${yard.hull.label.toUpperCase()} // ${String(yard.bottleneck.name).toUpperCase()} +${app.util.number(yard.bottleneck.gap)}` : 'AWAITING RECIPE AND STOCK DATA');
     setOverviewState('v40OverviewShipyard', yardKnown ? (yard.buildable <= 0 ? 'critical' : (yard.buildable === 1 ? 'low' : 'ok')) : 'waiting');
 
-    const production = productionAnalysis();
+    const production = productionAnalysis().filter(entry => !entry.recipe?.planned);
     const weakest = production[0];
     const incompleteProduction = production.some(entry => entry.possibleCycles === null);
     write('v40OverviewProduction', incompleteProduction ? 'CAPACITY UNKNOWN' : weakest ? `MIN ${app.util.number(weakest.possibleCycles)} CYCLES` : 'RECIPE DATA UNKNOWN');
@@ -345,7 +345,7 @@
     if (!window.telemetrySnapshot().available) return null;
     if (node === 'shipyard') return shipyardAnalysis()?.bottleneck || null;
     if (node === 'production') {
-      const analysis = productionAnalysis().find(entry => entry.cardState !== 'ok');
+      const analysis = productionAnalysis().find(entry => !entry.recipe?.planned && entry.cardState !== 'ok');
       const material = analysis?.bottleneck;
       return material ? { name: material.displayName || material.name } : null;
     }

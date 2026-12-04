@@ -1,7 +1,8 @@
 function feedstockAnalysis(item) {
   const key = commodityKey(item);
-  const recipes = productionRecipes();
-  if (!recipes.length) return { key, required: null, quantity: quantity(item), cycles: null, state: 'waiting', perRecipeRequirements: [] };
+  const knownRecipes = productionRecipes();
+  if (!knownRecipes.length) return { key, required: null, quantity: quantity(item), cycles: null, state: 'waiting', perRecipeRequirements: [] };
+  const recipes = knownRecipes.filter(recipe => !recipe.planned);
   const perRecipeRequirements = recipes.map(recipe => recipe.ingredients
     .filter(([ingredientName]) => keyFromName(ingredientName) === key)
     .reduce((sum, [, amount]) => sum + (Number(amount) || 0), 0))
@@ -9,7 +10,7 @@ function feedstockAnalysis(item) {
   const required = perRecipeRequirements.length ? Math.max(...perRecipeRequirements) : 0;
   const q = quantity(item);
   const cycles = required > 0 ? Math.floor(q / required) : 0;
-  const state = cycles <= 0 ? 'critical' : cycles < 10 ? 'low' : 'ok';
+  const state = required === 0 ? 'ok' : cycles <= 0 ? 'critical' : cycles < 10 ? 'low' : 'ok';
   return { key, required, quantity: q, cycles, state, perRecipeRequirements };
 }
 
@@ -50,7 +51,8 @@ function telemetryPlaceholderRow() {
 }
 
 function renderOverviewTelemetryState(message, state = 'low') {
-  [els.maintenanceList, els.exportList, els.reserveList, els.shipStockList].forEach(target => {
+  [els.maintenanceList, els.exportList, els.reserveList, els.shipStockList,
+    document.getElementById('smelterList'), document.getElementById('baseProductionList')].forEach(target => {
     if (target) target.innerHTML = telemetryPlaceholderRow(message, state);
   });
   [els.maintenanceCount, els.exportCount, els.reserveCount, els.shipStockCount].forEach(target => {
@@ -221,38 +223,90 @@ function renderPopulation(population) {
     : '';
 }
 
+function renderReserveCard(spec) {
+  const model = window.RHWV4.inventoryModel;
+  const reserve = model.reserve(spec.key);
+  if (!reserve) return '';
+  const pooledStock = spec.members.length > 1;
+  const breakdown = pooledStock ? `<div class="inventory-pool-parts">${reserve.parts.map(part => `<span><span>${escapeHTML(part.name)}</span><strong>${number(reserve.stock === null ? part.stock : part.stock ?? 0)}</strong></span>`).join('')}</div>` : '';
+  const detail = spec.supply === 'delivered' ? 'Delivered for use in production'
+    : reserve.required === null ? 'RECIPE REQUIREMENTS UNKNOWN' : reserve.required > 0
+      ? `LARGEST RECIPE INPUT · ${number(reserve.required)}` : 'REFINED STOCK';
+  const capacityItem = reserve.parts.length === 1 && reserve.stock !== null ? reserve.parts[0].item : null;
+  const actions = spec.key === 'prototype components' ? '<button type="button" class="rhw-supply-button rhw-supply-icon" data-surplus-commodity="Prototype Components" aria-label="Check surplus export buyers for Prototype Components" title="Check surplus buyers · Internal production first"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M10 5H4v15h15v-6"/></svg></button>' : '';
+  return renderOverviewRow({ role: 'reserve', name: spec.label, item: reserve.item, state: reserve.state,
+    quantityValue: reserve.stock, detail, pooledStock, breakdown, capacityItem,
+    input: reserve.recipeId ? (reserve.inputs || [reserve.input]).filter(Boolean).map(name => inventoryInputRow(name, reserve.recipeId)).join('') : '', actions });
+}
+
+function renderHydroOverview(population) {
+  const app = window.RHWV4;
+  const module = app.production?.modules().find(entry => entry.product === 'Food Rations');
+  if (!module) return '';
+  const quote = app.production.hydroEstimate?.({ population,
+    fertilizerPrice: hasVerifiedTelemetry() ? priceSell(findCommodity('Fertilizers')) : null,
+    foodPrice: hasVerifiedTelemetry() ? priceSell(findCommodity('Food Rations')) : null });
+  const batch = app.production.requirements(module);
+  const approximate = value => Number.isFinite(value) ? `~${runwayDays.format(value)}` : 'Unknown';
+  const currency = value => Number.isFinite(value) ? `${value < 0 ? '−' : ''}$${runwayDays.format(Math.abs(value))}` : 'Unknown';
+  const savings = quote?.savingsPerDay;
+  const inputNames = batch?.ingredients.map(([name]) => name) || [];
+  const options = app.production.hydroRecipes || [];
+  return `<li class="overview-stock-row overview-hydro-card alert-waiting" data-inventory-recipe="${escapeHTML(module.recipeId)}">
+    <div class="overview-hydro-head"><button type="button" class="inventory-production-link" data-inventory-recipe="${escapeHTML(module.recipeId)}">Hydro Bay</button><span class="pill hydro-planned">PLANNED</span></div>
+    <label class="overview-hydro-variant"><span>Recipe</span><select data-overview-hydro aria-label="Hydro Bay recipe">${options.map(option => `<option value="${escapeHTML(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${escapeHTML(option.label)}</option>`).join('')}</select></label>
+    <div class="overview-hydro-metrics"><div><small>Food / day · reference</small><strong>${approximate(quote?.foodPerDay)}</strong></div><div><small>Food needed / day</small><strong>${number(quote?.foodDemandPerDay)}</strong></div></div>
+    <p class="overview-hydro-target">Water buy target <strong>$5 / unit</strong></p>
+    <div class="inventory-reserve-inputs">${inputNames.map(name => inventoryInputRow(name, module.recipeId)).join('')}</div>
+    <details class="overview-hydro-estimate"><summary>Supply estimate</summary><dl>
+      <div><dt>Food / batch</dt><dd>${number(quote?.foodPerBatch)}</dd></div>
+      <div><dt>Water / day</dt><dd>${approximate(quote?.waterPerDay)}</dd></div>
+      ${quote?.fertilizerPerBatch > 0 ? `<div><dt>Fertilizers / day</dt><dd>${approximate(quote?.fertilizerPerDay)}</dd></div>` : ''}
+      <div><dt>Food still to buy / day</dt><dd>${approximate(quote?.foodToBuyPerDay)}</dd></div>
+      <div><dt>Inputs / batch</dt><dd>${currency(quote?.inputCostPerBatch)}</dd></div>
+      <div><dt>${savings < 0 ? 'Extra food cost' : 'Food cost saved'} / day</dt><dd>${currency(Number.isFinite(savings) ? Math.abs(savings) : null)}</dd></div>
+    </dl><p>Reference average at continuous production. Requires ${number(quote?.crewRequired)} available crew. Coverage uses the population shown above; live upkeep is unchanged.</p>
+    <p>${quote?.inputCostPerBatch === null || quote?.savingsPerDay === null ? 'Missing delivery prices keep the affected cost estimate unknown. ' : ''}Uses the $5 water target and reported RHW buy prices${telemetrySnapshot().stale ? ' from saved stock' : ''}; building costs and any additional crew upkeep are excluded.</p></details>
+  </li>`;
+}
+
 function renderOverview() {
   const snapshot = telemetrySnapshot();
   const model = window.RHWV4?.inventoryModel;
   const population = model?.population(snapshot) ?? null;
   renderPopulation(population);
-  if (!snapshot.available || !model) {
+  if (!model) {
     renderOverviewTelemetryState();
     return;
   }
-  const source = operationalItems();
-  const byName = (a, b) => displayName(a).localeCompare(displayName(b));
-  const maintenance = source.filter(item => hasAssetRole(item, 'maintenance')).sort(byName);
-  const exports = source.filter(item => hasAssetRole(item, 'export')).sort((a, b) => EXPORT_ORDER.indexOf(displayName(a)) - EXPORT_ORDER.indexOf(displayName(b)));
+  const entry = name => snapshot.available && findCommodity(name) || { name: CANONICAL_NAMES[keyFromName(name)] || name, missing: true };
+  const maintenance = DASHBOARD_CONFIG.roles.maintenance.map(entry).sort((a, b) => displayName(a).localeCompare(displayName(b)));
+  const exports = DASHBOARD_CONFIG.exportOrder.map(entry);
+  const delivered = DASHBOARD_CONFIG.reserveCards.filter(spec => spec.supply === 'delivered');
   scrambleText(els.maintenanceCount, maintenance.length);
   scrambleText(els.exportCount, exports.length);
-  scrambleText(els.reserveCount, DASHBOARD_CONFIG.reserveCards.length);
+  scrambleText(els.reserveCount, delivered.length);
   renderList(els.maintenanceList, maintenance, 'FACILITY RESERVES STABLE', 'maintenance', population);
-  const alloy = [...els.maintenanceList.children].find(row => row.dataset.inventoryRecipe === 'recipe_scrap_advanced');
-  alloy?.insertAdjacentHTML('beforeend', inventoryInputRow('Scrap Metal', 'recipe_scrap_advanced'));
   renderList(els.exportList, exports, 'NO EXPORT ASSETS DETECTED', 'export');
-  els.reserveList.innerHTML = DASHBOARD_CONFIG.reserveCards.map(spec => {
-    const reserve = model.reserve(spec.key);
-    const pooledStock = spec.members.length > 1;
-    const breakdown = pooledStock ? `<div class="inventory-pool-parts">${reserve.parts.map(part => `<span><span>${escapeHTML(part.name)}</span><strong>${number(reserve.stock === null ? part.stock : part.stock ?? 0)}</strong></span>`).join('')}</div>` : '';
-    const detail = reserve.required === null ? 'RECIPE REQUIREMENTS UNKNOWN' : reserve.required > 0
-      ? `LARGEST RECIPE INPUT · ${number(reserve.required)}` : 'AVAILABLE FOR PRODUCTION';
-    const capacityItem = reserve.parts.length === 1 && reserve.stock !== null ? reserve.parts[0].item : null;
-    const actions = spec.key === 'prototype components' ? '<button type="button" class="rhw-supply-button rhw-supply-icon" data-surplus-commodity="Prototype Components" aria-label="Check surplus export buyers for Prototype Components" title="Check surplus buyers · Internal production first"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M10 5H4v15h15v-6"/></svg></button>' : '';
-    return renderOverviewRow({ role: 'reserve', name: spec.label, item: reserve.item, state: reserve.state,
-      quantityValue: reserve.stock, detail, pooledStock, breakdown, capacityItem,
-      input: (reserve.inputs || [reserve.input]).map(name => inventoryInputRow(name, reserve.recipeId)).join(''), actions });
-  }).join('');
+  els.reserveList.innerHTML = delivered.map(renderReserveCard).join('');
+  const smelter = document.getElementById('smelterList');
+  if (smelter) smelter.innerHTML = ['niobium', 'gold', 'silver'].map(key => DASHBOARD_CONFIG.reserveCards.find(spec => spec.key === key)).filter(Boolean).map(renderReserveCard).join('');
+  const support = document.getElementById('baseProductionList');
+  if (support) {
+    const hydroFocused = document.activeElement?.matches?.('[data-overview-hydro]');
+    const hydroExpanded = support.querySelector('.overview-hydro-estimate')?.open;
+    const alloy = entry('Basic Alloy');
+    const stock = alloy.missing ? null : firstFiniteApiStockValue(alloy, ['quantity', 'amount', 'stock']);
+    const coverage = stock === null ? null : maintenanceRunway(alloy, stock, population);
+    const mox = DASHBOARD_CONFIG.reserveCards.find(spec => spec.key === 'mox');
+    support.innerHTML = renderOverviewRow({ role: 'maintenance', name: 'Basic Alloy', item: alloy,
+      state: stock === null ? 'waiting' : stateForRole(alloy, 'maintenance'), quantityValue: stock,
+      detail: `Scrap smelter${coverage?.detail ? ` · ${coverage.detail}` : ''}`, detailTitle: coverage?.detailTitle,
+      input: `<div class="inventory-reserve-inputs">${inventoryInputRow('Scrap Metal', 'recipe_scrap_advanced')}</div>` })
+      + (mox ? renderReserveCard(mox) : '') + renderHydroOverview(population);
+    if (hydroExpanded && support.querySelector('.overview-hydro-estimate')) support.querySelector('.overview-hydro-estimate').open = true;
+    if (hydroFocused) support.querySelector('[data-overview-hydro]')?.focus({ preventScroll: true });
+  }
   renderShipStock();
 }
 
