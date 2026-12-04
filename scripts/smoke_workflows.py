@@ -261,9 +261,14 @@ def test_v402(cdp, workspace, node):
             raise RuntimeError(f"V4.0.2 telemetry truth-state failed: {states}")
         cache = base.ev(cdp, """(()=>{
           lastLoaded=null;lastSyncError='test outage';renderOverview();
+          const rows=[...document.querySelectorAll('#inventoryStatusPanel .overview-stock-row')]
+            .filter(row=>row.querySelector('.overview-row-qty'));
           return{retired:!document.getElementById('newswirePanel')&&!document.getElementById('newswireFilter'),
             navigation:!!document.querySelector('#rhwAppNav .app-tabs'),
-            unknown:document.querySelectorAll('#inventoryStatusPanel .telemetry-placeholder').length===4&&[...document.querySelectorAll('#inventoryStatusPanel .telemetry-placeholder')].every(row=>/stock unknown/i.test(row.textContent))};
+            unknown:rows.length===12&&rows.every(row=>row.classList.contains('alert-waiting')
+              &&row.querySelector('.overview-row-qty').textContent.trim()==='–'
+              &&row.querySelector('.overview-item-copy')?.textContent.trim()
+              &&!row.querySelector('[role="meter"]'))&&shipStockCount.textContent.trim()==='—'};
         })()""")
         if cache != {"retired": True, "navigation": True, "unknown": True}:
             raise RuntimeError(f"No-cache stock / navigation without Newswire failed: {cache}")
@@ -376,11 +381,11 @@ def test_pr3_decision_ui(cdp, workspace, node):
             })()""")
         finally:
             cdp.call("Emulation.clearDeviceMetricsOverride")
-        if result.get("error") or result.get("total") != 8 or result.get("filters") != 5 or any(state != "critical" for state in result.get("blockedStates", [])) or result.get("blockedCount") != len(result.get("blockedStates", [])):
+        if result.get("error") or result.get("total") != 9 or result.get("filters") != 5 or any(state != "critical" for state in result.get("blockedStates", [])) or result.get("blockedCount") != len(result.get("blockedStates", [])):
             raise RuntimeError(f"PR3 Production filters failed: {result}")
-        if result.get('groups') != [['exports', 3], ['internal', 5]] or result.get('offline') != result['total'] or not result.get('offlineRecipes'):
+        if result.get('groups') != [['exports', 3], ['smelter', 3], ['support', 3]] or result.get('offline') != result['total'] or not result.get('offlineRecipes'):
             raise RuntimeError(f"Production groups / offline recipes failed: {result}")
-        if not result.get("searchProducts") or any("gold" not in product for product in result.get("searchProducts", [])) or result.get("searchCount") != len(result.get("searchProducts", [])) or result.get('searchGroups') != ['internal']:
+        if not result.get("searchProducts") or any("gold" not in product for product in result.get("searchProducts", [])) or result.get("searchCount") != len(result.get("searchProducts", [])) or result.get('searchGroups') != ['smelter']:
             raise RuntimeError(f"PR3 Production search failed: {result}")
         if not result.get("before", {}).get("collapsed") or result.get("before", {}).get("visible") or not result.get("after", {}).get("expanded") or not result.get("after", {}).get("visible") or result.get("after", {}).get("aria") != "true":
             raise RuntimeError(f"PR3 Production card details failed: {result}")

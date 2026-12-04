@@ -1267,7 +1267,9 @@ h1 { font-size: clamp(42px, 4vw, 58px);line-height: 0.88;letter-spacing: 0.045em
 #materialsScanGrid > [data-market-commodity="niobium"] { grid-area: 1 / 2; }
 #materialsScanGrid > [data-market-commodity="gold ore"] { grid-area: 2 / 1; }
 #materialsScanGrid > [data-market-commodity="niobium ore"] { grid-area: 2 / 2; }
-#materialsScanGrid > [data-market-commodity="prototype components"] { grid-area: 3 / 1 / 4 / -1; }
+#materialsScanGrid > [data-market-commodity="silver"] { grid-area: 3 / 1; }
+#materialsScanGrid > [data-market-commodity="silver ore"] { grid-area: 3 / 2; }
+#materialsScanGrid > [data-market-commodity="prototype components"] { grid-area: 4 / 1 / 5 / -1; }
 }
 
 .manifest-panel .table-wrap { max-height: 660px; }

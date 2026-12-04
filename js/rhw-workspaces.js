@@ -89,6 +89,7 @@ const RHW_APP_CONFIG = Object.freeze({
     shipyardSelection: 'rhw-webapp-v4:shipyard-selection',
     shipyardDivisions: 'rhw-webapp-v4:shipyard-divisions',
     moxRecipe: 'rhw-webapp-v4:mox-recipe',
+    hydroRecipe: 'rhw-webapp-v4:hydro-recipe',
     operationsNode: 'rhw-webapp-v4:operations-node',
     calculatorState: 'rhw-webapp-v4:calculator-state',
     priceCheckOverrides: 'rhw-webapp-v4:price-check-overrides',
@@ -1014,7 +1015,7 @@ const RHW_APP_CONFIG = Object.freeze({
 
   const preferenceKeys = Object.freeze([
     'activeWorkspace', 'commandNode', 'inventoryView', 'operationsNode', 'commsNode', 'tickerComposer',
-    'commsMobileView', 'shipyardSelection', 'shipyardDivisions', 'moxRecipe'
+    'commsMobileView', 'shipyardSelection', 'shipyardDivisions', 'moxRecipe', 'hydroRecipe'
   ]);
   const transferSectionKeys = Object.freeze([
     'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
@@ -1289,7 +1290,7 @@ const RHW_APP_CONFIG = Object.freeze({
       actions.push(action);
     });
 
-    productionAnalysis().filter(entry => ['critical', 'low'].includes(entry.cardState) && entry.bottleneck && entry.nextCycleGap > 0).forEach(constrained => actions.push({
+    productionAnalysis().filter(entry => !entry.recipe?.planned && ['critical', 'low'].includes(entry.cardState) && entry.bottleneck && entry.nextCycleGap > 0).forEach(constrained => actions.push({
       state: 'advisory', label: 'Production', rank: constrained.cardState === 'critical' ? 2 : 3,
       node: 'production',
       target: constrained.recipe.product,
@@ -1399,7 +1400,7 @@ const RHW_APP_CONFIG = Object.freeze({
     write('v40OverviewShipyardMeta', yard?.bottleneck ? `NEXT ${yard.hull.label.toUpperCase()} // ${String(yard.bottleneck.name).toUpperCase()} +${app.util.number(yard.bottleneck.gap)}` : 'AWAITING RECIPE AND STOCK DATA');
     setOverviewState('v40OverviewShipyard', yardKnown ? (yard.buildable <= 0 ? 'critical' : (yard.buildable === 1 ? 'low' : 'ok')) : 'waiting');
 
-    const production = productionAnalysis();
+    const production = productionAnalysis().filter(entry => !entry.recipe?.planned);
     const weakest = production[0];
     const incompleteProduction = production.some(entry => entry.possibleCycles === null);
     write('v40OverviewProduction', incompleteProduction ? 'CAPACITY UNKNOWN' : weakest ? `MIN ${app.util.number(weakest.possibleCycles)} CYCLES` : 'RECIPE DATA UNKNOWN');
@@ -1523,7 +1524,7 @@ const RHW_APP_CONFIG = Object.freeze({
     if (!window.telemetrySnapshot().available) return null;
     if (node === 'shipyard') return shipyardAnalysis()?.bottleneck || null;
     if (node === 'production') {
-      const analysis = productionAnalysis().find(entry => entry.cardState !== 'ok');
+      const analysis = productionAnalysis().find(entry => !entry.recipe?.planned && entry.cardState !== 'ok');
       const material = analysis?.bottleneck;
       return material ? { name: material.displayName || material.name } : null;
     }
@@ -2908,18 +2909,34 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
     Object.freeze({ recipeId: 'recipe_mox_fuel_basic', label: 'BASIC · WASTE ONLY', shortLabel: 'BASIC' }),
     Object.freeze({ recipeId: 'recipe_mox_fuel_advanced', label: 'ADVANCED · + URANIUM', shortLabel: 'ADVANCED' })
   ]);
+  const hydroRecipes = Object.freeze([
+    Object.freeze({ recipeId: 'recipe_fow_basic', label: 'WATER ONLY', shortLabel: 'WATER ONLY' }),
+    Object.freeze({ recipeId: 'recipe_fow_advanced', label: 'WATER + FERTILIZERS', shortLabel: '+ FERTILIZERS' })
+  ]);
   const moxKey = app.config.storageKeys?.moxRecipe;
+  const hydroKey = app.config.storageKeys?.hydroRecipe;
+  const defaultHydroRecipe = hydroRecipes[1].recipeId;
   let moxRecipe = moxKey ? app.store?.get(moxKey, moxRecipes[0].recipeId) : moxRecipes[0].recipeId;
   if (!moxRecipes.some(entry => entry.recipeId === moxRecipe)) moxRecipe = moxRecipes[0].recipeId;
+  let hydroRecipe = hydroKey ? app.store?.get(hydroKey, defaultHydroRecipe) : defaultHydroRecipe;
+  if (!hydroRecipes.some(entry => entry.recipeId === hydroRecipe)) hydroRecipe = defaultHydroRecipe;
 
   function modules() {
-    return PRODUCTION_MODULES.map(module => module.product === 'MOX' ? { ...module, recipeId: moxRecipe } : module);
+    return PRODUCTION_MODULES.map(module => module.product === 'MOX' ? { ...module, recipeId: moxRecipe }
+      : module.product === 'Food Rations' ? { ...module, recipeId: hydroRecipe } : module);
   }
 
   function selectMoxRecipe(recipeId) {
     if (!moxRecipes.some(entry => entry.recipeId === recipeId)) return false;
     if (moxKey && app.store?.set(moxKey, recipeId) === false) return false;
     moxRecipe = recipeId;
+    return true;
+  }
+
+  function selectHydroRecipe(recipeId) {
+    if (!hydroRecipes.some(entry => entry.recipeId === recipeId)) return false;
+    if (hydroKey && app.store?.set(hydroKey, recipeId) === false) return false;
+    hydroRecipe = recipeId;
     return true;
   }
 
@@ -2937,7 +2954,7 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
         useInventory: false, routingPolicy: 'first' });
       const materials = core.materialRows(plan);
       if (!(plan.actualOutput > 0) || !materials.length || materials.some(row => !(row.required > 0))) return null;
-      const batch = Object.freeze({ ...module, output: plan.actualOutput,
+      const batch = Object.freeze({ ...module, output: plan.actualOutput, timingBasis: 'reference',
         // These are interchangeable stocks, not a player-selected recipe mode.
         // Keep catalog order (for example Gold before Wildcat Gold).
         inputOptions: Object.freeze(Object.fromEntries((recipe.inputs || [])
@@ -2975,11 +2992,69 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
     return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
   }
 
-  app.production = { requirements, recipes, cycleSeconds, modules, moxRecipes, selectMoxRecipe };
+  // Continuous reference production, not a reading of an installed/running
+  // module. The calculator's volume/rate formula does not verify server ticks.
+  // Crew catalysts reserve workers; they never add people to the live count.
+  function hydroEstimate({ population = null,
+    waterPrice = DASHBOARD_CONFIG.hydroponics?.plannedWaterPrice ?? 5,
+    fertilizerPrice = null, foodPrice = null, recipeId = hydroRecipe } = {}) {
+    if (!hydroRecipes.some(entry => entry.recipeId === recipeId)) return null;
+    const configured = PRODUCTION_MODULES.find(module => module.product === 'Food Rations');
+    const batch = configured && requirements({ ...configured, recipeId });
+    if (!batch) return null;
+    const ingredient = name => batch.ingredients.find(([item]) => item === name)?.[1] ?? 0;
+    const foodPerBatch = batch.output;
+    const waterPerBatch = ingredient('Water');
+    const fertilizerPerBatch = ingredient('Fertilizers');
+    const crewRequired = batch.prerequisites.find(([name]) => name === 'Crew')?.[1] ?? null;
+    const price = value => Number.isFinite(value) && value >= 0 ? value : null;
+    const prices = { waterPrice: price(waterPrice), fertilizerPrice: price(fertilizerPrice), foodPrice: price(foodPrice) };
+    const cost = (amount, unitPrice) => amount === 0 ? 0 : unitPrice === null ? null : amount * unitPrice;
+    const waterCostPerBatch = cost(waterPerBatch, prices.waterPrice);
+    const fertilizerCostPerBatch = cost(fertilizerPerBatch, prices.fertilizerPrice);
+    const knownInputs = batch.ingredients.every(([name]) => name === 'Water' || name === 'Fertilizers');
+    const inputCostPerBatch = knownInputs && waterCostPerBatch !== null && fertilizerCostPerBatch !== null
+      ? waterCostPerBatch + fertilizerCostPerBatch : null;
+    const seconds = cycleSeconds(recipeId);
+    const cyclesPerDay = seconds > 0 ? 86400 / seconds : null;
+    const daily = amount => cyclesPerDay === null ? null : amount * cyclesPerDay;
+    const foodPerDay = daily(foodPerBatch);
+    const populationTotal = Number.isSafeInteger(population?.total) && population.total >= 0
+      && Number.isSafeInteger(population.total * 2) ? population.total : null;
+    const foodDemandPerDay = populationTotal === null ? null : populationTotal * 2;
+    const foodToBuyPerDay = foodPerDay === null || foodDemandPerDay === null ? null : Math.max(0, foodDemandPerDay - foodPerDay);
+    const coveragePercent = foodDemandPerDay > 0 && foodPerDay !== null ? foodPerDay / foodDemandPerDay * 100 : null;
+    const inputCostPerDay = inputCostPerBatch === null ? null : daily(inputCostPerBatch);
+    const baselineFoodCostPerDay = foodDemandPerDay === null ? null : cost(foodDemandPerDay, prices.foodPrice);
+    const remainingFoodCostPerDay = foodToBuyPerDay === null ? null : cost(foodToBuyPerDay, prices.foodPrice);
+    const totalFoodCostPerDay = inputCostPerDay === null || remainingFoodCostPerDay === null
+      ? null : inputCostPerDay + remainingFoodCostPerDay;
+    // Only food that this population needs offsets purchases; surplus is not
+    // counted as income. Consumer Goods are unchanged for the same headcount.
+    const savingsPerDay = baselineFoodCostPerDay === null || totalFoodCostPerDay === null
+      ? null : baselineFoodCostPerDay - totalFoodCostPerDay;
+    return { recipeId, batch, planned: true, timingBasis: 'reference', continuous: true,
+      foodPerBatch, waterPerBatch, fertilizerPerBatch, crewRequired, ...prices,
+      waterCostPerBatch, fertilizerCostPerBatch, inputCostPerBatch,
+      foodUnitCost: inputCostPerBatch === null ? null : inputCostPerBatch / foodPerBatch,
+      cycleSeconds: seconds, cyclesPerDay, foodPerDay, waterPerDay: daily(waterPerBatch),
+      fertilizerPerDay: daily(fertilizerPerBatch), populationTotal, foodDemandPerDay,
+      coveragePercent, foodToBuyPerDay, inputCostPerDay, baselineFoodCostPerDay,
+      remainingFoodCostPerDay, totalFoodCostPerDay, savingsPerDay };
+  }
+
+  app.production = { requirements, recipes, cycleSeconds, modules, moxRecipes, selectMoxRecipe,
+    hydroRecipes, selectHydroRecipe, hydroEstimate };
   window.addEventListener?.('rhw:transfer-imported', event => {
-    if (!event.detail?.sections?.includes('preferences') || !moxKey) return;
-    const saved = app.store.get(moxKey, moxRecipes[0].recipeId);
-    moxRecipe = moxRecipes.some(entry => entry.recipeId === saved) ? saved : moxRecipes[0].recipeId;
+    if (!event.detail?.sections?.includes('preferences')) return;
+    if (moxKey) {
+      const saved = app.store.get(moxKey, moxRecipes[0].recipeId);
+      moxRecipe = moxRecipes.some(entry => entry.recipeId === saved) ? saved : moxRecipes[0].recipeId;
+    }
+    if (hydroKey) {
+      const saved = app.store.get(hydroKey, defaultHydroRecipe);
+      hydroRecipe = hydroRecipes.some(entry => entry.recipeId === saved) ? saved : defaultHydroRecipe;
+    }
     window.renderAll?.();
     app.requestUiUpdate?.();
   });
@@ -3132,11 +3207,14 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
 /* SOURCE: js/command/production-volumes.js */
 /* General commodity volumes from Darkstat /api/commodities, verified snapshot 28 October 2026.
    Uranium volume 1 is also checked against the public select_equip.ini reference.
+   Water (1), Fertilizers (1) and Silver Ore (2) checked against select_equip.ini
+   in the DiscoveryRecipieCalculator source mirror on 4 December 2026.
    Ship-specific volume overrides are excluded. Unknown future items stay unknown. */
 globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   "commodity_ablativearmor": 1,
   "commodity_basic_alloys": 1,
   "commodity_energy_field_equip": 1,
+  "commodity_fertilizers": 1,
   "commodity_gallic_fuel": 1,
   "commodity_gold": 1,
   "commodity_gold_ore": 2,
@@ -3159,10 +3237,12 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   "commodity_ship_part_propulsion": 30,
   "commodity_ship_part_reactor": 30,
   "commodity_ship_part_superstructure": 30,
+  "commodity_silver_ore": 2,
   "commodity_super_alloys": 1,
   "commodity_titanium": 1,
   "commodity_toxic_waste": 1,
   "commodity_uranium": 1,
+  "commodity_water": 1,
   "commodity_weapon_part_focusing_chamber": 10
 });
 
@@ -3318,11 +3398,14 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       }
     });
     dialog.addEventListener('change', event => {
-      if (!event.target.matches('[data-detail-mox]')) return;
-      if (!app.production.selectMoxRecipe(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
+      const kind = event.target.matches('[data-detail-mox]') ? 'mox'
+        : event.target.matches('[data-detail-hydro]') ? 'hydro' : null;
+      if (!kind) return;
+      const select = kind === 'mox' ? app.production.selectMoxRecipe : app.production.selectHydroRecipe;
+      if (!select(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
       signature = '';
       renderAll(); app.requestUiUpdate(); refresh();
-      dialog.querySelector('[data-detail-mox]')?.focus({ preventScroll: true });
+      dialog.querySelector(`[data-detail-${kind}]`)?.focus({ preventScroll: true });
     });
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
@@ -3347,12 +3430,15 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     focusRecipe = module.recipeId;
     dialog.dataset.recipeId = module.recipeId;
     card?.querySelector('.production-card-toggle')?.setAttribute('aria-expanded', 'true');
-    const variant = module.product === 'MOX' ? `<label class="production-variant detail-variant">MOX recipe<select data-detail-mox aria-label="MOX recipe in details">${app.production.moxRecipes.map(option => `<option value="${option.recipeId}"${option.recipeId === module.recipeId ? ' selected' : ''}>${option.label}</option>`).join('')}</select></label>` : '';
+    const label = module.label || displayRecipeName(module.product);
+    const kind = module.product === 'MOX' ? 'mox' : module.product === 'Food Rations' ? 'hydro' : null;
+    const options = kind === 'mox' ? app.production.moxRecipes : kind === 'hydro' ? app.production.hydroRecipes : [];
+    const variant = kind ? `<label class="production-variant detail-variant">${esc(label)} recipe<select data-detail-${kind} aria-label="${esc(label)} recipe in details">${options.map(option => `<option value="${esc(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select></label>` : '';
     const snapshot = telemetrySnapshot();
     const stock = findCommodity(module.product);
     const quantity = snapshot.available ? firstFiniteApiStockValue(stock, ['quantity', 'amount', 'stock']) : null;
     const body = card?.querySelector('.production-materials')?.innerHTML || '<p class="rhw-detail-empty">Material coverage is unknown until verified stock and this recipe are available.</p>';
-    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(displayRecipeName(module.product))}</h2><strong>${number(quantity)} <small>IN STOCK</small></strong></div>${variant}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
+    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
   }
 
   function materialContent() {
@@ -3361,7 +3447,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const entry = app.inventoryModel.record(name);
     const keys = (spec?.members || [name]).map(keyFromName);
     const options = [];
-    if (spec) options.push({ id: spec.recipeId, label: 'PRODUCE · ' + spec.members[0] });
+    if (spec?.recipeId) options.push({ id: spec.recipeId, label: 'PRODUCE · ' + spec.members[0] });
     for (const recipe of app.production.recipes()) {
       const consumed = recipe.ingredients.some(([n]) => keys.includes(keyFromName(n)))
         || Object.values(recipe.inputOptions || {}).some(group => group.some(n => keys.includes(keyFromName(n))));
@@ -3385,7 +3471,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const active = document.activeElement;
     const body = document.getElementById('rhwItemDetailBody');
     const focusedInside = body.contains(active);
-    const attributes = ['data-detail-mox', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
+    const attributes = ['data-detail-mox', 'data-detail-hydro', 'data-detail-calculator', 'data-inventory-choice', 'data-supply-commodity', 'data-purchase-source'];
     const focusAttribute = focusedInside && attributes.find(name => active.hasAttribute(name));
     const focusValue = focusAttribute ? active.getAttribute(focusAttribute) : null;
     body.innerHTML = markup;
@@ -3469,6 +3555,13 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     else if (target.hasAttribute('data-inventory-hull')) hull(target.dataset.inventoryHull);
     else if (target.dataset.inventoryRecipe) recipe(target.dataset.inventoryRecipe);
     else if (target.dataset.inventoryMaterial) material(target.dataset.inventoryMaterial, explicit || target.querySelector('button'));
+  });
+  document.addEventListener('change', event => {
+    if (!event.target.matches?.('[data-overview-hydro]')) return;
+    if (!app.production.selectHydroRecipe(event.target.value)) app.notify('Recipe selection could not be saved on this device.', 'warn');
+    window.renderAll?.();
+    app.requestUiUpdate?.();
+    document.querySelector('[data-overview-hydro]')?.focus({ preventScroll: true });
   });
   const render = () => { renderOverview(); app.command?.updateOverview?.(); };
   app.lifecycle.on('command:ready', 'inventory-population-form', 94, installPopulationForm);
@@ -4428,7 +4521,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     // A product may also be unpacked or refined by another recipe. Production
     // shortcuts must price the module shown on the card, not a name match.
     const modules = app.production?.modules?.() || (typeof PRODUCTION_MODULES !== 'undefined' ? PRODUCTION_MODULES : []);
-    const module = modules.find(entry => normalize(entry.product) === target);
+    const module = modules.find(entry => normalize(entry.product) === target || normalize(entry.label) === target);
     if (module?.recipeId) return core.recipe(module.recipeId);
     const recipes = [...(core.state.catalog.recipes || [])];
     const scored = recipes.map(recipe => {
@@ -7055,7 +7148,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   if (!app || app.presentation) return;
   const pages = Object.freeze({
     'command/inventory': ['COMMAND', 'Overview', 'Your POB at a glance. Supplies, stock and next steps.'],
-    'command/production': ['COMMAND', 'Production', 'What each module needs and what its stock can produce.'],
+    'command/production': ['COMMAND', 'Production', 'Recipe inputs, current stock and material coverage.'],
     'command/shipyard': ['COMMAND', 'Shipyard', 'Choose a hull, check its requirements and source missing components.'],
     'command/logistics': ['COMMAND', 'Logistics', 'Find component and material offers across player bases.'],
     'operations/calculator': ['OPERATIONS', 'Calculator', 'Choose a recipe, enter material prices and review your quote.'],
@@ -7943,8 +8036,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['reserve-panel', 'export-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 3) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['export-panel', 'smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 5) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
   }
@@ -7962,8 +8055,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function renderOperations() {
     const snapshot = window.telemetrySnapshot();
     const known = snapshot.available;
-    const production = known ? app.command.productionAnalysis() : [];
-    const moduleCount = app.production?.modules?.()?.length || DASHBOARD_CONFIG.productionModules?.length || production.length;
+    const production = known ? app.command.productionAnalysis().filter(entry => !entry.recipe?.planned) : [];
+    const moduleCount = (app.production?.modules?.() || DASHBOARD_CONFIG.productionModules || []).filter(entry => !entry.planned).length;
     const covered = production.filter(entry => entry.possibleCycles !== null && entry.possibleCycles >= 1).length;
     const complete = moduleCount > 0 && production.length === moduleCount && production.every(entry => entry.possibleCycles !== null);
     const blocked = production.filter(entry => entry.possibleCycles === 0);
@@ -7972,7 +8065,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const productionValue = coverageKnown ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
     const productionDetail = !known ? 'Waiting for stock data' : !complete ? 'Some recipes or inputs are unknown' : first
       ? `${first.recipe.product}: ${first.bottleneck?.displayName || first.bottleneck?.name || 'input needed'}`
-      : 'One batch per module, checked separately';
+      : 'Recipe inputs checked separately · Hydro planned';
     const yard = known ? app.shipyard?.analyze() : null;
     const ships = known ? app.inventoryModel?.ships() || [] : [];
     const reportedShips = ships.filter(entry => entry.stock !== null);
@@ -7986,7 +8079,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       <strong>${covered}<span> / ${moduleCount}</span></strong><small>Supplied</small>
     </span>` : '';
     const productionStatus = coverageKnown && blocked.length
-      ? `${blocked.length} ${blocked.length === 1 ? 'module' : 'modules'} blocked`
+      ? `${blocked.length} ${blocked.length === 1 ? 'recipe needs' : 'recipes need'} inputs`
       : coverageKnown ? 'Next batches covered' : productionValue;
     const markup = `<button type="button" class="overview-operation overview-production" data-overview-node="production" data-state="${!coverageKnown ? 'waiting' : blocked.length ? 'advisory' : 'ok'}" aria-label="Production. ${esc(productionValue)}. ${esc(productionDetail)}">
       ${meter}<span class="overview-operation-copy"><span class="overview-operation-label">Production</span><strong>${productionStatus}</strong><small>${esc(productionDetail)}</small></span><span class="overview-operation-arrow" aria-hidden="true"></span>
@@ -9196,7 +9289,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
       failures.push('feature:shipyard-market-scan');
     }
 
-    const requiredMaterialTargets = ['gold', 'gold ore', 'niobium', 'niobium ore', 'prototype components'];
+    const requiredMaterialTargets = ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components'];
     const materialTargets = typeof MATERIALS_SCAN === 'undefined'
       ? [] : MATERIALS_SCAN.map(value => String(value || '').trim().toLowerCase());
     if (materialTargets.length !== requiredMaterialTargets.length || requiredMaterialTargets.some(target => !materialTargets.includes(target)) || materialTargets.some(target => marketTargets.includes(target))) {

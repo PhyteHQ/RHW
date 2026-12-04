@@ -52,8 +52,8 @@
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['reserve-panel', 'export-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 3) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['export-panel', 'smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 5) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
   }
@@ -71,8 +71,8 @@
   function renderOperations() {
     const snapshot = window.telemetrySnapshot();
     const known = snapshot.available;
-    const production = known ? app.command.productionAnalysis() : [];
-    const moduleCount = app.production?.modules?.()?.length || DASHBOARD_CONFIG.productionModules?.length || production.length;
+    const production = known ? app.command.productionAnalysis().filter(entry => !entry.recipe?.planned) : [];
+    const moduleCount = (app.production?.modules?.() || DASHBOARD_CONFIG.productionModules || []).filter(entry => !entry.planned).length;
     const covered = production.filter(entry => entry.possibleCycles !== null && entry.possibleCycles >= 1).length;
     const complete = moduleCount > 0 && production.length === moduleCount && production.every(entry => entry.possibleCycles !== null);
     const blocked = production.filter(entry => entry.possibleCycles === 0);
@@ -81,7 +81,7 @@
     const productionValue = coverageKnown ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
     const productionDetail = !known ? 'Waiting for stock data' : !complete ? 'Some recipes or inputs are unknown' : first
       ? `${first.recipe.product}: ${first.bottleneck?.displayName || first.bottleneck?.name || 'input needed'}`
-      : 'One batch per module, checked separately';
+      : 'Recipe inputs checked separately · Hydro planned';
     const yard = known ? app.shipyard?.analyze() : null;
     const ships = known ? app.inventoryModel?.ships() || [] : [];
     const reportedShips = ships.filter(entry => entry.stock !== null);
@@ -95,7 +95,7 @@
       <strong>${covered}<span> / ${moduleCount}</span></strong><small>Supplied</small>
     </span>` : '';
     const productionStatus = coverageKnown && blocked.length
-      ? `${blocked.length} ${blocked.length === 1 ? 'module' : 'modules'} blocked`
+      ? `${blocked.length} ${blocked.length === 1 ? 'recipe needs' : 'recipes need'} inputs`
       : coverageKnown ? 'Next batches covered' : productionValue;
     const markup = `<button type="button" class="overview-operation overview-production" data-overview-node="production" data-state="${!coverageKnown ? 'waiting' : blocked.length ? 'advisory' : 'ok'}" aria-label="Production. ${esc(productionValue)}. ${esc(productionDetail)}">
       ${meter}<span class="overview-operation-copy"><span class="overview-operation-label">Production</span><strong>${productionStatus}</strong><small>${esc(productionDetail)}</small></span><span class="overview-operation-arrow" aria-hidden="true"></span>

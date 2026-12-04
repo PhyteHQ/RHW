@@ -26,7 +26,7 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon.png?v=31df4ab068b0" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=8c12f3c2f422" />
   
-  <link rel="stylesheet" href="./css/rhw-app.css?v=sha256-ed0c14fe91a0aafe9482">
+  <link rel="stylesheet" href="./css/rhw-app.css?v=sha256-d620f353fccfeb36dc16">
 </head>
 <body>
 
@@ -128,11 +128,11 @@
           </details>
         </div>
       </div>
-      <div class="inventory-column inventory-column-production">
-        <div class="alert-card reserve-panel"><div class="alert-title"><span>Production Reserves</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge scramble" id="reserveCount">0</span></span></div><ul class="alert-list" id="reserveList"></ul></div>
-      </div>
       <div class="inventory-column inventory-column-market">
         <div class="alert-card export-panel"><div class="alert-title"><span>Export Inventory</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge scramble" id="exportCount">0</span></span></div><ul class="alert-list" id="exportList"></ul></div>
+        <div class="alert-card smelter-panel"><div class="alert-title"><span>Smelter</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge">3 RECIPES</span></span></div><p class="overview-section-note">One refinery · switch between Niobium, Gold and Silver.</p><ul class="alert-list overview-production-list" id="smelterList"></ul></div>
+        <div class="alert-card base-production-panel"><div class="alert-title"><span>Base Production</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge">ALLOY · MOX · HYDRO</span></span></div><ul class="alert-list overview-production-list" id="baseProductionList"></ul></div>
+        <div class="alert-card reserve-panel"><div class="alert-title"><span>Delivered Components</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge scramble" id="reserveCount">0</span></span></div><ul class="alert-list" id="reserveList"></ul></div>
         <div class="alert-card ship-stock-panel"><div class="alert-title"><span>Ship Stock</span><span class="section-title-meta"><span class="section-freshness" data-freshness-badge hidden></span><span class="count-badge" id="shipStockCount">–</span><button type="button" class="inventory-yard-link" data-inventory-yard>OPEN SHIPYARD ↗</button></span></div><ul class="alert-list" id="shipStockList"></ul></div>
       </div>
     </section>
@@ -140,7 +140,7 @@
     <section class="capital-shipyard-control anim-boot delay-4" id="shipyardControl" aria-label="Capital Shipyard Control"></section>
 
     <section class="panel remote-panel anim-boot delay-4" id="externalLogisticsPanel">
-      <div class="panel-head remote-panel-head"><div class="panel-heading-copy"><div class="section-kicker"><span>05</span> MARKET SCANS</div><div class="panel-title remote-panel-title">LOGISTICS MARKET SCANS</div><div class="remote-route"><span><small>TARGETS</small><strong id="externalTargetsMeta">6 SHIP COMPONENTS + 5 MATERIALS</strong></span><span><small>SYSTEMS</small><strong id="externalSystemsMeta">ALL KNOWN POBS</strong></span><span><small>MODE</small><strong id="externalModeMeta">SHIP COMPONENTS + INDUSTRIAL MATERIALS</strong></span></div></div><div class="sat-link-badge polling" id="supplierLinkBadge"><span class="sat-link-dot"></span><span class="sat-link-text" id="supplierLinkText">SAT-LINK SCANNING</span></div></div>
+      <div class="panel-head remote-panel-head"><div class="panel-heading-copy"><div class="section-kicker"><span>05</span> MARKET SCANS</div><div class="panel-title remote-panel-title">LOGISTICS MARKET SCANS</div><div class="remote-route"><span><small>TARGETS</small><strong id="externalTargetsMeta">6 SHIP COMPONENTS + 7 MATERIALS</strong></span><span><small>SYSTEMS</small><strong id="externalSystemsMeta">ALL KNOWN POBS</strong></span><span><small>MODE</small><strong id="externalModeMeta">SHIP COMPONENTS + INDUSTRIAL MATERIALS</strong></span></div></div><div class="sat-link-badge polling" id="supplierLinkBadge"><span class="sat-link-dot"></span><span class="sat-link-text" id="supplierLinkText">SAT-LINK SCANNING</span></div></div>
       <section class="logistics-subsection market-scan-section" id="marketScanSection" aria-labelledby="marketScanTitle">
         <div class="logistics-subhead market-scan-head">
           <div class="logistics-subhead-title" id="marketScanTitle">SHIP COMPONENTS</div>
@@ -159,7 +159,7 @@
         <div class="logistics-subhead market-scan-head">
           <div class="logistics-subhead-title" id="materialsScanTitle">INDUSTRIAL MATERIALS</div>
           <div class="market-scan-actions">
-            <span class="rhw-market-scan-scope" id="rhwMaterialsScanScope">5 MATERIALS</span>
+            <span class="rhw-market-scan-scope" id="rhwMaterialsScanScope">7 MATERIALS</span>
             <div class="logistics-subhead-meta" id="materialsScanMeta">AWAITING TELEMETRY</div>
             <div class="market-sort-segments" role="group" aria-label="Sort industrial materials offers">
               <button class="market-sort-button active" type="button" data-market-group="materials" data-market-sort="price" aria-pressed="true">BEST PRICE</button>
@@ -171,7 +171,7 @@
       </section>
     </section>
 
-    <section class="panel anim-boot delay-4" id="productionPanel"><div class="panel-head"><div class="panel-heading-copy"><div class="section-kicker"><span>06</span> INTERNAL SYSTEMS</div><div class="panel-title">PRODUCTION MODULES</div><div class="footnote">Additional output from current materials. Each recipe is checked separately.</div><div class="section-freshness" data-freshness-badge hidden></div></div></div><div class="production-grid" id="productionGrid"></div></section>
+    <section class="panel anim-boot delay-4" id="productionPanel"><div class="panel-head"><div class="panel-heading-copy"><div class="section-kicker"><span>06</span> INTERNAL SYSTEMS</div><div class="panel-title">PRODUCTION RECIPES</div><div class="footnote">Material coverage for each recipe. Smelter recipes share one refinery; Hydro Bay is planned.</div><div class="section-freshness" data-freshness-badge hidden></div></div></div><div class="production-grid" id="productionGrid"></div></section>
 
     <section class="panel manifest-panel anim-boot delay-5">
       <div class="panel-head manifest-panel-head"><div class="panel-heading-copy"><div class="section-kicker"><span>07</span> ASSET CONTROL</div><div class="panel-title">FULL MANIFEST</div><div class="footnote">SEARCH, FILTER AND SORT LOCAL INVENTORY</div><div class="section-freshness" data-freshness-badge hidden></div></div><div class="controls manifest-controls"><label class="search-control"><span class="search-icon" aria-hidden="true"></span><input id="search" type="search" placeholder="Query asset..." aria-label="Search assets" /></label><div class="role-segments" role="group" aria-label="Filter assets by role"><button class="role-segment active" type="button" data-role="all">ALL</button><button class="role-segment" type="button" data-role="maintenance">FACILITY</button><button class="role-segment" type="button" data-role="procurement">PROCURE</button><button class="role-segment" type="button" data-role="export">EXPORT</button><button class="role-segment" type="button" data-role="shipyard">SHIPYARD</button><button class="role-segment" type="button" data-role="byproduct">FEEDSTOCK</button><button class="role-segment" type="button" data-role="reserve">INTERNAL</button></div><select id="roleFilter" class="visually-hidden" aria-label="Filter assets by role"><option value="all">ALL ASSETS</option><option value="maintenance">MAINTENANCE</option><option value="procurement">PROCUREMENT</option><option value="export">EXPORT</option><option value="shipyard">SHIPYARD</option><option value="byproduct">MOX FEEDSTOCK</option><option value="reserve">INTERNAL RESERVES</option></select><button id="refreshBtn" class="uplink-button" type="button"><span>FORCE UPLINK</span></button></div></div>
@@ -182,8 +182,8 @@
 
   <footer><hr class="hrc-dark">CONNECTION <span id="footerConnection">SYNCING</span> /// GLORY TO THE QUEEN<br><div class="footer-clock" id="rpFooterTime"></div></footer>
 
-<script src="./js/build-info.js?v=sha256-ed0c14fe91a0aafe9482"></script>
-<script src="./js/00-bootstrap.js?v=sha256-ed0c14fe91a0aafe9482"></script>
-<script src="./js/rhw-dashboard.js?v=sha256-ed0c14fe91a0aafe9482"></script>
+<script src="./js/build-info.js?v=sha256-d620f353fccfeb36dc16"></script>
+<script src="./js/00-bootstrap.js?v=sha256-d620f353fccfeb36dc16"></script>
+<script src="./js/rhw-dashboard.js?v=sha256-d620f353fccfeb36dc16"></script>
 </body>
 </html>

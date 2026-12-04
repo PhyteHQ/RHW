@@ -240,9 +240,9 @@ def main() -> int:
                     header:r(document.querySelector('.command-header')),headerInner:r(document.querySelector('.command-header-inner')),
                     crest:r(document.querySelector('.crest-frame')),crestImage:r(document.querySelector('.crest')),brand:r(document.querySelector('.brand-copy')),operations:r(document.querySelector('.header-operations'))};
                 })()""")
-                if geometry['overflow']>2 or geometry['scrollDeck']>2 or len(geometry['cards'])!=4 or not geometry['labelsFit'] or geometry['contentOverflow']:
+                if geometry['overflow']>2 or geometry['scrollDeck']>2 or len(geometry['cards'])!=6 or not geometry['labelsFit'] or geometry['contentOverflow']:
                     layout_failures.append(f'Inventory overflow at {width}px: {geometry}')
-                if geometry['rows']!=['maintenanceList','reserveList','exportList','shipStockList']:
+                if geometry['rows']!=['maintenanceList','exportList','smelterList','baseProductionList','reserveList','shipStockList']:
                     layout_failures.append(f'Inventory reading order at {width}px: {geometry}')
                 cards=geometry['cards']
                 if width>=1201:

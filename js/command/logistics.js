@@ -85,7 +85,9 @@ function marketMaterialIdentity(name) {
     'gold ore': { family: 'gold', kind: 'ore', symbol: 'Au', label: 'REFINING INPUT' },
     'niobium': { family: 'niobium', kind: 'metal', symbol: 'Nb', label: 'REFINED METAL' },
     'niobium ore': { family: 'niobium', kind: 'ore', symbol: 'Nb', label: 'REFINING INPUT' },
-    'prototype components': { family: 'components', kind: 'components', symbol: 'PC', label: 'MILITARY SALVAGE INPUT' }
+    'silver': { family: 'silver', kind: 'metal', symbol: 'Ag', label: 'REFINED METAL' },
+    'silver ore': { family: 'silver', kind: 'ore', symbol: 'Ag', label: 'REFINING INPUT' },
+    'prototype components': { family: 'components', kind: 'components', symbol: 'PC', label: 'DELIVERED COMPONENTS' }
   }[keyFromName(name)] || null;
 }
 

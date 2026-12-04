@@ -16,9 +16,9 @@ for (let i=1; i<=6; i++) run(`assets/recipes/catalog-v1-part-${String(i).padStar
 ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RECIPE_CATALOG_GZIP_BASE64__, 'base64')));
 (async () => {
   const model = ctx.RHWV4.production;
-  assert.equal(model.cycleSeconds('recipe_milsal'), null, 'Unavailable recipes have no guessed timing');
+  assert.equal(model.cycleSeconds('recipe_silver_advanced'), null, 'Unavailable recipes have no guessed timing');
   await ctx.RHWV4.operationsCore.loadCatalog();
-  assert.equal(model.recipes().length, 8);
+  assert.equal(model.recipes().length, 9);
   let mox = model.recipes().find(recipe => recipe.product === 'MOX');
   assert.equal(mox.recipeId, 'recipe_mox_fuel_basic');
   assert.equal(mox.output, 333);
@@ -31,7 +31,7 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   assert.deepEqual(Array.from(mox.ingredients, row => Array.from(row)), [['Toxic Waste', 1000], ['Uranium', 100]]);
   assert.equal(model.cycleSeconds(mox.recipeId), 1100 / 12 * 60);
   assert.equal(model.selectMoxRecipe('recipe_mox_fuel_basic'), true);
-  assert.equal(model.cycleSeconds('recipe_milsal'), 7500, 'PC uses the general MS volume, never a hauler override');
+  assert.equal(model.cycleSeconds('recipe_silver_advanced'), 1300 / 85 * 60, 'Silver uses the general ore volume, never a hauler override');
   assert.equal(model.cycleSeconds('recipe_weapon_part_focusing_chamber'), 1800);
   assert.equal(model.cycleSeconds('ship_part_reactor'), 120);
   assert.equal(model.cycleSeconds('recipe_scrap_advanced'), 925 / 8 * 60);
@@ -39,8 +39,8 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   assert.equal(model.cycleSeconds('not-a-recipe'), null);
   const volumes = ctx.RHW_PRODUCTION_VOLUMES;
   ctx.RHW_PRODUCTION_VOLUMES = {};
-  assert.equal(model.cycleSeconds('recipe_milsal'), null, 'Missing volume is unknown rather than zero time');
+  assert.equal(model.cycleSeconds('recipe_silver_advanced'), null, 'Missing volume is unknown rather than zero time');
   ctx.RHW_PRODUCTION_VOLUMES = volumes;
-  assert.equal(model.cycleSeconds('recipe_milsal'), 7500);
-  console.log('Production capacity passed: eight independent modules, Basic/Advanced MOX, reference times and unknown data.');
+  assert.equal(model.cycleSeconds('recipe_silver_advanced'), 1300 / 85 * 60);
+  console.log('Production capacity passed: nine independently checked recipes, Basic/Advanced MOX, reference times and unknown data.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

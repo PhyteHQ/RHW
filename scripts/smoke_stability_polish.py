@@ -149,7 +149,7 @@ def main() -> int:
             })()""")
             if len(fixture['ships']) != 6 or 'prototype components' in fixture['ships']:
                 raise RuntimeError(f"Ship scan target partition failed: {fixture}")
-            if fixture['materials'] != ['gold', 'gold ore', 'niobium', 'niobium ore', 'prototype components']:
+            if fixture['materials'] != ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components']:
                 raise RuntimeError(f"Material scan target partition failed: {fixture}")
             if fixture['tabs'] != ['SHIP COMPONENTS', 'INDUSTRIAL MATERIALS']:
                 raise RuntimeError(f"Logistics naming failed: {fixture}")
@@ -192,11 +192,11 @@ def main() -> int:
                         raise RuntimeError(f"Logistics {view} offer disclosure failed: {geometry}")
                     if not geometry['independent'] or geometry['selected'] != 'true' or geometry['first'] != 'Scan Test 7':
                         raise RuntimeError(f"Logistics {view} sort interaction failed: {geometry}")
-                    if not geometry['inputsFit'] or (view == 'materials' and set(geometry['inputNames']) != {'gold ore', 'niobium ore', 'military salvage'}):
+                    if not geometry['inputsFit'] or (view == 'materials' and set(geometry['inputNames']) != {'gold ore', 'niobium ore', 'silver ore'}):
                         raise RuntimeError(f"Logistics {view} seller input stocks at {width}px failed: {geometry}")
 
-            # Desktop places both metals above their respective ores, while
-            # the mobile reading order continues to group each metal and ore.
+            # Gold and Niobium sit above their ores. Silver shares the next
+            # row with its ore; delivered PCs follow all three metal families.
             for width in (1024, 1280, 1440, 1920):
                 cdp.call("Emulation.setDeviceMetricsOverride", {
                     "width": width, "height": 1080, "deviceScaleFactor": 1, "mobile": False,
@@ -210,16 +210,19 @@ def main() -> int:
                       inputsFit:inputLines.every(line=>{const x=line.getBoundingClientRect();return x.left>=r.left&&x.right<=r.right&&line.scrollWidth<=line.clientWidth+1;})};
                   });
                 })()""")
-                gold, gold_ore, niobium, niobium_ore, pc = layout
+                gold, gold_ore, niobium, niobium_ore, silver, silver_ore, pc = layout
                 same = lambda a, b: abs(a - b) < 2
                 if (not same(gold['top'], niobium['top']) or gold['right'] >= niobium['left']
                         or not same(gold_ore['top'], niobium_ore['top']) or gold_ore['right'] >= niobium_ore['left']
                         or not same(gold['left'], gold_ore['left']) or not same(niobium['left'], niobium_ore['left'])
                         or gold_ore['top'] < max(gold['bottom'], niobium['bottom'])
-                        or pc['top'] < max(gold_ore['bottom'], niobium_ore['bottom'])
+                        or not same(silver['top'], silver_ore['top']) or silver['right'] >= silver_ore['left']
+                        or not same(silver['left'], gold['left']) or not same(silver_ore['right'], niobium['right'])
+                        or silver['top'] < max(gold_ore['bottom'], niobium_ore['bottom'])
+                        or pc['top'] < max(silver['bottom'], silver_ore['bottom'])
                         or not same(pc['left'], gold['left']) or not same(pc['right'], niobium['right'])
-                        or gold['left'] < 0 or niobium['right'] > width or not all(card['inputsFit'] for card in layout)):
-                    raise RuntimeError(f"Metals above ores / seller input stocks at {width}px failed: {layout}")
+                        or not all(card['left'] >= 0 and card['right'] <= width and card['inputsFit'] for card in layout)):
+                    raise RuntimeError(f"Metal families / delivered PCs / seller input stocks at {width}px failed: {layout}")
 
             keyboard = base.ev(cdp, """(()=>{
               const tabs=[...document.querySelectorAll('#rhwLogisticsViewNav [role="tab"]')];
@@ -238,7 +241,7 @@ def main() -> int:
             if runtime_failures:
                 raise RuntimeError(f"Browser console/runtime errors: {runtime_failures}")
 
-            print("RHW stability smoke passed: both Logistics scans, seller input stocks, mobile 360/390/412/430px, desktop metals above ores 1024/1280/1440/1920px, keyboard tabs")
+            print("RHW stability smoke passed: both Logistics scans, seller input stocks, mobile 360/390/412/430px, desktop metal families and delivered PCs 1024/1280/1440/1920px, keyboard tabs")
             return 0
         finally:
             try:

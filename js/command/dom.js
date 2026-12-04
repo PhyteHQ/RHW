@@ -110,7 +110,8 @@ const CANONICAL_NAMES = {
   'basic alloy': 'Basic Alloy', 'food rations': 'Food Rations', 'consumer goods': 'Consumer Goods',
   'industrial materials': 'Industrial Materials', 'niobium ore': 'Niobium Ore', 'toxic waste': 'Toxic Waste', 'scrap metal': 'Scrap Metal',
   'wildcat gold': 'Wildcat Gold', 'avionics systems': 'Avionics Systems', 'interior systems': 'Interior Systems',
-  'propulsion systems': 'Propulsion Systems', 'exotic systems': 'Exotic Systems'
+  'propulsion systems': 'Propulsion Systems', 'exotic systems': 'Exotic Systems',
+  'silver': 'Silver', 'silver ore': 'Silver Ore', 'water': 'Water', 'fertilizers': 'Fertilizers'
 };
 
 let items = [];

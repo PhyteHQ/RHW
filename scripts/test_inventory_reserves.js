@@ -26,8 +26,8 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   model.input('Scrap Metal','recipe_scrap_advanced');
   model.input('Gold Ore','recipe_gold_advanced');
   model.input('Niobium Ore','recipe_niobium_advanced');
-  model.input('Military Salvage','recipe_milsal');
-  assert.deepEqual(Array.from(app.production.recipes(), r=>r.product),['Multi-Mode Focusing Chamber','Reactor Systems','Superstructure Systems','Basic Alloy','Gold','Niobium','Prototype Components','MOX'], 'Reading inputs before the first production render must never overwrite the cached product identities');
+  model.input('Silver Ore','recipe_silver_advanced');
+  assert.deepEqual(Array.from(app.production.recipes(), r=>r.product),['Multi-Mode Focusing Chamber','Superstructure Systems','Reactor Systems','Niobium','Gold','Silver','Basic Alloy','MOX','Food Rations'], 'Reading inputs before the first production render must never overwrite the cached product identities');
   ctx.items = [raw('Gold',0),raw('Wildcat Gold',8600),raw('Niobium',9519),raw('Prototype Components',40),raw('Gold Ore',0),raw('Military Salvage',250),raw('MOX',8381),raw('Toxic Waste',17550),raw('Uranium',100)];
   const untouched = JSON.stringify(ctx.items);
   assert.equal(model.reserve('Gold').stock, 8600);
@@ -35,7 +35,9 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   assert.equal(model.reserve('Gold').required, 250);
   assert.equal(model.reserve('Gold').state, 'ok', 'Zero regular Gold cannot alarm while usable WCG covers the selected jobs');
   assert.equal(model.input('Gold Ore','recipe_gold_advanced').cycles,0);
-  assert.equal(model.input('Military Salvage','recipe_milsal').cycles,1);
+  assert.equal(model.input('Military Salvage','recipe_milsal').cycles,null,'Delivered PCs have no RHW manufacturing capacity');
+  assert.equal(model.definition('Prototype Components').supply,'delivered');
+  assert.equal(model.definition('Prototype Components').recipeId,undefined);
   assert.equal(model.reserve('Prototype Components').required,10);
   assert.equal(model.reserve('Niobium').required,25, 'Thresholds use the largest single recipe input without a manual plan');
   assert.equal(model.reserve('MOX').stock,8381);

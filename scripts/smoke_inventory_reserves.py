@@ -33,38 +33,39 @@ def main():
           const stock=(name,quantity)=>({name,quantity,min_stock:0,max_stock:100000,category:'commodity'});
           items=[stock('Basic Alloy',43675),stock('Consumer Goods',32568),stock('Food Rations',33277),
             stock('Gold',0),stock('Wildcat Gold',8600),stock('Niobium',9519),stock('Prototype Components',40),
-            stock('Gold Ore',0),stock('Niobium Ore',0),stock('Military Salvage',250),stock('Scrap Metal',7978),
+            stock('Gold Ore',0),stock('Niobium Ore',0),stock('Silver',1200),stock('Silver Ore',850),stock('Water',4000),stock('Fertilizers',400),stock('Military Salvage',250),stock('Scrap Metal',7978),
             stock('Multi-Mode Focusing Chamber',50),stock('Reactor Systems',564),stock('Superstructure Systems',523),stock('Toxic Waste',10200),stock('MOX',8381),stock('Uranium',100),
             {nickname:'medium_miner_package',name:'Archon Modular Miner',quantity:2},{name:'Archon Design Schematics',quantity:99},
             {nickname:'dsy_cargobarge_1_package',name:'Barge',quantity:3},stock('Crew',2400),stock('Scientists',500)];
           rhwBase={cargospace:1000000,money:50000000};lastLoaded=new Date();dataIsStale=false;lastSyncError='';
           rebuildItemCaches();renderAll();RHWV4.command.updateOverview();return true;
         })()""")
-        state = base.ev(cdp, """(()=>({counts:[maintenanceList.children.length,reserveList.children.length,exportList.children.length],
-          gold:reserveList.children[0].innerText,stocks:[...reserveList.querySelectorAll('.overview-row-qty')].map(n=>n.textContent),
-          goldName:reserveList.querySelector('.inventory-production-link').textContent,
-          goldTotalLabel:reserveList.querySelector('.overview-stock-total')?.textContent,
-          goldParts:[...reserveList.querySelectorAll('.inventory-pool-parts>span')].map(row=>[row.firstElementChild.textContent,row.lastElementChild.textContent]),
+        state = base.ev(cdp, """(()=>({counts:[maintenanceList.children.length,exportList.children.length,smelterList.children.length,baseProductionList.children.length,reserveList.children.length],
+          gold:smelterList.children[1].innerText,stocks:[...smelterList.querySelectorAll('.overview-row-qty')].map(n=>n.textContent),delivered:reserveList.textContent,
+          goldName:smelterList.children[1].querySelector('.inventory-production-link').textContent,
+          goldTotalLabel:smelterList.querySelector('.overview-stock-total')?.textContent,
+          goldParts:[...smelterList.querySelectorAll('.inventory-pool-parts>span')].map(row=>[row.firstElementChild.textContent,row.lastElementChild.textContent]),
           inputs:[...inventoryStatusPanel.querySelectorAll('[data-input-name]')].map(n=>n.dataset.inputName),
           inputMeters:[...inventoryStatusPanel.querySelectorAll('[data-input-name] [role="meter"]')].map(n=>n.closest('[data-input-name]').dataset.inputName),
           ships:[...shipStockList.querySelectorAll(':scope>.inventory-ship-row button')].map(n=>n.textContent),
           phantom:[...v40PriorityList.querySelectorAll('strong')].some(n=>n.textContent.startsWith('EXPORT // GOLD')||n.textContent.startsWith('SEIZED // WILDCAT')),
           exports:[...exportList.querySelectorAll('[data-export-commodity]')].map(n=>n.dataset.exportCommodity)}))()""")
-        assert state['counts'] == [3, 4, 3], state
-        assert state['stocks'] == ['8.600', '9.519', '40', '8.381'], state
+        assert state['counts'] == [3, 3, 3, 3, 1], state
+        assert state['stocks'] == ['9.519', '8.600', '1.200']
+        assert 'Prototype Components' in state['delivered'] and '40' in state['delivered'] and 'Military Salvage' not in state['delivered'], state
         assert state['goldName'] == 'Gold' and state['goldTotalLabel'] == 'Total' and state['goldParts'] == [['Gold', '0'], ['Wildcat Gold', '8.600']], state
         assert 'Wildcat Gold' in state['gold'] and '0 input batches' in state['gold'].lower(), state
         assert not state['phantom'] and state['inputMeters'] == ['Toxic Waste'], state
-        assert sorted(state['inputs']) == sorted(['Gold Ore', 'Niobium Ore', 'Military Salvage', 'Scrap Metal', 'Toxic Waste']), state
+        assert sorted(state['inputs']) == sorted(['Gold Ore', 'Niobium Ore', 'Silver Ore', 'Scrap Metal', 'Toxic Waste', 'Water', 'Fertilizers']), state
         assert len(state['ships']) == 2 and any('Archon' in n and '2' in n for n in state['ships']), state
         assert not any(n in state['exports'] for n in ['Gold', 'Wildcat Gold', 'Niobium', 'Prototype Components', 'MOX']), state
-        assert base.ev(cdp, """(()=>{const waste=reserveList.lastElementChild.querySelector('[data-input-name="Toxic Waste"]');
+        assert base.ev(cdp, """(()=>{const waste=baseProductionList.children[1].querySelector('[data-input-name="Toxic Waste"]');
           return inventoryStatusPanel.querySelectorAll('[data-input-name="Toxic Waste"]').length===1
             &&waste.textContent.includes('10.200')&&waste.textContent.includes('10 input batches · BASIC MOX')
             &&waste.querySelector('.stock-capacity-max-label').textContent==='Max 100.000';})()""")
         reported_population = "['2.900 · Darkstat', '2.900 · Darkstat cache'].includes(rhwPopulationTotal.textContent)"
         assert base.ev(cdp, f"""maintenanceList.querySelectorAll('[role="meter"]').length===3 &&
-          !reserveList.firstElementChild.querySelector('[role="meter"]') &&
+          !smelterList.children[1].querySelector('[role="meter"]') &&
           productionGrid.querySelector('.production-stock-primary .stock-capacity-max-label')?.textContent==='Max 100.000' &&
           maintenanceList.querySelector('.stock-capacity-min-label')?.textContent==='Min 0' &&
           {reported_population} &&
@@ -91,18 +92,19 @@ def main():
             geometry = base.ev(cdp, """(()=>{
               const r=n=>n.getBoundingClientRect();
               const panel=name=>inventoryStatusPanel.querySelector('.'+name);
-              const reserve=r(panel('reserve-panel')),exports=r(panel('export-panel')),ships=r(panel('ship-stock-panel'));
+              const sections=['export-panel','smelter-panel','base-production-panel','reserve-panel','ship-stock-panel'].map(name=>r(panel(name)));
+              const reserve=sections[0];
               return {overflow:document.documentElement.scrollWidth>innerWidth+2,
                 internal:inventoryStatusPanel.scrollWidth>inventoryStatusPanel.clientWidth+2,
-                sectionsAligned:[exports,ships].every(x=>Math.abs(x.left-reserve.left)<2&&Math.abs(x.width-reserve.width)<2),
-                ordered:reserve.bottom<=exports.top&&exports.bottom<=ships.top,
-                reserveColumns:getComputedStyle(reserveList).gridTemplateColumns.split(' ').length,
-                reserveCardsFit:[...reserveList.children].every(card=>card.scrollWidth<=card.clientWidth+1),
-                reserveQuantityInline:[...reserveList.children].every(card=>{
+                sectionsAligned:sections.every(x=>Math.abs(x.left-reserve.left)<2&&Math.abs(x.width-reserve.width)<2),
+                ordered:sections.slice(1).every((section,i)=>sections[i].bottom<=section.top),
+                reserveColumns:getComputedStyle(smelterList).gridTemplateColumns.split(' ').length,
+                reserveCardsFit:[...smelterList.children,...baseProductionList.children,...reserveList.children].every(card=>card.scrollWidth<=card.clientWidth+1),
+                reserveQuantityInline:[...smelterList.children,...reserveList.children].every(card=>{
                   const name=r(card.querySelector('.overview-item-copy')),stock=r(card.querySelector('.overview-stock-value'));
                   return stock.left>=name.right-1&&stock.top<name.bottom&&stock.bottom>name.top;
                 }),
-                reserveNamesFit:[...reserveList.querySelectorAll('.inventory-production-link')].every(button=>{
+                reserveNamesFit:[...smelterList.querySelectorAll('.inventory-production-link'),...reserveList.querySelectorAll('.inventory-production-link')].every(button=>{
                   const text=document.createRange();text.selectNodeContents(button);
                   return text.getClientRects().length<=2;
                 }),
@@ -110,34 +112,46 @@ def main():
             })()""")
             assert not geometry['overflow'] and not geometry['internal'] and geometry['touch'], (width, geometry)
             assert geometry['sectionsAligned'] and geometry['ordered'], 'Inventory must use aligned full-width sections: '+str(geometry)
-            assert geometry['reserveCardsFit'] and geometry['reserveColumns'] == (4 if width >= 1440 else 2 if width >= 820 else 1), (width, geometry)
+            assert geometry['reserveCardsFit'] and geometry['reserveColumns'] == (3 if width >= 1440 else 2 if width >= 820 else 1), (width, geometry)
             assert width >= 760 or geometry['reserveQuantityInline'] and geometry['reserveNamesFit'], (width, geometry)
             (out / f'inventory-reserves-{width}.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot', {'format': 'png'})['data']))
         # Raw manifest entries stay separate, including a real zero Gold stock.
         base.ev(cdp, "(()=>{inventoryManifestTab.click();roleFilter.value='reserve';roleFilter.dispatchEvent(new Event('change'));return true;})()")
-        assert base.ev(cdp, """itemsBody.querySelectorAll('tr').length===5 &&
+        assert base.ev(cdp, """itemsBody.querySelectorAll('tr').length===6 &&
           [...itemsBody.querySelectorAll('tr')].some(n=>n.textContent.includes('Wildcat Gold')) &&
-          itemsBody.querySelectorAll('.manifest-stock [role="meter"]').length===5""")
-        base.ev(cdp, "(()=>{inventoryStatusTab.click();window.inventoryBefore=JSON.stringify(items);reserveList.querySelector('button[data-inventory-material]').click();return true;})()")
+          itemsBody.querySelectorAll('.manifest-stock [role="meter"]').length===6""")
+        base.ev(cdp, "(()=>{inventoryStatusTab.click();window.inventoryBefore=JSON.stringify(items);smelterList.querySelector('button[data-inventory-material=Gold]').click();return true;})()")
         wait(cdp, "!!document.querySelector('.inventory-uses-dialog[open]')")
         # A telemetry repaint can replace the original overview trigger while
         # material details are open; close must find its current replacement.
         base.ev(cdp, "(()=>{renderAll();RHWV4.itemDetails.close();return true})()")
         wait(cdp, "document.activeElement?.dataset.inventoryMaterial==='Gold'")
-        base.ev(cdp, "reserveList.querySelector('button[data-inventory-material]').click()")
+        base.ev(cdp, "smelterList.querySelector('button[data-inventory-material=Gold]').click()")
         base.ev(cdp, "document.querySelector('[data-inventory-choice=\"recipe_weapon_part_focusing_chamber\"]').click()")
         wait(cdp, "document.body.dataset.commandNode==='production' && !!document.querySelector('.inventory-target')")
         assert base.ev(cdp, "JSON.stringify(items)===inventoryBefore && document.querySelector('.inventory-target').dataset.productionRecipe==='recipe_weapon_part_focusing_chamber'")
-        base.ev(cdp, '(()=>{RHWV4.itemDetails.close();RHWV4.navigate(\'command\',\'inventory\');reserveList.querySelector(\'[data-input-name="Military Salvage"] button\').click();return true;})()')
-        wait(cdp, "!!document.querySelector('.inventory-target[data-production-recipe=\"recipe_milsal\"]')")
-        assert base.ev(cdp, "document.querySelector('.inventory-target .production-cycle-time').textContent.includes('2h 5m') && JSON.stringify(items)===inventoryBefore")
+        # Delivered PCs retain consuming recipes without a manufactured-PC link.
+        base.ev(cdp, "(()=>{RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');reserveList.querySelector('button[data-inventory-material]').click();return true;})()")
+        wait(cdp, "!!document.querySelector('.inventory-uses-dialog[open]')")
+        assert base.ev(cdp, "!rhwItemDetails.querySelector('[data-inventory-choice=recipe_milsal]') && !rhwItemDetails.textContent.includes('PRODUCE · Prototype Components') && rhwItemDetails.textContent.includes('USED BY')")
+        base.ev(cdp, '(()=>{RHWV4.itemDetails.close();smelterList.querySelector(\'[data-input-name="Silver Ore"] button\').click();return true;})()')
+        wait(cdp, "!!document.querySelector('.inventory-target[data-production-recipe=\"recipe_silver_advanced\"]')")
+        assert base.ev(cdp, "document.querySelector('.inventory-target .production-cycle-time').textContent.includes('16m') && JSON.stringify(items)===inventoryBefore")
         # MOX reserve inputs, navigation and calculator stay on the same variant.
         base.ev(cdp, "(()=>{const s=document.querySelector('[data-production-mox]');s.value='recipe_mox_fuel_advanced';s.dispatchEvent(new Event('change',{bubbles:true}));RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');return true;})()")
-        assert base.ev(cdp, "(()=>{const r=reserveList.lastElementChild;return r.dataset.inventoryRecipe==='recipe_mox_fuel_advanced'&&r.textContent.includes('INTERNAL USE')&&r.querySelectorAll('[data-input-name]').length===2&&!!r.querySelector('[data-input-name=\"Uranium\"]')&&r.textContent.includes('ADVANCED MOX')})()")
-        base.ev(cdp, "reserveList.lastElementChild.querySelector('.inventory-production-link').click()")
+        assert base.ev(cdp, "(()=>{const r=baseProductionList.children[1];return r.dataset.inventoryRecipe==='recipe_mox_fuel_advanced'&&r.textContent.includes('INTERNAL USE')&&r.querySelectorAll('[data-input-name]').length===2&&!!r.querySelector('[data-input-name=\"Uranium\"]')&&r.textContent.includes('ADVANCED MOX')})()")
+        base.ev(cdp, "baseProductionList.children[1].querySelector('.inventory-production-link').click()")
         wait(cdp, "!!document.querySelector('.inventory-target[data-production-recipe=\"recipe_mox_fuel_advanced\"]')")
         assert base.ev(cdp, "JSON.stringify(items)===inventoryBefore&&RHWV4.productionPricing.findRecipeForLabel('MOX').id==='recipe_mox_fuel_advanced'")
         base.ev(cdp, "(()=>{const s=document.querySelector('[data-production-mox]');s.value='recipe_mox_fuel_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        # A Hydro recipe is a plan. Switching it changes inputs and keeps the
+        # card, detail surface and calculator on the same recipe without stock edits.
+        base.ev(cdp, "(()=>{RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');const s=baseProductionList.querySelector('[data-overview-hydro]');s.value='recipe_fow_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        assert base.ev(cdp, "(()=>{const row=baseProductionList.querySelector('.overview-hydro-card');return row.dataset.inventoryRecipe==='recipe_fow_basic'&&row.textContent.toLowerCase().includes('planned')&&!row.querySelector('[data-input-name=Fertilizers]')&&RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_basic'&&JSON.stringify(items)===inventoryBefore;})()")
+        base.ev(cdp, "baseProductionList.querySelector('.overview-hydro-card .inventory-production-link').click()")
+        wait(cdp, "rhwItemDetails.open && !!rhwItemDetails.querySelector('[data-detail-hydro]')")
+        base.ev(cdp, "(()=>{const s=rhwItemDetails.querySelector('[data-detail-hydro]');s.value='recipe_fow_advanced';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        assert base.ev(cdp, "rhwItemDetails.dataset.recipeId==='recipe_fow_advanced'&&rhwItemDetails.textContent.includes('Fertilizers')&&RHWV4.productionPricing.findRecipeForLabel('Hydro Bay').id==='recipe_fow_advanced'&&JSON.stringify(items)===inventoryBefore")
         assert base.ev(cdp, "!document.querySelector('[data-production-plan],[data-production-hull-plan],#productionPlanSummary') && !RHWV4.productionPlan && !RHWV4.productionScenario")
         # A stock click opens the matching ship preview without any plan controls.
         base.ev(cdp, '(()=>{RHWV4.itemDetails.close();RHWV4.navigate(\'command\',\'inventory\');shipStockList.querySelector(\'[data-inventory-hull="barge"]\').click();return true;})()')
@@ -145,9 +159,9 @@ def main():
         assert base.ev(cdp, "!shipyardControl.querySelector('[data-production-hull-plan],.production-pinned-hull')")
         # An unreported PC stock is displayed as unknown, never an invented zero.
         base.ev(cdp, "(()=>{items.find(n=>n.name==='Prototype Components').quantity=null;RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');renderOverview();return true;})()")
-        assert base.ev(cdp, "reserveList.children[2].classList.contains('alert-waiting') && reserveList.children[2].querySelector('.overview-row-qty').textContent==='–'")
+        assert base.ev(cdp, "reserveList.children[0].classList.contains('alert-waiting') && reserveList.children[0].querySelector('.overview-row-qty').textContent==='–'")
         base.ev(cdp, "(()=>{items.filter(n=>['Basic Alloy','Toxic Waste'].includes(n.name)).forEach(n=>n.quantity=null);renderOverview();return true;})()")
-        assert base.ev(cdp, """(()=>{const waste=reserveList.querySelector('[data-input-name="Toxic Waste"]');
+        assert base.ev(cdp, """(()=>{const waste=baseProductionList.querySelector('[data-input-name="Toxic Waste"]');
           return maintenanceList.firstElementChild.textContent.includes('STOCK UNKNOWN') && !maintenanceList.firstElementChild.querySelector('[role=meter]')
             && !maintenanceList.firstElementChild.textContent.includes('FACILITY STABLE') && waste.textContent.includes('Stock unknown')
             && !waste.querySelector('[role=meter]') && !waste.textContent.includes('CONTAINMENT CRITICAL');})()"""), 'Unknown stock must not claim stability, capacity or overflow'
@@ -161,7 +175,7 @@ def main():
           rebuildItemCaches();renderAll();RHWV4.itemDetails.close();RHWV4.navigate('command','production');return true;
         })()""")
         assert base.ev(cdp, "findCommodity('Wildcat Gold').missing && Number.isFinite(analyzeRecipe(RHWV4.production.recipes().find(r=>r.recipeId==='ship_part_superstructure')).possibleCycles) && !document.querySelector('[data-production-recipe=\"ship_part_superstructure\"]').textContent.includes('INPUT STOCK UNKNOWN')"), 'Synthetic alternate rows must not invalidate reported Gold'
-        print('Inventory browser passed: 3–4–3, internal MOX and variant-aware input links, pooled Gold, exact ship counts, view-only navigation, unknown stock and responsive layouts.')
+        print('Inventory browser passed: exports, shared smelter, base production and delivered PCs, internal MOX and variant-aware input links, pooled Gold, exact ship counts, view-only navigation, unknown stock and responsive layouts.')
     finally:
         if cdp:
             cdp.close()

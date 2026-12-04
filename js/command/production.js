@@ -293,7 +293,7 @@ function applyProductionModuleFilters() {
   cards.forEach(card => {
     const state = card.dataset.productionState;
     const stateMatch = productionModuleFilter === 'all' || state === productionModuleFilter;
-    const queryMatch = !productionModuleQuery || (card.dataset.productionProduct || '').includes(productionModuleQuery);
+    const queryMatch = !productionModuleQuery || (card.dataset.productionSearch || card.dataset.productionProduct || '').includes(productionModuleQuery);
     if (queryMatch) {
       counts.all += 1;
       counts[state] += 1;
@@ -312,7 +312,7 @@ function applyProductionModuleFilters() {
     button.querySelector('.production-filter-badge').textContent = cards.length ? number(counts[filter]) : '–';
   });
   const count = document.getElementById('productionModuleCount');
-  if (count) count.textContent = `${visible} / ${cards.length} MODULE${cards.length === 1 ? '' : 'S'}`;
+  if (count) count.textContent = `${visible} / ${cards.length} RECIPE${cards.length === 1 ? '' : 'S'}`;
   const empty = document.getElementById('productionFilterEmpty');
   if (empty) empty.hidden = visible > 0 || cards.length === 0;
 }
@@ -324,10 +324,10 @@ function ensureProductionModuleTools() {
     toolbar = document.createElement('div');
     toolbar.id = 'productionModuleTools';
     toolbar.className = 'production-module-tools';
-    toolbar.setAttribute('aria-label', 'Production module filters');
+    toolbar.setAttribute('aria-label', 'Production recipe filters');
     toolbar.innerHTML = `
       <div class="production-filter-row">
-        <div class="production-filter-segments" role="group" aria-label="Filter production modules by readiness">
+        <div class="production-filter-segments" role="group" aria-label="Filter production recipes by input coverage">
           <button type="button" class="active" data-production-filter="all" aria-pressed="true">All <span class="production-filter-badge">–</span></button>
           <button type="button" data-production-filter="critical" aria-pressed="false">Blocked <span class="production-filter-badge">–</span></button>
           <button type="button" data-production-filter="low" aria-pressed="false">Low <span class="production-filter-badge">–</span></button>
@@ -335,12 +335,12 @@ function ensureProductionModuleTools() {
           <button type="button" data-production-filter="waiting" aria-pressed="false">Unknown <span class="production-filter-badge">–</span></button>
         </div>
         <label class="production-module-search">
-          <span class="visually-hidden">Search production modules</span>
-          <input id="productionModuleSearch" type="search" autocomplete="off" placeholder="SEARCH PRODUCT…" aria-label="Search production modules">
+          <span class="visually-hidden">Search production recipes</span>
+          <input id="productionModuleSearch" type="search" autocomplete="off" placeholder="SEARCH PRODUCT…" aria-label="Search production recipes">
         </label>
-        <span class="production-module-count" id="productionModuleCount" aria-live="polite">0 MODULES</span>
+        <span class="production-module-count" id="productionModuleCount" aria-live="polite">0 RECIPES</span>
       </div>
-      <div class="production-filter-empty" id="productionFilterEmpty" hidden>NO MODULES MATCH THIS FILTER</div>`;
+      <div class="production-filter-empty" id="productionFilterEmpty" hidden>NO RECIPES MATCH THIS FILTER</div>`;
     els.productionGrid.insertAdjacentElement('beforebegin', toolbar);
   }
   if (toolbar.dataset.bound !== 'true') {
@@ -359,13 +359,16 @@ function ensureProductionModuleTools() {
   if (els.productionGrid.dataset.cardDetailsBound !== 'true') {
     els.productionGrid.dataset.cardDetailsBound = 'true';
     els.productionGrid.addEventListener('change', event => {
-      if (!event.target.matches('[data-production-mox]')) return;
-      if (!window.RHWV4.production.selectMoxRecipe(event.target.value)) {
+      const kind = event.target.matches('[data-production-mox]') ? 'mox'
+        : event.target.matches('[data-production-hydro]') ? 'hydro' : null;
+      if (!kind) return;
+      const select = kind === 'mox' ? window.RHWV4.production.selectMoxRecipe : window.RHWV4.production.selectHydroRecipe;
+      if (!select(event.target.value)) {
         window.RHWV4.notify?.('Recipe selection could not be saved on this device.', 'warn');
       }
       renderAll();
       window.RHWV4.requestUiUpdate?.();
-      els.productionGrid.querySelector('[data-production-mox]')?.focus({ preventScroll: true });
+      els.productionGrid.querySelector(`[data-production-${kind}]`)?.focus({ preventScroll: true });
     });
     els.productionGrid.addEventListener('click', event => {
       const button = event.target.closest('.production-card-toggle');
@@ -389,6 +392,7 @@ function renderProductionModules() {
   }
   const materialFocus = document.activeElement?.closest?.('.production-card-toggle')?.closest('.production-card')?.dataset.productionRecipe;
   const moxFocus = document.activeElement?.matches?.('[data-production-mox]');
+  const hydroFocus = document.activeElement?.matches?.('[data-production-hydro]');
   ensureProductionModuleTools();
   if (!app.operationsCore?.state.catalog) {
     els.productionGrid.innerHTML = '<div class="feature-empty production-empty">PRODUCTION RECIPES UNAVAILABLE<small>CAPACITY REQUIRES THE VERIFIED RECIPE CATALOG</small></div>';
@@ -397,15 +401,20 @@ function renderProductionModules() {
   }
 
   const stockAvailable = hasVerifiedTelemetry();
-  const exportProducts = new Set(DASHBOARD_CONFIG.exportOrder.map(keyFromName));
   const groups = [
     { key: 'exports', title: 'Export products', cards: [] },
-    { key: 'internal', title: 'Internal materials', cards: [] }
+    { key: 'smelter', title: 'Smelter', note: 'One refinery · choose between Niobium, Gold and Silver. Each recipe uses the same stock.', cards: [] },
+    { key: 'support', title: 'Base production', cards: [] }
   ];
   const renderCard = module => {
     const recipe = model.requirements(module);
-    const variant = module.product === 'MOX' ? `<label class="production-variant"><span class="visually-hidden">MOX recipe</span><select data-production-mox aria-label="MOX recipe" title="MOX recipe: Basic uses Toxic Waste; Advanced also uses Uranium">${model.moxRecipes.map(option => `<option value="${option.recipeId}"${option.recipeId === module.recipeId ? ' selected' : ''}>${option.shortLabel}</option>`).join('')}</select></label>` : '';
-    if (!recipe) return `<article class="production-card waiting production-unavailable" data-production-recipe="${escapeHTML(module.recipeId)}" data-production-state="waiting" data-production-product="${escapeHTML(normalize(module.product))}"><div class="production-card-head"><h4 class="production-title">${escapeHTML(module.product)}</h4>${variant}</div><p>Recipe unavailable</p></article>`;
+    const label = module.label || module.product;
+    const searchText = escapeHTML(normalize(`${label} ${module.product}`));
+    const kind = module.product === 'MOX' ? 'mox' : module.product === 'Food Rations' ? 'hydro' : null;
+    const options = kind === 'mox' ? model.moxRecipes : kind === 'hydro' ? model.hydroRecipes : [];
+    const variant = kind ? `<label class="production-variant"><span class="visually-hidden">${escapeHTML(label)} recipe</span><select data-production-${kind} aria-label="${escapeHTML(label)} recipe">${options.map(option => `<option value="${escapeHTML(option.recipeId)}"${option.recipeId === module.recipeId ? ' selected' : ''}>${escapeHTML(option.shortLabel)}</option>`).join('')}</select></label>` : '';
+    const planned = module.planned ? '<span class="production-planned">Planned module</span>' : '';
+    if (!recipe) return `<article class="production-card waiting production-unavailable" data-production-recipe="${escapeHTML(module.recipeId)}" data-production-state="waiting" data-production-product="${escapeHTML(normalize(module.product))}" data-production-search="${searchText}"><div class="production-card-head"><h4 class="production-title">${escapeHTML(label)}</h4><div class="production-card-meta">${planned}${variant}</div></div><p>Recipe unavailable</p></article>`;
     const analysis = analyzeRecipe(recipe, stockAvailable);
     const cycle = window.RHWV4.production.cycleSeconds(recipe.recipeId);
     const runtime = analysis.possibleCycles === null || cycle === null ? null : analysis.possibleCycles * cycle;
@@ -465,14 +474,16 @@ function renderProductionModules() {
     const materialId = `production-materials-${recipe.recipeId}`;
     const inputStatus = { ok: 'Ready', low: 'Low coverage', critical: 'No full batch', waiting: 'Stock unknown' }[analysis.cardState];
 
-    return `<article class="production-card production-row ${analysis.cardState} production-card-collapsed" aria-labelledby="${titleId}" data-production-recipe="${escapeHTML(recipe.recipeId)}" data-production-state="${analysis.cardState}" data-production-product="${productKey}">
+    return `<article class="production-card production-row ${analysis.cardState} production-card-collapsed${module.planned ? ' production-planned-card' : ''}" aria-labelledby="${titleId}" data-production-recipe="${escapeHTML(recipe.recipeId)}" data-production-state="${analysis.cardState}" data-production-product="${productKey}" data-production-search="${searchText}">
               <div class="production-card-head">
-                <h4 class="production-title" id="${titleId}">${productName}</h4>
+                <h4 class="production-title" id="${titleId}">${escapeHTML(label)}</h4>
                 <div class="production-card-meta">
+                  ${planned}
                   ${variant}
                   <span class="module-state ${analysis.cardState}" title="Standalone input coverage, before competition or incoming production">${inputStatus}</span>
                 </div>
               </div>
+              ${module.planned ? '<p class="production-plan-note">Food Rations · recipe planning for the new Hydro Bay.</p>' : ''}
               <div class="production-stats">
                 <div class="production-stat production-capacity rhw-key-metric" role="group" aria-label="From materials: ${number(analysis.possibleOutput)} additional units${batchCoverage ? ` across ${batchCoverage}` : ''}" title="Additional units covered by current materials; prerequisites and module activity are not checked">
                   <small class="rhw-key-metric-label">From materials</small><div class="production-stat-value">
@@ -493,7 +504,7 @@ function renderProductionModules() {
               </div>
               <div class="production-card-actions"><button type="button" class="production-card-toggle" aria-label="Show details for ${productName}" aria-controls="rhwItemDetails" aria-expanded="false"><span>DETAILS</span></button></div>
               <div class="production-materials" id="${escapeHTML(materialId)}" hidden>
-              <div class="footnote production-batch-time">${number(recipe.output)} / BATCH <span class="production-cycle-time">${cycle === null ? 'CYCLE TIME UNKNOWN' : `~${productionDuration(cycle)} / CYCLE`}</span></div>
+              <div class="footnote production-batch-time">${number(recipe.output)} / BATCH <span class="production-cycle-time">${cycle === null ? 'CYCLE TIME UNKNOWN' : `~${productionDuration(cycle)} / CYCLE · REFERENCE`}</span></div>
               <div class="production-coverage-summary"><span>INPUT DETAILS</span><strong>MATERIAL CYCLES ${number(analysis.possibleCycles)} · OUTPUT ${number(analysis.possibleOutput)}</strong><small>Materials only; prerequisites and module activity are not checked. Other modules may use the same stock.</small></div>
               <span class="production-runtime">${runtime === null ? 'TIME UNKNOWN' : `~${productionDuration(runtime)}`} · AT REFERENCE CYCLE TIME</span>
               ${analysis.possibleCycles === null ? '<div class="production-stock-note">INPUT STOCK UNKNOWN</div>' : ''}
@@ -508,15 +519,16 @@ function renderProductionModules() {
             </article>`;
   };
   model.modules().forEach(module => {
-    const group = exportProducts.has(keyFromName(module.product)) ? groups[0] : groups[1];
+    const group = groups.find(entry => entry.key === module.group) || groups[2];
     group.cards.push(renderCard(module));
   });
-  els.productionGrid.innerHTML = groups.map(({ key, title, cards }) => `<section class="production-group" data-production-group="${key}" aria-labelledby="production-group-${key}">
-    <h3 id="production-group-${key}">${title}</h3><div class="production-group-cards">${cards.join('')}</div>
+  els.productionGrid.innerHTML = groups.map(({ key, title, note, cards }) => `<section class="production-group" data-production-group="${key}" aria-labelledby="production-group-${key}">
+    <h3 id="production-group-${key}">${title}</h3>${note ? `<p class="production-group-note">${escapeHTML(note)}</p>` : ''}<div class="production-group-cards">${cards.join('')}</div>
   </section>`).join('');
   if (materialFocus) [...els.productionGrid.querySelectorAll('.production-card')]
     .find(card => card.dataset.productionRecipe === materialFocus)?.querySelector('.production-card-toggle')?.focus({ preventScroll: true });
   if (moxFocus) els.productionGrid.querySelector('[data-production-mox]')?.focus({ preventScroll: true });
+  if (hydroFocus) els.productionGrid.querySelector('[data-production-hydro]')?.focus({ preventScroll: true });
   applyProductionModuleFilters();
   window.RHWRuntime?.rendered('production');
   window.RHWV4.itemDetails?.refresh();
