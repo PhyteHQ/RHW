@@ -3357,12 +3357,87 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return saved ? { ...saved, source: 'Saved on this device' } : null;
   }
 
+  // Finite, isolated production forecast. Only reported input stock, full
+  // batches and confirmed/saved headcounts are used. No future deliveries,
+  // upstream production or unreported in-progress batches are credited.
+  function supplyForecast(name, headcount, snapshot = telemetrySnapshot()) {
+    const key = keyFromName(name);
+    if (!['basic alloy', 'food rations'].includes(key)) return null;
+    const demand = key === 'basic alloy' ? DASHBOARD_CONFIG.maintenanceDailyReference[key]
+      : headcount?.unitsPerDay ?? null;
+    const stock = snapshot.available ? record(name).stock : null;
+    const module = app.production?.modules().find(entry => keyFromName(entry.product) === key);
+    const recipe = module && app.production.requirements(module);
+    const cycleSeconds = recipe ? app.production.cycleSeconds(recipe.recipeId) : null;
+    const stockDays = demand > 0 && stock !== null ? stock / demand : null;
+    const ingredients = recipe?.ingredients.map(([ingredient, required]) => {
+      const alternatives = recipe.inputOptions?.[ingredient] || [ingredient];
+      const parts = alternatives.map(record);
+      // Match the existing production model: missing alternatives do not
+      // invalidate a reported usable alternative; malformed reported stock does.
+      const known = snapshot.available && parts.some(part => part.stock !== null)
+        && parts.every(part => !part.item || part.item.missing || part.stock !== null);
+      const available = known ? parts.reduce((sum, part) => sum + (part.stock ?? 0), 0) : null;
+      return { name: ingredient, alternatives, required, stock: available,
+        batches: available === null || !(required > 0) ? null : Math.floor(available / required) };
+    }) || [];
+    const materialBatches = ingredients.some(part => part.batches === 0) ? 0
+      : ingredients.length && ingredients.every(part => part.batches !== null)
+        ? Math.min(...ingredients.map(part => part.batches)) : null;
+    const staffing = recipe?.prerequisites.map(([prerequisite, required]) => {
+      const staffKey = keyFromName(prerequisite);
+      const available = staffKey === 'crew'
+        ? (snapshot.available ? reportedHeadcount('commodity_crew', 'crew') : null) ?? headcount?.crew ?? null
+        : staffKey === 'scientists'
+          ? (snapshot.available ? reportedHeadcount('commodity_scientists', 'scientists') : null) ?? headcount?.scientists ?? null
+          : snapshot.available ? record(prerequisite).stock : null;
+      return { name: prerequisite, required, stock: available };
+    }) || [];
+    const staffState = !recipe ? 'unknown' : staffing.some(part => part.stock !== null && part.stock < part.required) ? 'short'
+      : staffing.some(part => part.stock === null) ? 'unknown' : 'ready';
+    const batches = materialBatches === 0 || staffState === 'short' ? 0
+      : staffState === 'ready' ? materialBatches : null;
+    const materialOutput = materialBatches === null || !recipe ? null : materialBatches * recipe.output;
+    const possibleOutput = batches === null || !recipe ? null : batches * recipe.output;
+    const nominalPerDay = recipe && cycleSeconds > 0 ? recipe.output * 86400 / cycleSeconds : null;
+    // A reference daily rate, limited by total remaining full batches. This
+    // deliberately describes an average, not the exact first day's completions.
+    const dailyOutput = possibleOutput === 0 ? 0
+      : possibleOutput !== null && nominalPerDay !== null ? Math.min(possibleOutput, nominalPerDay) : null;
+    const coveragePercent = demand > 0 && dailyOutput !== null ? dailyOutput / demand * 100 : null;
+    let reachableBatches = null, projectedDays = null, firstGap = false;
+    if (stockDays !== null && batches === 0) {
+      reachableBatches = 0; projectedDays = stockDays;
+    } else if (stockDays !== null && batches !== null && cycleSeconds > 0) {
+      // Before completion k the stock must cover k cycles of consumption
+      // with only k-1 earlier outputs. Stop at the first supply interruption.
+      const consumedPerCycle = demand * cycleSeconds / 86400;
+      const epsilon = 1e-8;
+      if (stock + epsilon < consumedPerCycle) reachableBatches = 0;
+      else if (consumedPerCycle <= recipe.output) reachableBatches = batches;
+      else reachableBatches = Math.min(batches, Math.max(0,
+        Math.floor((stock - recipe.output + epsilon) / (consumedPerCycle - recipe.output))));
+      firstGap = reachableBatches < batches;
+      projectedDays = (stock + reachableBatches * recipe.output) / demand;
+    }
+    const reason = !recipe ? 'Recipe unknown'
+      : batches === 0 ? staffState === 'short' ? 'Staff below recipe requirement' : 'No full input batch'
+      : materialBatches === null ? 'Input stock unknown' : staffState === 'unknown' ? 'Staffing unknown'
+      : !(cycleSeconds > 0) ? 'Reference time unknown' : !(demand > 0) ? 'Daily demand unknown or zero'
+      : stock === null ? 'Output stock unknown' : 'With current inputs if running';
+    return { product: name, recipeId: module?.recipeId, demand, stock, stockDays, ingredients, staffing, staffState,
+      materialBatches, materialOutput, batches, possibleOutput, cycleSeconds, nominalPerDay, dailyOutput,
+      coveragePercent, reachableBatches, projectedDays, firstGap, reason,
+      source: key === 'basic alloy' ? 'Configured Basic Alloy upkeep reference' : headcount?.source ?? 'Population unknown',
+      stale: !!snapshot.stale, planned: !!module?.planned };
+  }
+
   function savePopulation(crew, scientists) {
     if (!populationCounts(crew, scientists)) return 'invalid';
     return app.store.set(populationKey, { crew, scientists }) ? 'saved' : 'unavailable';
   }
 
-  app.inventoryModel = { definition, record, reserve, input, moxFeedstock, ships, population, savedPopulation, savePopulation };
+  app.inventoryModel = { definition, record, reserve, input, moxFeedstock, ships, population, savedPopulation, savePopulation, supplyForecast };
 })();
 
 ;
@@ -3422,6 +3497,27 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return dialog;
   }
 
+  function finiteSupplyContent(module, snapshot) {
+    const forecast = app.inventoryModel.supplyForecast(module.product, app.inventoryModel.population(snapshot), snapshot);
+    if (!forecast) return '';
+    const fmt = value => Number.isFinite(value) ? runwayDays.format(value) : 'Unknown';
+    const days = value => Number.isFinite(value) ? `~${fmt(value)} days` : 'Unknown';
+    const status = forecast.firstGap ? 'Stock runs out before all material-backed batches finish.' : forecast.reason;
+    return `<section class="finite-supply-detail" aria-label="Supply coverage from current stock">
+      <h3>Current supply coverage</h3>
+      <dl>
+        <div><dt>Daily consumption</dt><dd>${number(forecast.demand)}</dd></div>
+        <div><dt>Stock only</dt><dd>${days(forecast.stockDays)}</dd></div>
+        <div><dt>Full batches from materials</dt><dd data-finite-batches>${number(forecast.materialBatches)}</dd></div>
+        <div><dt>Output from materials</dt><dd data-finite-output>${number(forecast.materialOutput)}</dd></div>
+        <div><dt>Daily output · stock-limited reference</dt><dd>${fmt(forecast.dailyOutput)}</dd></div>
+        <div><dt>Daily demand covered · reference</dt><dd>${Number.isFinite(forecast.coveragePercent) ? fmt(forecast.coveragePercent) + '%' : 'Unknown'}</dd></div>
+        <div><dt>Runway with inputs if running</dt><dd data-finite-runway>${days(forecast.projectedDays)}</dd></div>
+      </dl>
+      <p>${esc(status)} ${esc(forecast.source)}${forecast.stale ? ' · Cached stock.' : '.'} ${forecast.planned ? 'Hydro Bay is still marked planned. ' : ''}Assumes the selected recipe runs from now, available crew and materials are assigned to it, and output space is available. No further deliveries, other production, or shared-input use is assumed. The daily percentage is a reference average capped by stock, not an exact first-day batch count.</p>
+    </section>`;
+  }
+
   // Operational stock belongs to Overview; prospective Hydro economics belong
   // to the selected production recipe and use the exact same reference model.
   function hydroPlanningContent(module, snapshot) {
@@ -3470,7 +3566,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const stock = findCommodity(module.product);
     const quantity = snapshot.available ? firstFiniteApiStockValue(stock, ['quantity', 'amount', 'stock']) : null;
     const body = card?.querySelector('.production-materials')?.innerHTML || '<p class="rhw-detail-empty">Material coverage is unknown until verified stock and this recipe are available.</p>';
-    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}${kind === 'hydro' ? hydroPlanningContent(module, snapshot) : ''}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
+    return `<div class="rhw-item-detail-title"><small>${snapshot.stale ? 'CACHED STOCK' : snapshot.available ? 'CURRENT STOCK' : 'STOCK UNKNOWN'}</small><h2 id="rhwItemDetailTitle">${esc(label)}</h2><strong>${number(quantity)} <small>${module.product === 'Food Rations' ? 'FOOD RATIONS IN STOCK' : 'IN STOCK'}</small></strong></div>${module.planned ? '<p class="production-plan-note">Planned module · input coverage and reference timing for the new Hydro Bay.</p>' : ''}${variant}${finiteSupplyContent(module, snapshot)}${kind === 'hydro' ? hydroPlanningContent(module, snapshot) : ''}<div class="rhw-item-detail-materials">${body}</div>${batch ? `<button type="button" class="rhw-detail-calculator" data-detail-calculator="${esc(module.product)}">OPEN IN CALCULATOR ↗</button>` : ''}`;
   }
 
   function materialContent() {
