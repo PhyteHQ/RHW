@@ -21,7 +21,7 @@ jobs:
           node scripts/test_production_plan.js
           node scripts/test_audit_regressions.js
           node scripts/test_overview_priorities.js
-      - name: Verify responsive supply coverage and cold start
+      - name: Verify responsive supply coverage and separate detail sections
         run: |
           python3 -m pip install --disable-pip-version-check --quiet websocket-client==1.8.0
           python3 scripts/smoke_v40.py

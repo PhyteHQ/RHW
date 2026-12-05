@@ -576,7 +576,7 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-lis
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>button { font-size:14px; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>small { font-size:12px; }
 /* Hydro planning lives inside recipe details, never the stock overview. */
-.hydro-planning { display:grid;min-width:0;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
+.hydro-planning, .finite-supply-detail { display:grid;min-width:0;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
 .hydro-planning-metrics { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
 .hydro-planning-metrics>div { display:grid;align-content:start;gap:5px;min-width:0; }
 .hydro-planning-metrics small { color:var(--muted);font:13px/1.4 var(--font-main); }

@@ -58,7 +58,7 @@
     const fmt = value => Number.isFinite(value) ? runwayDays.format(value) : 'Unknown';
     const days = value => Number.isFinite(value) ? `~${fmt(value)} days` : 'Unknown';
     const status = forecast.firstGap ? 'Stock runs out before all material-backed batches finish.' : forecast.reason;
-    return `<section class="hydro-planning finite-supply-detail" aria-label="Supply coverage from current stock">
+    return `<section class="finite-supply-detail" aria-label="Supply coverage from current stock">
       <h3>Current supply coverage</h3>
       <dl>
         <div><dt>Daily consumption</dt><dd>${number(forecast.demand)}</dd></div>
