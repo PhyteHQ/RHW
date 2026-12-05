@@ -90,6 +90,19 @@ def main():
         })()""")
         assert base.ev(cdp, f"""rhwPopulationStatus.textContent.includes('saved on this device') &&
           {reported_population}"""), 'Reported counts take precedence over saved fallback'
+        assert base.ev(cdp, """(()=>{const row=maintenanceList.querySelector('[data-supply-product="food rations"]');
+          return row.querySelector('[data-supply-percent]').textContent==='51,7%'
+            && row.querySelector('[data-supply-runway]').textContent==='~6,3d'
+            && !!row.closest('li').querySelector('.stock-capacity');})()"""), 'Top food coverage uses current four full batches'
+        # Real reported headcounts must override the saved fallback immediately.
+        base.ev(cdp, """(()=>{window.forecastTestItems=JSON.stringify(items);
+          items.find(n=>n.name==='Crew').quantity=2200;items.find(n=>n.name==='Scientists').quantity=300;
+          items.find(n=>n.name==='Water').quantity=10000;items.find(n=>n.name==='Fertilizers').quantity=1000;
+          rebuildItemCaches();renderAll();return true;})()""")
+        assert base.ev(cdp, """maintenanceList.querySelector('[data-supply-product="food rations"] [data-supply-percent]').textContent==='98,2%'""")
+        base.ev(cdp, """(()=>{items.find(n=>n.name==='Crew').quantity=2100;renderOverview();return true;})()""")
+        assert base.ev(cdp, """maintenanceList.querySelector('[data-supply-product="food rations"] [data-supply-percent]').textContent==='102,3%' && rhwPopulationCoverage.textContent.includes('4.800 Food Rations')""")
+        base.ev(cdp, """(()=>{items=JSON.parse(window.forecastTestItems);rebuildItemCaches();renderAll();return true;})()""")
         base.ev(cdp, """(()=>{items=items.filter(item=>item.name!=='Scientists');renderOverview();return true;})()""")
         assert base.ev(cdp, """rhwPopulationTotal.textContent==='1.200 · Saved on this device' &&
           rhwPopulationCoverage.textContent.includes('2.400 Consumer Goods') &&
@@ -164,7 +177,7 @@ def main():
             && plan.querySelector('[data-hydro-food-per-day]').textContent==='~4.909,1'
             && plan.querySelector('[data-hydro-food-demand]').textContent==='2.400'
             && plan.textContent.includes('$5 / unit') && plan.textContent.includes('Food still to buy / day')
-            && plan.querySelector('[data-hydro-fertilizer]') && !!plan.querySelector('[data-detail-hydro-estimate]');})()"""), 'All Hydro planning is available in recipe details'
+            && plan.querySelector('[data-hydro-fertilizer]') && !!plan.querySelector('[data-detail-hydro-estimate]') && dialog.querySelector('[data-finite-output]').textContent==='3.000';})()"""), 'All Hydro planning is available in recipe details'
         base.ev(cdp, "(()=>{rhwItemDetails.querySelector('[data-detail-hydro-estimate]').open=true;const s=rhwItemDetails.querySelector('[data-detail-hydro]');s.value='recipe_fow_basic';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         assert base.ev(cdp, """(()=>{const row=baseProductionList.querySelector('.overview-hydro-card'),plan=rhwItemDetails.querySelector('.hydro-planning');
           return row.dataset.inventoryRecipe==='recipe_fow_basic'&&!row.querySelector('[data-input-name=Fertilizers],select,details')

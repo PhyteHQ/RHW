@@ -2351,7 +2351,7 @@ function renderOverviewTelemetryState(message, state = 'low') {
   });
 }
 
-function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '' }) {
+function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '' }) {
   const reference = overviewStockReference(item, role);
   const modules = globalThis.RHWV4?.production?.modules?.() || DASHBOARD_CONFIG.productionModules;
   const recipeId = !pooledStock && modules.find(module => keyFromName(module.product) === keyFromName(name))?.recipeId;
@@ -2370,6 +2370,7 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
             </div>
             ${breakdown}
             ${renderStockCapacity(capacityItem, state)}
+            ${forecast}
             ${role === 'reserve' && input ? `<div class="inventory-reserve-inputs">${input}</div>` : input}
           </li>`;
 }
@@ -2437,6 +2438,23 @@ function maintenanceRunway(item, stock, population) {
   };
 }
 
+function supplyForecastMarkup(forecast) {
+  if (!forecast) return '';
+  const percent = forecast.coveragePercent;
+  const known = Number.isFinite(percent);
+  const tone = !known ? 'waiting' : percent >= 100 ? 'ok' : 'low';
+  const days = Number.isFinite(forecast.projectedDays) ? `~${runwayDays.format(forecast.projectedDays)}d` : '–';
+  const rate = known ? `${runwayDays.format(percent)}%` : '–';
+  const hint = `${forecast.reason}. ${number(forecast.possibleOutput)} additional units from current full input batches. Daily reference output is capped by available inputs; runway stops at the first supply gap. Requires the module to run, shared inputs to be allocated, and enough free output space. ${forecast.source}${forecast.stale ? ' · Cached stock' : ''}.`;
+  return `<div class="facility-supply-projection" data-supply-product="${escapeHTML(keyFromName(forecast.product))}" data-supply-state="${tone}" title="${escapeHTML(hint)}">
+      <span class="facility-supply-projected"><small>If running</small><strong data-supply-runway>${days}</strong></span>
+      <span class="facility-supply-daily" aria-label="${escapeHTML(known ? rate + ' daily reference demand coverage' : 'Daily coverage unknown')}">
+        <span class="facility-supply-ring" aria-hidden="true" style="--supply-cover:${known ? Math.min(100, Math.max(0, percent)) : 0}%"></span>
+        <span><strong data-supply-percent>${rate}</strong><small> /day ref.</small></span>
+      </span>
+    </div>`;
+}
+
 function renderList(target, list, emptyText, roleOverride = null, population = null) {
   if (!target) return;
   if (!list.length) {
@@ -2448,9 +2466,12 @@ function renderList(target, list, emptyText, roleOverride = null, population = n
     const stock = item.missing ? null : firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
     const state = stock === null ? 'waiting' : stateForRole(item, role);
     const coverage = role === 'maintenance' && stock !== null ? maintenanceRunway(item, stock, population) : null;
+    const forecast = role === 'maintenance' ? window.RHWV4?.inventoryModel?.supplyForecast?.(displayName(item), population) : null;
     return renderOverviewRow({
       state, role, name: displayName(item), item, quantityValue: stock,
-      detail: overviewDetail(item, state, role), ...coverage
+      detail: overviewDetail(item, state, role), ...coverage,
+      ...(forecast && coverage && stock !== null && forecast.stockDays !== null ? { detail: `${coverage.detail} stock` } : {}),
+      forecast: supplyForecastMarkup(forecast)
     });
   }).join('');
 }

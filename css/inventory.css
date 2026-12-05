@@ -576,7 +576,7 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-lis
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>button { font-size:14px; }
 html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-production-list .inventory-input-row>small { font-size:12px; }
 /* Hydro planning lives inside recipe details, never the stock overview. */
-.hydro-planning { display:grid;min-width:0;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
+.hydro-planning, .finite-supply-detail { display:grid;min-width:0;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);background:var(--surface-input); }
 .hydro-planning-metrics { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
 .hydro-planning-metrics>div { display:grid;align-content:start;gap:5px;min-width:0; }
 .hydro-planning-metrics small { color:var(--muted);font:13px/1.4 var(--font-main); }
@@ -641,6 +641,29 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-next .command-
 #inventoryStatusPanel .overview-stock-row>.stock-capacity { grid-column:1/-1; }
 #inventoryStatusPanel :is(#reserveList,.overview-production-list)>li>.stock-capacity { margin-block:4px 2px; }
 #commandBriefing #maintenanceList .stock-capacity { grid-column:1;grid-row:5;margin-block:5px 2px; }
+/* Reference production is separate from the verified stock-only runway. */
+#commandBriefing #maintenanceList .facility-supply-projection {
+  grid-column:1;grid-row:6;display:grid;min-width:0;gap:3px;
+  padding-top:5px;margin-top:3px;border-top:1px solid var(--line);
+  font:11px/1.35 var(--font-main);color:var(--muted);
+  --supply-ink:var(--gold);
+}
+.facility-supply-projection[data-supply-state="ok"] { --supply-ink:var(--good) !important; }
+.facility-supply-projection[data-supply-state="waiting"] { --supply-ink:var(--muted) !important; }
+.facility-supply-projected { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:1px 5px;min-width:0; }
+.facility-supply-projected small,.facility-supply-daily small { font:inherit; }
+.facility-supply-projected strong { color:var(--text);font:500 13px/1.3 var(--font-tech);white-space:nowrap; }
+.facility-supply-daily { display:flex;align-items:center;gap:5px;min-width:0;color:var(--supply-ink); }
+.facility-supply-daily>span:last-child { min-width:0;overflow-wrap:anywhere; }
+.facility-supply-daily strong { font:600 13px/1.3 var(--font-tech);font-variant-numeric:tabular-nums;white-space:nowrap; }
+.facility-supply-ring { flex:none;width:12px;height:12px;border-radius:50%;position:relative;background:conic-gradient(var(--supply-ink) var(--supply-cover),var(--line) 0); }
+.facility-supply-ring::after { content:"";position:absolute;inset:3px;border-radius:50%;background:var(--surface-input); }
+.finite-supply-detail h3 { margin:0;color:var(--gold);font:600 14px/1.4 var(--font-main); }
+.finite-supply-detail dl { display:grid;gap:7px;margin:0;font:13px/1.4 var(--font-main); }
+.finite-supply-detail dl>div { display:flex;justify-content:space-between;gap:8px; }
+.finite-supply-detail dt { color:var(--muted); }
+.finite-supply-detail dd { margin:0;color:var(--text);text-align:right;font-variant-numeric:tabular-nums; }
+.finite-supply-detail p { margin:0;color:var(--muted);font:12px/1.5 var(--font-main); }
 #dataTable .manifest-stock .stock-capacity { min-width:76px;margin-block-start:4px; }
 
 .facility-population { border-top:1px solid var(--line); }
