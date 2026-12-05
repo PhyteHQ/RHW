@@ -277,4 +277,49 @@ async function checkEarlierSnapshot() {
   assert.equal(api.rows.find(row => row.itemKey === moxId).missingSource, 'Awaiting NPC market', 'The previous subset does not prove sellers are absent');
 }
 
-checkEarlierSnapshot().catch(error => { console.error(error); process.exitCode = 1; });
+async function checkPublishedMarket() {
+  const archivedAt = new Date(now - 3600000).toISOString();
+  const archive = { schema: 1, fetchedAt: archivedAt,
+    manifest: [{ name: 'RHW Hull Parts', nickname: hullId }, { name: 'MOX', nickname: moxId }],
+    bases: [source] };
+  ctx.rhwBase = null;
+  telemetry.available = false;
+  api.state.marketCache = { routes: [] };
+  ctx.AbortController = AbortController;
+  ctx.fetch = async () => { throw new Error('NPC market offline'); };
+  ctx.fetchJsonWithTimeout = async url => {
+    assert.match(url, /stock-history\/months\/price-check\.json$/);
+    return archive;
+  };
+  await api.refresh();
+  assert.equal(api.state.marketLabel, 'CACHED MARKET');
+  assert.match(api.state.marketDetail, /GITHUB SNAPSHOT/);
+  assert.equal(savedMarket.fetchedAt, archivedAt);
+  assert.equal(savedMarket.manifestAt, archivedAt);
+  assert.equal(api.rows.length, 2);
+  const mox = api.rows.find(row => row.itemKey === moxId);
+  assert.equal(mox.live, 120);
+  assert.equal(mox.fresh, false);
+  assert.equal(mox.payout, null);
+  assert.equal(mox.purchaseLimit, null);
+
+  ctx.fetchJsonWithTimeout = async () => ({ ...archive, fetchedAt: new Date(now).toISOString(), bases: [] });
+  await api.refresh();
+  assert.equal(api.state.marketCache.fetchedAt, archivedAt, 'A broken archive cannot overwrite known prices');
+
+  ctx.rhwBase = { shop_items: shop };
+  telemetry.available = true;
+  ctx.fetch = async () => ({ ok: true, json: async () => [thames] });
+  await api.refresh();
+  assert.equal(api.state.marketLabel, 'NPC MARKET LIVE');
+  assert.equal(api.rows.find(row => row.itemKey === hullId).live, 310);
+  assert.equal(api.rows.find(row => row.itemKey === hullId).fresh, true);
+  assert.ok(api.rows.length > 2, 'The reported manifest wins when telemetry returns');
+  ctx.fetch = async () => { throw new Error('NPC market offline again'); };
+  ctx.fetchJsonWithTimeout = async () => archive;
+  await api.refresh();
+  assert.equal(api.rows.find(row => row.itemKey === hullId).live, 310, 'An older archive cannot replace a newer browser quote');
+  console.log('Price Check fallback passed: empty browser, dated public offers, no invented RHW figures, recovery and last-good retention');
+}
+
+checkEarlierSnapshot().then(checkPublishedMarket).catch(error => { console.error(error); process.exitCode = 1; });

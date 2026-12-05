@@ -33,9 +33,15 @@
       heading.id = 'rhwPageHeading';
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
-      heading.innerHTML = '<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>';
+      heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+      heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
+        app.command.activateInventoryView('history');
+        document.getElementById('inventoryHistoryTab')?.focus();
+      });
       root.prepend(heading);
     }
+    heading.querySelector('#overviewHistoryShortcut').hidden = route !== 'command/inventory' || app.state.inventoryView !== 'status';
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {
@@ -44,6 +50,7 @@
   }
   app.presentation = { sync, applySurfaces };
   app.lifecycle.on('shell:ready', 'page-presentation', 90, sync);
+  app.lifecycle.on('inventory:view', 'page-presentation', 90, sync);
   app.onRender('workspace', () => requestAnimationFrame(sync));
   app.onUiUpdate(sync);
 })();

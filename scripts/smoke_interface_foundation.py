@@ -170,6 +170,9 @@ def main():
             return write.call(this, key, value);
           };
           window.fetch = (input, options) => {
+            if (String(input?.url || input).endsWith('/stock-history/months/price-check.json')) {
+              return Promise.resolve(new Response(null, {status: 404}));
+            }
             if (String(input?.url || input).includes('darkstat.dd84ai.com/api/pobs')) {
               // Use real transport so the offline check cannot receive an
               // in-memory fixture when a new document resets navigator.onLine.
@@ -265,7 +268,13 @@ def main():
                 for(let i=0;i<60&&find('refresh').disabled;i++)await new Promise(r=>setTimeout(r,25));
                 return !find('refresh').disabled;
               };
-              tab.click();await settle();
+              const shortcut=document.getElementById('overviewHistoryShortcut'),heading=document.getElementById('rhwPageHeading');
+              window.scrollTo({top:0,behavior:'instant'});
+              const bounds=shortcut.getBoundingClientRect();
+              const shortcutVisible=!shortcut.hidden&&heading.contains(shortcut)&&bounds.height>=44&&bounds.bottom<=innerHeight
+                &&bounds.top<document.getElementById('commandBriefing').getBoundingClientRect().top;
+              shortcut.click();await settle();
+              const shortcutOpened=shortcut.hidden&&document.activeElement===tab&&tab.getAttribute('aria-selected')==='true';
               const group=find('group');
               const selectGroup=value=>{group.value=value;group.dispatchEvent(new Event('change',{bubbles:true}));};
               const item=value=>{const el=find('item');el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
@@ -313,7 +322,7 @@ def main():
               const retained=text('status').includes('Archive unavailable')&&text('last')==='5';
               window.__rhwRejectHistory=false;find('refresh').click();await settle();
               document.getElementById('inventoryStatusTab').click();
-              return {week,month,daily,halfYear,year,lifetime,imports,exports,exportAll,allCount,searchWorks,openWorks,comparison,removable,personnel,shipyard,reserves,byproducts,active,chart,fits,retained,returned:panel.hidden};
+              return {week,month,daily,halfYear,year,lifetime,imports,exports,exportAll,allCount,searchWorks,openWorks,comparison,removable,personnel,shipyard,reserves,byproducts,active,chart,fits,retained,shortcutVisible,shortcutOpened,returned:panel.hidden&&!shortcut.hidden};
             })()""")
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
             assert history['month'] == ['120', '0', '-120', '4 measured points'], (width, history)
@@ -321,7 +330,7 @@ def main():
             assert history['lifetime'] == ['200', '0', '-200', '6 measured points'], (width, history)
             assert history['imports'] == ['all', 'compare', 'niobium ore'] and history['exports'] == ['all', 'compare', 'reactor systems'], (width, history)
             assert history['allCount'] == 10, (width, history)
-            assert all(history[key] for key in ('active','chart','fits','retained','returned','halfYear','year','exportAll','searchWorks','openWorks','comparison','removable','personnel','shipyard','reserves','byproducts')), (width, history)
+            assert all(history[key] for key in ('active','chart','fits','retained','shortcutVisible','shortcutOpened','returned','halfYear','year','exportAll','searchWorks','openWorks','comparison','removable','personnel','shipyard','reserves','byproducts')), (width, history)
         report = []
         for width in WIDTHS:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 940 if width > 760 else 844, 'deviceScaleFactor': 1, 'mobile': width <= 760})
@@ -882,13 +891,16 @@ def main():
           const targetOnlyWinner=armor.dataset.routeKey;
           const targetOnly=!!armor.querySelector('.pricecheck-target b')&&!armor.querySelector('.pricecheck-hourly');
           item.sell_price=payout;api.render();
+          const sources=Number(priceCheckStatusGrid.children[1].querySelector('strong').textContent);
+          const stations=new Set(api.rows.map(row=>row.route.sourceNickname).filter(Boolean)).size;
           return {winner,price,cheaper,hourly,food,noSource,targetOnlyWinner,targetOnly,
-            count:priceCheckRows.rows.length,distinct:new Set([...priceCheckRows.rows].map(row=>row.dataset.commodityKey)).size};
+            count:priceCheckRows.rows.length,distinct:new Set([...priceCheckRows.rows].map(row=>row.dataset.commodityKey)).size,sources,stations};
         })()""")
         assert price_winners['winner'] == 'br01_01_base/commodity_ablativearmor' and price_winners['price'] == '$90', price_winners
         assert price_winners['cheaper'] == 80 and price_winners['hourly'].endswith('/h'), price_winners
         assert price_winners['food'] == 'br01_01_base/commodity_food' and price_winners['noSource'], price_winners
         assert price_winners['count'] == price_winners['distinct'] == PRICE_ROW_COUNT, price_winners
+        assert 0 < price_winners['sources'] == price_winners['stations'] < PRICE_SOURCE_COUNT, price_winners
         assert price_winners['targetOnlyWinner'] == price_winners['winner'] and price_winners['targetOnly'], price_winners
 
         cdp.call('Emulation.setDeviceMetricsOverride', {'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
