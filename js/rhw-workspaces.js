@@ -7299,9 +7299,15 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       heading.id = 'rhwPageHeading';
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
-      heading.innerHTML = '<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>';
+      heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+      heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
+        app.command.activateInventoryView('history');
+        document.getElementById('inventoryHistoryTab')?.focus();
+      });
       root.prepend(heading);
     }
+    heading.querySelector('#overviewHistoryShortcut').hidden = route !== 'command/inventory' || app.state.inventoryView !== 'status';
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {
@@ -7310,6 +7316,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
   app.presentation = { sync, applySurfaces };
   app.lifecycle.on('shell:ready', 'page-presentation', 90, sync);
+  app.lifecycle.on('inventory:view', 'page-presentation', 90, sync);
   app.onRender('workspace', () => requestAnimationFrame(sync));
   app.onUiUpdate(sync);
 })();
@@ -8530,6 +8537,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   if (!app || app.pricecheck) return;
 
   const MARKET_API = 'https://darkstat.dd84ai.com/api/npc_bases';
+  const PUBLISHED_MARKET = 'https://raw.githubusercontent.com/PhyteHQ/RHW/stock-history/months/price-check.json';
   const AUTO_REFRESH_MS = 300000;
   const MARKET_SCHEMA = 4;
   const DEFAULT_PROFIT_TARGET = 750000;
@@ -8559,12 +8567,13 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     hauler: 'auto'
   };
   let indexedShop, manifestIndex, scheduledScope, cacheReady = false;
+  let publishedScope;
   let tripModule, tripLoader, tripRequest, tripData, currentMapAt;
   let tripKey = '', tripError = '', nextTripAttempt = 0;
 
   const refreshTask = window.RHWRuntime.createRefreshTask({
     interval: AUTO_REFRESH_MS,
-    enabled: () => cacheReady && app.state.activeWorkspace === 'pricecheck' && manifestScope(),
+    enabled: () => cacheReady && app.state.activeWorkspace === 'pricecheck',
     run: (options = { quiet: true }) => refreshMarket(options)
   });
 
@@ -8708,8 +8717,13 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function manifestScope() {
     // The raw RHW shop is also the source of Full Manifest's reported rows.
     const shop = typeof rhwBase !== 'undefined' ? rhwBase?.shop_items : null;
-    if (!Array.isArray(shop)) return null;
+    if (!Array.isArray(shop)) return publishedScope ?? null;
     if (shop === indexedShop) return manifestIndex;
+    indexedShop = shop;
+    return manifestIndex = indexManifest(shop);
+  }
+
+  function indexManifest(shop) {
     const byId = new Map();
     const byName = new Map();
     for (const item of shop) {
@@ -8725,8 +8739,14 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const goods = [...byId.values(), ...names.map(([, item]) => item)]
       .filter(item => item.category === 'commodity' || itemId(item.nickname).startsWith('commodity_'));
     const key = JSON.stringify([[...byId.keys()].sort(), names.map(([name]) => name).sort()]);
-    indexedShop = shop;
-    return manifestIndex = { byId, byName, goods, key };
+    return { byId, byName, goods, key };
+  }
+
+  function archivedManifest(rows, fetchedAt) {
+    if (!Array.isArray(rows) || !rows.length || !Number.isFinite(Date.parse(fetchedAt))
+        || rows.some(item => typeof item?.name !== 'string' || !item.name.trim())) return null;
+    const shop = rows.map(item => ({ name: item.name, nickname: itemId(item.nickname), category: 'commodity' }));
+    return { ...indexManifest(shop), shop, fetchedAt };
   }
 
   function manifestItem(scope, nickname, name) {
@@ -8784,9 +8804,44 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       route && ['key', 'sourceNickname', 'source', 'goodNickname', 'commodity', 'system', 'systemNickname']
         .every(field => typeof route[field] === 'string')
       && route.key === `${route.sourceNickname}/${route.goodNickname}`) };
+    publishedScope = archivedManifest(saved.manifest, saved.manifestAt);
+    showCachedMarket();
+  }
+
+  function showCachedMarket() {
+    const cache = state.marketCache;
     state.marketTone = 'warn';
     state.marketLabel = 'CACHED MARKET';
-    state.marketDetail = `SNAPSHOT ${new Date(saved.fetchedAt).toLocaleString('de-DE')}`;
+    const source = cache.source === 'github' ? 'GITHUB SNAPSHOT' : 'SNAPSHOT';
+    const failed = state.lastError ? `LIVE REFRESH FAILED // ${state.lastError} // ` : '';
+    state.marketDetail = `${failed}${source} ${new Date(cache.fetchedAt).toLocaleString('de-DE')}`;
+  }
+
+  function saveMarket(snapshot) {
+    state.marketCache = snapshot;
+    // Market snapshots stay in public telemetry storage, separate from drafts.
+    void window.RHWTelemetryCache?.writeMarket?.(snapshot).catch(() => {});
+  }
+
+  async function restorePublishedMarket() {
+    try {
+      const archive = await fetchJsonWithTimeout(PUBLISHED_MARKET, { cache: 'no-cache' }, 8000);
+      const at = Date.parse(archive?.fetchedAt);
+      if (archive?.schema !== 1 || !Number.isFinite(at) || at > Date.now() + AUTO_REFRESH_MS
+          || (publishedScope && at < Date.parse(publishedScope.fetchedAt))) return;
+      const scope = archivedManifest(archive.manifest, archive.fetchedAt);
+      if (!scope) return;
+      const snapshot = marketSnapshot(archive.bases, scope, archive.fetchedAt);
+      if (!snapshot.routes.some(route => route.livePrice !== null)) return;
+      publishedScope = scope;
+      const live = state.marketLabel === 'NPC MARKET LIVE' && !state.lastError;
+      if (!live && !(Date.parse(state.marketCache.fetchedAt) >= at)) {
+        state.receivedAt = 0;
+        saveMarket({ ...snapshot, source: 'github', manifest: scope.shop, manifestAt: scope.fetchedAt });
+        showCachedMarket();
+      }
+      render();
+    } catch { /* Live and previously verified browser data remain usable. */ }
   }
 
   function rhwSnapshot() {
@@ -8828,9 +8883,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     });
   }
 
-  function snapshotRoutes(bases) {
-    const scope = manifestScope();
-    if (!scope) return false;
+  function marketSnapshot(bases, scope, fetchedAt) {
     if (!hasValidMarketShape(bases)) throw new Error('INVALID NPC MARKET RESPONSE');
     const offers = new Map();
     const fallbackIds = new Map();
@@ -8864,27 +8917,33 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         });
       }
     }
-    const fetchedAt = new Date().toISOString();
-    state.receivedAt = Date.now();
     const routes = [...offers.values()].filter(route => scope.byId.has(itemId(route.goodNickname))
       || fallbackIds.get(keyFromName(route.commodity)) === itemId(route.goodNickname));
-    state.marketCache = { schema: MARKET_SCHEMA, scope: scope.key, fetchedAt, routes: routes.sort((a, b) => a.key.localeCompare(b.key)) };
-    // This snapshot is disposable and may exceed localStorage's quota. A
-    // blocked or full IndexedDB still leaves the current live prices usable.
-    void window.RHWTelemetryCache?.writeMarket?.(state.marketCache).catch(() => {});
+    return { schema: MARKET_SCHEMA, scope: scope.key, fetchedAt, routes: routes.sort((a, b) => a.key.localeCompare(b.key)) };
+  }
+
+  function snapshotRoutes(bases) {
+    const scope = manifestScope();
+    if (!scope) return false;
+    const snapshot = marketSnapshot(bases, scope, new Date().toISOString());
+    if (publishedScope) Object.assign(snapshot, { manifest: publishedScope.shop, manifestAt: publishedScope.fetchedAt });
+    state.receivedAt = Date.now();
+    saveMarket(snapshot);
     return true;
   }
 
   async function refreshMarket({ forceTrips = false, quiet = false } = {}) {
-    if (!manifestScope()) return;
     state.loading = true;
-    if (!quiet) {
+    if (!quiet && !state.marketCache.fetchedAt) {
       state.marketTone = 'waiting';
       state.marketLabel = 'REFRESHING MARKET';
       state.marketDetail = 'CONTACTING DARKSTAT NPC MARKET';
       render();
     }
+    const backup = !manifestScope() || !state.marketCache.fetchedAt ? restorePublishedMarket() : null;
     try {
+      if (!manifestScope()) await backup;
+      if (!manifestScope()) throw new Error('RHW MANIFEST AND MARKET SNAPSHOT UNAVAILABLE');
       if (!snapshotRoutes(await fetchMarketBases())) return;
       state.lastError = '';
       state.marketTone = 'positive';
@@ -8892,10 +8951,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       state.marketDetail = `UPDATED ${new Date(state.marketCache.fetchedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
     } catch (error) {
       state.lastError = String(error?.message || error || 'MARKET UPLINK FAILED');
+      await (backup || restorePublishedMarket());
       if (state.marketCache.fetchedAt) {
-        state.marketTone = 'warn';
-        state.marketLabel = 'CACHED MARKET';
-        state.marketDetail = `LIVE REFRESH FAILED // ${state.lastError} // SNAPSHOT ${new Date(state.marketCache.fetchedAt).toLocaleString('de-DE')}`;
+        showCachedMarket();
       } else {
         state.marketTone = 'negative';
         state.marketLabel = 'MARKET UNAVAILABLE';
@@ -8920,13 +8978,13 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   function statusMarkup(rows) {
-    const offers = rows.filter(row => row.route.sourceNickname).length;
+    const sources = new Set(rows.map(row => itemId(row.route.sourceNickname)).filter(Boolean));
     const positive = rows.filter(row => row.estimate?.quote?.currentRate > 0).length;
     const negative = rows.filter(row => row.estimate?.quote?.currentRate < 0).length;
     const hasComparison = rows.some(row => row.estimate?.quote?.currentRate != null);
     return `
       <article class="pricecheck-status"><small>Commodities</small><strong>${rows.length.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status"><small>NPC sources</small><strong>${offers.toLocaleString('en-US')}</strong></article>
+      <article class="pricecheck-status"><small>NPC sources</small><strong>${sources.size.toLocaleString('en-US')}</strong></article>
       <article class="pricecheck-status" data-tone="${positive ? 'positive' : 'neutral'}"><small>Profitable</small><strong>${hasComparison ? positive.toLocaleString('en-US') : '—'}</strong></article>
       <article class="pricecheck-status" data-tone="${negative ? 'negative' : 'neutral'}"><small>Loss</small><strong>${hasComparison ? negative.toLocaleString('en-US') : '—'}</strong></article>`;
   }
@@ -9152,8 +9210,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     renderResults(rowsNode, results, scope);
 
     const parts = [scope ? state.marketLabel : 'AWAITING RHW FULL MANIFEST'];
+    if (scope && scope === publishedScope) parts.push('GITHUB MANIFEST');
     if (scope && state.marketCache.fetchedAt && !marketCovers(scope.key)) parts.push('PARTIAL SNAPSHOT');
-    if (scope && state.marketDetail) parts.push(state.marketDetail);
+    if (state.marketDetail) parts.push(state.marketDetail);
     if (rhw?.detail) parts.push(rhw.detail);
     note.textContent = parts.join(' // ');
     note.dataset.tone = state.marketTone === 'negative' ? 'error' : (state.marketTone === 'warn' || rhw.stale || !rhw.available ? 'warn' : 'good');
@@ -9164,7 +9223,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (filterToggle.textContent !== filtersLabel) filterToggle.textContent = filtersLabel;
     }
     if (refresh) {
-      refresh.disabled = state.loading || !scope;
+      refresh.disabled = state.loading;
       refresh.textContent = state.loading ? 'Refreshing…' : 'Refresh market';
     }
   }
