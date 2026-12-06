@@ -151,7 +151,7 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   run('js/command/recycling.js');
   const recycle=app.recycling;
   const recipeData=recycle.recipeData();
-  assert.ok(recipeData,'All recycling recipes resolve from catalog: '+JSON.stringify(['recipe_weapon_part_focusing_chamber','ship_part_reactor','recipe_gold_advanced','recipe_scrap_basic','recipe_scrap_advanced','recipe_mox_fuel_basic','recipe_mox_fuel_advanced'].map(id=>({id,time:app.production.cycleSeconds(id),inputs:app.operationsCore.recipe(id)?.inputs,outputs:app.operationsCore.recipe(id)?.outputs}))));
+  assert.ok(recipeData,'All recycling recipes resolve from catalog: '+JSON.stringify(['recipe_weapon_part_focusing_chamber','ship_part_reactor','recipe_niobium_advanced','recipe_scrap_basic','recipe_scrap_advanced','recipe_mox_fuel_basic','recipe_mox_fuel_advanced'].map(id=>({id,time:app.production.cycleSeconds(id),inputs:app.operationsCore.recipe(id)?.inputs,outputs:app.operationsCore.recipe(id)?.outputs}))));
   assert.equal(recipeData.chamber.scrapOut,100);
   assert.equal(recipeData.chamber.wasteOut,300);
   assert.equal(recipeData.chamber.fuel,225);

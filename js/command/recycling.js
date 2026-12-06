@@ -52,7 +52,9 @@
     const result = {
       chamber:data('Multi-Mode Focusing Chamber','recipe_weapon_part_focusing_chamber'),
       reactor:data('Reactor Systems','ship_part_reactor'),
-      refinery:data('Gold','recipe_gold_advanced'),
+      // Advanced Niobium is the canonical representative of the shared refinery.
+      // All three Advanced metal recipes have identical fuel/TW quantities and timing.
+      refinery:data('Niobium','recipe_niobium_advanced'),
       scrapBasic:data('Basic Alloy','recipe_scrap_basic'),
       scrapAdvanced:data('Basic Alloy','recipe_scrap_advanced'),
       moxBasic:data('MOX','recipe_mox_fuel_basic'),
@@ -135,7 +137,8 @@
       if (valid(scenario.prices[key])) return [key,{value:scenario.prices[key],source:'Manual'}];
       const item = snapshot.available ? findCommodity(key==='baSale'?'Basic Alloy':name) : null;
       // Uranium's confirmed RHW planning quote is a deliberate default.
-      const quote = item && !item.missing ? (key==='baSale'?priceBuy(item):priceSell(item)) : null;
+      const fields=key==='baSale'?['price_to_buy_from_base','buy_price','price_buy']:['price_to_sell_to_base','sell_price','price_sell'];
+      const quote=item&&!item.missing?fields.map(field=>item[field]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=='').map(Number).find(valid)??null:null;
       return [key, valid(quote) ? {value:quote,source:snapshot.stale?'Cached RHW':'Darkstat RHW'} : {value:fallback,source:'Ledger / planning reference'}];
     }));
   }
