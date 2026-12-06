@@ -73,6 +73,19 @@ def main():
             && !/Food \/ day|Water buy target|Supply estimate|PLANNED/i.test(row.textContent)
             && row.querySelector('[data-input-name=Water] [role=meter]').getAttribute('aria-valuenow')==='4000'
             && row.querySelector('[data-input-name=Fertilizers] [role=meter]').getAttribute('aria-valuenow')==='400';})()"""), 'Food Rations uses shared stock card and real input meters'
+        assert base.ev(cdp, """(()=>{const panel=document.getElementById('rhwRecycling');
+          return !!panel && panel.querySelector('#recyclingSummary').textContent.includes('Weekly purchase savings')
+            && panel.querySelector('[data-recycle-setting=chamber]').value==='100'
+            && panel.querySelector('[data-recycle-setting=scrap]').value==='100'
+            && panel.querySelector('[data-recycle-setting=refinery]').value==='0'
+            && panel.querySelector('#recyclingLiveStock').textContent.includes('7.978')
+            && panel.querySelectorAll('.recycling-compare-row').length===4;})()"""), 'Recycling scenario is distinct from live stock'
+        assert base.ev(cdp, """(()=>{const panel=document.getElementById('rhwRecycling'),mode=panel.querySelector('[data-recycle-setting=mode]');
+          mode.value='upkeep';mode.dispatchEvent(new Event('change',{bubbles:true}));
+          const result=RHWV4.recycling.calculate({mode:'upkeep'},{ba:25,scrap:5,fuel:26,im:38,waste:1,uranium:39,baSale:25});
+          const okay=result.baOutput===4300 && panel.querySelector('#recyclingSummary').textContent.includes('4.300')
+            && panel.querySelector('#recyclingLiveStock').textContent.includes('7.978');
+          mode.value='continuous';mode.dispatchEvent(new Event('change',{bubbles:true}));return okay;})()"""), 'Scenario controls recalculate without spending real stock'
         reported_population = "['2.900 · Darkstat', '2.900 · Darkstat cache'].includes(rhwPopulationTotal.textContent)"
         assert base.ev(cdp, f"""maintenanceList.querySelectorAll('[role="meter"]').length===3 &&
           !smelterList.children[1].querySelector('[role="meter"]') &&
