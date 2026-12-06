@@ -25,19 +25,29 @@
   }
   let scenario = settings(app.store?.get(storeKey) || {});
   function recipeData() {
-    const model = app.production;
-    if (!model) return null;
-    const modules = model.modules();
+    const model = app.production, core = app.operationsCore;
+    if (!model || !core?.state.catalog) return null;
+    const affiliationId = app.config.operations.defaultAffiliation;
     function data(product, id) {
-      const module = modules.find(m => m.product === product);
-      const batch = module && model.requirements({ ...module, recipeId:id });
+      const recipe = core.recipe(id), output = core.effectiveOutput(recipe,affiliationId);
       const time = model.cycleSeconds(id);
-      if (!batch || !(time > 0) || !(batch.output > 0)) return null;
-      const qty = (rows,name) => rows.find(([key]) => keyFromName(key) === keyFromName(name))?.[1] ?? 0;
-      return { output:batch.output, capacity:86400/time, fuel:qty(batch.ingredients,'MOX'),
-        scrap:qty(batch.ingredients,'Scrap Metal'), im:qty(batch.ingredients,'Industrial Materials'),
-        waste:qty(batch.ingredients,'Toxic Waste'), uranium:qty(batch.ingredients,'Uranium'),
-        wasteOut:qty(batch.byproducts,'Toxic Waste'), scrapOut:qty(batch.byproducts,'Scrap Metal') };
+      if (!recipe || !output?.id || !(time > 0) || !core.authorizedFor(recipe,affiliationId)) return null;
+      // Use the canonical item IDs, never translated/display names. Explicitly
+      // choose MOX and Scrap Metal rather than another interchangeable fuel/ore.
+      const altSelections = {};
+      (recipe.inputs || []).forEach((group,index) => {
+        const selected = group.options.find(o => ['commodity_mox_fuel','commodity_scrap_metal'].includes(o.id));
+        if (selected) altSelections[id+':'+index] = selected.id;
+      });
+      const plan = core.buildPlan({productId:output.id,recipeId:id,quantity:1,affiliationId,
+        recursive:false,useInventory:false,routingPolicy:'first',altSelections});
+      const materials=core.materialRows(plan);
+      const input = id => materials.find(r=>r.id===id)?.required ?? 0;
+      const byproduct = id => plan.byproducts.find(r=>r.id===id)?.qty ?? 0;
+      return { output:plan.actualOutput, capacity:86400/time, fuel:input('commodity_mox_fuel'),
+        scrap:input('commodity_scrap_metal'), im:input('commodity_industrial'),
+        waste:input('commodity_toxic_waste'), uranium:input('commodity_uranium'),
+        wasteOut:byproduct('commodity_toxic_waste'), scrapOut:byproduct('commodity_scrap_metal') };
     }
     const result = {
       chamber:data('Multi-Mode Focusing Chamber','recipe_weapon_part_focusing_chamber'),
@@ -48,7 +58,7 @@
       moxBasic:data('MOX','recipe_mox_fuel_basic'),
       moxAdvanced:data('MOX','recipe_mox_fuel_advanced')
     };
-    if (Object.values(result).some(v => !v)) return null;
+    if (Object.values(result).some(v => !v)) { return null; }
     // Do not silently interpret an unavailable or renamed critical ingredient
     // as free. Shared refinery uses the selected Advanced reference only.
     if (!(result.chamber.fuel > 0 && result.chamber.scrapOut > 0 && result.chamber.wasteOut > 0 &&

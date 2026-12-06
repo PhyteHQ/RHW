@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
-      - name: Build and verify models
+      - name: Build and verify canonical recipe IDs
         run: |
           python3 scripts/build_app_assets.py
           python3 scripts/build_app_assets.py --check
