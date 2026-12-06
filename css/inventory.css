@@ -840,3 +840,43 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-next .command-
   .stock-history :is(.stock-history-all-controls,.stock-history-compare-tools) { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .stock-history .stock-history-all-controls input { padding:8px; }
 }
+
+/* Closed-loop planning: distinct from live stock and finite runway. */
+.rhw-recycling { display:grid;gap:12px;min-width:0;margin:0 0 16px;padding:14px;border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:var(--rhw-surface-radius);background:var(--surface-input);color:var(--text);font:13px/1.45 var(--font-main); }
+.recycling-head { display:flex;align-items:flex-start;justify-content:space-between;gap:10px; }
+.recycling-head small,.recycling-live>small { color:var(--muted);font:10px/1.4 var(--font-main);letter-spacing:.07em;text-transform:uppercase; }
+.recycling-head h3 { margin:2px 0 0;font:600 19px/1.3 var(--font-main); }
+.recycling-head a { flex:none;color:var(--gold);font:11px/1.4 var(--font-main);padding:8px 0; }
+.recycling-live { display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px; }
+.recycling-live>div,.recycling-kpis,.recycling-flow { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px; }
+.recycling-live>div>div,.recycling-kpis>div,.recycling-flow>div { display:grid;align-content:start;gap:3px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius); }
+.recycling-live>div>div { padding:4px 0;border:0; }
+.recycling-live small,.recycling-kpis small,.recycling-flow small { color:var(--muted);font:11px/1.4 var(--font-main);overflow-wrap:anywhere; }
+.recycling-live strong,.recycling-flow strong { font:500 15px/1.3 var(--font-tech);overflow-wrap:anywhere; }
+.recycling-kpis strong { color:var(--gold);font:600 clamp(15px,2.1vw,22px)/1.25 var(--font-tech);overflow-wrap:anywhere; }
+.recycling-kpis>div:first-child strong { color:var(--palette-green, #84B69B); }
+.recycling-flow { margin-top:7px; }
+.recycling-flow strong { color:var(--text); }
+.rhw-recycling details { border:1px solid var(--line);border-radius:var(--rhw-surface-radius);min-width:0; }
+.rhw-recycling summary { cursor:pointer;color:var(--gold);padding:10px 12px;min-height:44px; }
+.rhw-recycling details[open] summary { border-bottom:1px solid var(--line); }
+.recycling-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px; }
+.recycling-controls label { display:grid;gap:4px;min-width:0;color:var(--muted);font:12px/1.35 var(--font-main); }
+.recycling-controls label>span { display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0; }
+.recycling-controls input,.recycling-controls select { box-sizing:border-box;width:100%;min-width:0;min-height:36px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);padding:5px 7px;background:var(--surface-raised);color:var(--text);font:13px/1.4 var(--font-main); }
+.recycling-controls label>span>input[data-recycle-setting] { flex:1; }
+.recycling-controls input::placeholder { color:var(--palette-text-soft);opacity:1; }
+.recycling-controls small { font:10px/1.3 var(--font-main);color:var(--muted); }
+.rhw-recycling p { margin:0;padding:0 12px 10px;color:var(--muted);font:12px/1.5 var(--font-main);overflow-wrap:anywhere; }
+.rhw-recycling .recycling-foot { padding:0; }
+.recycling-detail-list { display:grid;gap:0;margin:0;padding:10px 12px; }
+.recycling-detail-list>div { display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding:5px 0; }
+.recycling-detail-list dt { min-width:0;color:var(--muted);overflow-wrap:anywhere; }
+.recycling-detail-list dd { flex:none;margin:0;text-align:right;font:500 13px/1.4 var(--font-tech);max-width:45%;overflow-wrap:anywhere; }
+.rhw-recycling h4 { padding:0 12px;margin:6px 0;color:var(--gold);font:600 14px/1.4 var(--font-main); }
+.recycling-compare { display:grid;gap:5px;padding:0 12px 10px; }
+.recycling-compare-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;padding:7px;border:1px solid var(--line); }
+.recycling-compare-row.selected { border-color:var(--gold); }
+.recycling-compare-row span { color:var(--text);font:500 13px/1.4 var(--font-tech);text-align:right; }
+.recycling-compare-row small { grid-column:1/-1;color:var(--muted); }
+@media(max-width:760px) { .rhw-recycling { padding:10px; }.recycling-live>div,.recycling-kpis,.recycling-flow,.recycling-controls {grid-template-columns:repeat(2,minmax(0,1fr));} }
