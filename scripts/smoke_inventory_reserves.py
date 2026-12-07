@@ -74,7 +74,9 @@ def main():
             && row.querySelector('[data-input-name=Water] [role=meter]').getAttribute('aria-valuenow')==='4000'
             && row.querySelector('[data-input-name=Fertilizers] [role=meter]').getAttribute('aria-valuenow')==='400';})()"""), 'Food Rations uses shared stock card and real input meters'
         assert base.ev(cdp, """(()=>{const panel=document.getElementById('rhwRecycling');
-          return !!panel && panel.querySelector('#recyclingSummary').textContent.includes('Weekly purchase savings')
+          return !!panel && productionGrid.nextElementSibling===panel
+            && !!productionGrid.querySelector('.production-card')
+            && panel.querySelector('#recyclingSummary').textContent.includes('Weekly purchase savings')
             && panel.querySelector('[data-recycle-setting=chamber]').value==='100'
             && panel.querySelector('[data-recycle-setting=scrap]').value==='100'
             && panel.querySelector('[data-recycle-setting=refinery]').value==='0'

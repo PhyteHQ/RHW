@@ -7222,7 +7222,7 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .overview-next .command-
 }
 
 /* Closed-loop planning: distinct from live stock and finite runway. */
-.rhw-recycling { display:grid;gap:12px;min-width:0;margin:0 0 16px;padding:14px;border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:var(--rhw-surface-radius);background:var(--surface-input);color:var(--text);font:13px/1.45 var(--font-main); }
+.rhw-recycling { display:grid;gap:12px;min-width:0;margin:16px 0 0;padding:14px;border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:var(--rhw-surface-radius);background:var(--surface-input);color:var(--text);font:13px/1.45 var(--font-main); }
 .recycling-head { display:flex;align-items:flex-start;justify-content:space-between;gap:10px; }
 .recycling-head small,.recycling-live>small { color:var(--muted);font:10px/1.4 var(--font-main);letter-spacing:.07em;text-transform:uppercase; }
 .recycling-head h3 { margin:2px 0 0;font:600 19px/1.3 var(--font-main); }
