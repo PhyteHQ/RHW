@@ -166,7 +166,8 @@
       '</div><p>Leave price overrides blank to use the available RHW quote or labelled Ledger reference. Internal Scrap Metal and Toxic Waste are charged only for external shortages.</p></details>'+
       '<details class="recycling-breakdown"><summary>Daily material flow &amp; compare recipes</summary><div id="recyclingBreakdown"></div></details>'+
       '<p class="recycling-foot">Reference daily averages. Requires sufficient staffing, material deliveries and storage for the selected rates. Unsold surplus is inventory, not savings. No upkeep, shipping or alternative byproduct-sale income included. Live stock and facility runway are unchanged.</p>';
-    (document.getElementById('productionModuleTools')||grid).insertAdjacentElement('beforebegin',panel);
+    // Keep operational recipe cards first. The scenario planner is supplementary.
+    grid.insertAdjacentElement('afterend',panel);
     panel.addEventListener('change',event=>{
       const node=event.target;
       const key=node.dataset.recycleSetting, price=node.dataset.recyclePrice;
