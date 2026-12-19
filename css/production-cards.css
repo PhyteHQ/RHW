@@ -75,7 +75,22 @@
 #productionGrid .production-card.low { --production-state:var(--warn); }
 #productionGrid .production-card.critical { --production-state:var(--danger); }
 #productionGrid .production-empty { grid-column:1/-1; }
+/* Show the product on the right, under a dark mask behind status and actions. */
+#productionGrid [data-production-product="gold"] { --art-slot:0% 66.66667%; }
+#productionGrid [data-production-product="niobium"] { --art-slot:100% 66.66667%; }
+#productionGrid [data-production-product="silver"] { --art-slot:100% 66.66667%; }
+#productionGrid [data-production-product="silver"] .foundry-art { filter:grayscale(1); }
+#productionGrid [data-production-product="basic alloy"] { --art-slot:100% 33.33333%; }
+#productionGrid [data-production-product="mox"] { --art-slot:100% 100%; }
+#productionGrid [data-production-product="food rations"] .foundry-art { display:none; }
+#productionGrid .production-card-head .foundry-art {
+  position:absolute;inset:0 0 0 auto;width:65%;z-index:-1;
+  pointer-events:none;mask-image:linear-gradient(90deg,transparent 0%,#000a 75%);
+}
+#productionGrid .production-card-head .module-state { background:var(--rhw-navy); }
 #productionGrid .production-card-head {
+  position:relative;
+  isolation:isolate;
   display:flex;
   align-items:center;
   flex-wrap:wrap;

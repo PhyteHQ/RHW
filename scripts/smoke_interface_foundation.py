@@ -352,7 +352,9 @@ def main():
                     contextVisible:visible(document.getElementById('appSecondaryNav')),panels:panels.length,
                     commandButtons:[...document.querySelectorAll('#commandNodeNav [data-command-node]')].filter(visible).map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,clipped:e.scrollWidth>e.clientWidth+1})),
                     toolbarHeight:document.getElementById('commandControlDeck').getBoundingClientRect().height,
-                    firstOverviewTop:document.querySelector('.overview-next').getBoundingClientRect().top,
+                    firstOverviewTop:document.querySelector('#commandBriefing .maintenance-panel').getBoundingClientRect().top,
+                    taskShortcut:visible(document.getElementById('overviewQueueShortcut')),
+                    dockBottom:nav.getBoundingClientRect().bottom,viewport:innerHeight,
                     crestWidth:document.querySelector('.crest').getBoundingClientRect().width,
                     mastheadHeight:document.querySelector('.command-header-inner').getBoundingClientRect().height,
                     headerValuesFit:[...document.querySelectorAll('.base-telemetry-stat strong,.uplink-value,#headerDataAge')].filter(e=>e.getBoundingClientRect().width>2).every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1),
@@ -396,13 +398,15 @@ def main():
                 assert result['headerValuesFit'], (width, route, result)
                 assert result['font'] and result['inventoryStyled'] and not result['noticeVisible'], (width, route, result)
                 if width <= 760:
-                    assert 36 <= result['crestWidth'] <= 42 and result['mastheadHeight'] <= (176 if route == 'command/inventory' else 120), (width, route, result)
+                    min_crest, max_crest, max_header = (58, 72, 218) if route == 'command/inventory' else (48, 48, 138)
+                    assert min_crest <= result['crestWidth'] <= max_crest and result['mastheadHeight'] <= max_header, (width, route, result)
+                    assert abs(result['dockBottom'] - result['viewport']) < 2, (width, route, result)
                 if width <= 760 and workspace == 'command':
                     assert len(result['commandButtons']) == 4 and all(b['height'] >= 44 and not b['clipped'] for b in result['commandButtons']), (width, route, result)
                     assert max(b['top'] for b in result['commandButtons']) - min(b['top'] for b in result['commandButtons']) < 1, (width, route, result)
                     assert result['toolbarHeight'] <= (440 if route == 'command/inventory' else 180), (width, route, result)
                     if route == 'command/inventory':
-                        assert result['firstOverviewTop'] <= 330, (width, result)
+                        assert result['firstOverviewTop'] <= 300 and result['taskShortcut'], (width, result)
                 if width >= 1100 and workspace == 'operations':
                     assert result['inputs'] and all(0 < n <= 145 for n in result['inputs']), result
                 if route == 'command/production':
@@ -601,7 +605,7 @@ def main():
             const s=getComputedStyle(document.querySelector(selector));
             return {fill:s.backgroundColor,radius:s.borderRadius,border:s.borderColor};
           };
-          const sections=[...document.querySelectorAll('#inventoryStatusPanel .summary-grid>.alert-card')];
+          const sections=[...document.querySelectorAll('#commandBriefing>.export-panel,#inventoryStatusPanel .summary-grid>.alert-card')];
           const overviewEdge=getComputedStyle(document.querySelector('.overview-station'),'::before');
           return {stock:style(stock),forum:style(forum),sections:sections.map(n=>n.querySelector('ul')?.id),
             titles:compare('#productionGrid .production-title','.market-card .supplier-title','.shipyard-hull-name','.sender-registry-head strong'),
@@ -1078,8 +1082,8 @@ def main():
         base.ev(cdp, """(()=>{RHWV4.navigate('operations','calculator');const e=document.querySelector('[data-material-price]');e.value='123';e.dispatchEvent(new Event('input',{bubbles:true}));e.focus();e.scrollIntoView({block:'center'});return true;})()""")
         time.sleep(.5)
         capture(cdp, '390-calculator-keyboard')
-        focused = base.ev(cdp, """(()=>{const e=document.activeElement,r=e.getBoundingClientRect();return {price:e.value,kind:!!e.dataset.materialPrice,top:r.top,bottom:r.bottom,nav:rhwAppNav.getBoundingClientRect().bottom};})()""")
-        assert focused['kind'] and focused['price'] == '123' and focused['top'] >= focused['nav'] and focused['bottom'] <= 430, focused
+        focused = base.ev(cdp, """(()=>{const e=document.activeElement,r=e.getBoundingClientRect();return {price:e.value,kind:!!e.dataset.materialPrice,top:r.top,bottom:r.bottom,dockTop:rhwAppNav.getBoundingClientRect().top};})()""")
+        assert focused['kind'] and focused['price'] == '123' and focused['top'] >= 0 and focused['bottom'] <= focused['dockTop'] <= 430, focused
         # Offline reload must boot the same bundles and retain local font access.
         stored_snapshot = base.ev(cdp, 'RHWTelemetryCache.read().then(snapshot=>snapshot?.fetchedAt)')
         assert stored_snapshot, 'A successful live response must persist a public stock snapshot'

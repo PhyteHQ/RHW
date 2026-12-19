@@ -68,8 +68,8 @@ def main() -> int:
               const stock=market.querySelector('[data-market-sort="stock"]');
               const dock=document.getElementById('rhwAppNav');
               const root=document.scrollingElement||document.documentElement;
-              const dockTop=window.innerHeight;
-              const visibleTop=rect(dock).height+8;
+              const dockTop=rect(dock).top;
+              const visibleTop=8;
               const initial={
                 view:document.body.dataset.logisticsView||'',
                 navVisible:visible(nav),navRect:rect(nav),
@@ -178,7 +178,7 @@ def main() -> int:
                       return {{
                         controls:controls.map(c=>{{const r=c.getBoundingClientRect();return {{top:r.top,bottom:r.bottom,height:r.height,width:r.width}};}}),
                         overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-innerWidth,
-                        dockTop:innerHeight,visibleTop:dock.height+8,collapsed,expanded,independent:beforeOther===afterOther,first,
+                        dockTop:dock.top,visibleTop:8,collapsed,expanded,independent:beforeOther===afterOther,first,
                         inputsFit:inputLines.every(line=>{{const r=line.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&line.scrollWidth<=line.clientWidth+1;}}),
                         inputNames:[...new Set(inputLines.map(line=>line.dataset.marketFeedstock))],
                         selected:section.querySelector('[data-market-sort="stock"]').getAttribute('aria-pressed')

@@ -114,7 +114,7 @@ html.rhw-focus-pass .comms-editor-toolbar button { min-height: 44px;font-size: 1
 html.rhw-focus-pass #rhwDiagnosticsPanel .discovery-data-grid { grid-template-columns: minmax(0,1fr); }
 }
 
-:root { --app-surface: var(--surface-input);--app-surface-soft: var(--surface-raised);--app-blue-line: rgba(181,187,201,.2);--rhw-surface: var(--panel);--rhw-surface-raised: var(--surface-raised);--rhw-border: var(--line);--rhw-gold-rgb: 205,176,123;--rhw-steel-rgb: 181,187,201; }
+:root { --app-surface: var(--surface-input);--app-surface-soft: var(--surface-raised);--app-blue-line: rgba(181,187,201,.2);--rhw-surface: var(--panel);--rhw-surface-raised: var(--surface-raised);--rhw-border: var(--line);--rhw-gold-rgb: 229,195,139;--rhw-steel-rgb: 181,187,201; }
 
 html.rhw-focus-pass body { --app-nav-accent: var(--gold);--app-nav-accent-rgb: var(--rhw-gold-rgb);background:var(--bg);font-size: var(--rhw-body-size);line-height: 1.5; }
 
@@ -714,13 +714,24 @@ html.rhw-focus-pass.rhw-workbench .rhw-surface { border-radius:var(--rhw-surface
 .rhw-key-metric .rhw-key-metric-label { display:block;margin:0;color:var(--muted);font:500 var(--rhw-label-size)/1.35 var(--font-main); }
 .rhw-key-metric .rhw-key-metric-value { display:block;color:var(--text);font:var(--rhw-key-figure-font);font-variant-numeric:tabular-nums;letter-spacing:0;overflow-wrap:anywhere; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised); }
-html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.logistics-subhead-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:var(--rhw-section-font);letter-spacing:0;text-transform:none; }
+html.rhw-focus-pass.rhw-workbench .rhw-surface-head :is(.panel-title,h3,.logistics-subhead-title),html.rhw-focus-pass.rhw-workbench .rhw-surface-head>div>strong,html.rhw-focus-pass.rhw-workbench .alert-title>span:first-child { margin:0;color:var(--text);font:var(--rhw-section-font);letter-spacing:.05em;text-transform:uppercase; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface-head>small { color:var(--muted);font:12px/1.5 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench :is(.ops-panel-head,.comms-panel-head)>div>span:first-child { display:none; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface :is(.footnote,.comms-message-help,.ops-recipe-note) { font:13px/1.5 var(--font-main);letter-spacing:0; }
 html.rhw-focus-pass.rhw-workbench .rhw-surface :is(input,select,textarea) { border-radius:4px; }
 html.rhw-focus-pass.rhw-workbench :is(.ops-panel,.comms-panel,.panel,.alert-card) :is(.section-kicker,.panel-head>.panel-heading-copy>.section-kicker) { display:none; }
 
+/* The double brass cut marks the same hierarchy across workspaces. */
+html.rhw-focus-pass.rhw-workbench :is(.rhw-surface-head>div>strong,.alert-title>span:first-child,.overview-section-head h3,.production-group>h3,.logistics-subhead-title) {
+  text-transform:uppercase;
+  letter-spacing:.045em;
+}
+:is(.rhw-surface-head>div>strong,.alert-title>span:first-child,.overview-section-head h3,.production-group>h3,.logistics-subhead-title)::before {
+  content:"";display:inline-block;width:10px;height:.6em;
+  margin:0 11px .04em 2px;box-sizing:border-box;
+  border-inline:2px solid var(--rhw-brass);transform:skewX(-19deg);
+}
+#rhwPageHeading small { color:var(--gold); }
 /* Shipyard: selection cards, material summary and prerequisites share the same surfaces. */
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-control-grid { gap:16px;padding:16px; }
 html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-divisions button { border:1px solid var(--line);border-bottom:2px solid var(--line);border-radius:4px;background:var(--surface-input);box-shadow:none;color:var(--muted); }

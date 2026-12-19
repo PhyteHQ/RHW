@@ -151,8 +151,8 @@
       const stock = section?.querySelector('[data-market-sort="stock"]');
       let delta = 0;
       if (primary && nav && price && stock) {
-        const visibleTop = primary.getBoundingClientRect().height + 12;
-        const visibleBottom = window.innerHeight - 12;
+        const visibleTop = 12;
+        const visibleBottom = primary.getBoundingClientRect().top - 12;
         const navTop = nav.getBoundingClientRect().top;
         const sortBottom = Math.max(price.getBoundingClientRect().bottom, stock.getBoundingClientRect().bottom);
         const launcherTop = launcher?.getBoundingClientRect().top ?? navTop;

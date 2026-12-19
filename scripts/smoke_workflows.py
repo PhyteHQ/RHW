@@ -83,7 +83,8 @@ def test_mobile_forum_controls(cdp):
           RHWV4.mobileUi.setForumView('write');
           return{
             mode:document.documentElement.dataset.rhwMobileUi,
-            dock:{position:getComputedStyle(document.getElementById('rhwAppNav')).position,height:document.getElementById('rhwAppNav').getBoundingClientRect().height},
+            dock:{position:getComputedStyle(rhwAppNav).position,height:rhwAppNav.getBoundingClientRect().height,
+              atBottom:Math.abs(rhwAppNav.getBoundingClientRect().bottom-innerHeight)<2},
             context:{position:getComputedStyle(context).position,height:context.getBoundingClientRect().height},
             preview,bbcode,touch,operations,comms,
             activeView:document.body.dataset.commsMobileView
@@ -91,7 +92,7 @@ def test_mobile_forum_controls(cdp):
         })()""")
     finally:
         cdp.call("Emulation.clearDeviceMetricsOverride")
-    if result.get("error") or result.get("mode") != "true" or result.get("dock", {}).get("position") != "sticky" or not 47.5 <= result.get("dock", {}).get("height", 0) <= 60:
+    if result.get("error") or result.get("mode") != "true" or result.get("dock", {}).get("position") != "fixed" or not result["dock"]["atBottom"] or not 47.5 <= result.get("dock", {}).get("height", 0) <= 60:
         raise RuntimeError(f"Mobile workspace dock failed: {result}")
     if result.get("context", {}).get("position") == "sticky" or result.get("touch") or result.get("operations") != "operations" or result.get("comms") != "comms":
         raise RuntimeError(f"Mobile navigation / touch targets failed: {result}")

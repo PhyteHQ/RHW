@@ -51,6 +51,50 @@ def main():
           phantom:[...v40PriorityList.querySelectorAll('strong')].some(n=>n.textContent.startsWith('EXPORT // GOLD')||n.textContent.startsWith('SEIZED // WILDCAT')),
           exports:[...exportList.querySelectorAll('[data-export-commodity]')].map(n=>n.dataset.exportCommodity)}))()""")
         assert state['counts'] == [3, 3, 3, 3, 1], state
+        # Selecting a photograph previews a batch. Product and route buttons
+        # remain separate, and the same selection survives inventory refresh.
+        preview = base.ev(cdp, """(()=>{
+          const pictures=()=>[...exportList.querySelectorAll('button[data-export-preview]')];
+          const chosen=()=>exportList.querySelector('[data-export-preview][aria-pressed=true]')?.dataset.exportPreview;
+          const saved=items;
+          items=items.filter(item=>!item.synthetic).map(item=>item.name==='Wildcat Gold'?{...item,quantity:806}:item);
+          for (const name of ['Super Alloy','Titanium','Hydrocarbons']) items.push({name,quantity:5000,category:'commodity'});
+          rebuildItemCaches();
+          renderOverview();
+          const original=JSON.stringify(items);
+          const first=pictures()[0], recipe=first.dataset.exportPreview;
+          const all=pictures().map(art=>{
+            art.click();
+            return chosen()===art.dataset.exportPreview && !exportNext.hidden
+              && exportNext.dataset.recipe===chosen() && exportNext.textContent.includes(art.dataset.exportName);
+          });
+          const last=chosen();
+          renderOverview();
+          const restored=last===chosen() && last!==recipe;
+          pictures()[0].click();
+          const pooled=exportNext.querySelector('strong').textContent;
+          const unchanged=JSON.stringify(items)===original;
+          items.find(n=>n.name==='Wildcat Gold').quantity=null;
+          renderOverview();
+          const unknown=exportNext.textContent.includes('Material coverage unknown') && !exportNext.textContent.includes(pooled);
+          items=saved;
+          rebuildItemCaches();
+          renderOverview();
+          const visible=()=>!!maintenanceList.querySelector('.stock-capacity')?.getClientRects().length;
+          const compact=!visible();
+          supplyReadout.click();
+          const expanded=visible() && supplyReadout.getAttribute('aria-expanded')==='true';
+          supplyReadout.click();
+          overviewQueueShortcut.click();
+          const focused=document.activeElement===overviewNextTitle;
+          window.scrollTo({top:0,behavior:'instant'});
+          return {all,restored,pooled,unknown,compact,expanded,focused,unchanged,
+            separate:RHWV4.state.commandNode==='inventory' && !document.querySelector('dialog[open]')
+              && pictures().every(art=>art.closest('li').querySelector('.inventory-production-link')
+                && art.closest('li').querySelector('[data-export-commodity]'))};
+        })()""")
+        assert preview['all'] == [True, True, True] and preview['pooled'] == '194 Gold / Wildcat Gold', preview
+        assert all(preview[key] for key in ('restored','unknown','compact','expanded','focused','unchanged','separate')), preview
         assert state['stocks'] == ['9.519', '8.600', '1.200']
         assert 'Prototype Components' in state['delivered'] and '40' in state['delivered'] and 'Military Salvage' not in state['delivered'], state
         assert state['goldName'] == 'Gold' and state['goldTotalLabel'] == 'Total' and state['goldParts'] == [['Gold', '0'], ['Wildcat Gold', '8.600']], state

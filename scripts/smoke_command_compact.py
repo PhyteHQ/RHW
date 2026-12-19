@@ -238,7 +238,7 @@ def main() -> int:
                     quantity:parseFloat(getComputedStyle(document.querySelector('.overview-row-qty')).fontSize),
                     kpi:parseFloat(getComputedStyle(document.querySelector('.base-telemetry-stat strong')).fontSize),
                     header:r(document.querySelector('.command-header')),headerInner:r(document.querySelector('.command-header-inner')),
-                    crest:r(document.querySelector('.crest-frame')),crestImage:r(document.querySelector('.crest')),brand:r(document.querySelector('.brand-copy')),operations:r(document.querySelector('.header-operations'))};
+                    crest:r(document.querySelector('.crest-frame')),crestImage:r(document.querySelector('.crest')),brand:r(document.querySelector('.brand-copy')),words:[...document.querySelectorAll('.brand-copy h1 span')].map(r),operations:r(document.querySelector('.header-operations'))};
                 })()""")
                 if geometry['overflow']>2 or geometry['scrollDeck']>2 or len(geometry['cards'])!=6 or not geometry['labelsFit'] or geometry['contentOverflow']:
                     layout_failures.append(f'Inventory overflow at {width}px: {geometry}')
@@ -247,14 +247,18 @@ def main() -> int:
                 cards=geometry['cards']
                 if width>=1201:
                     crest,header,inner,brand,operations=[geometry[k] for k in ['crest','header','headerInner','brand','operations']]
-                    positioned = brand['right']<=crest['left']+1 if width>=1280 else crest['right']<=brand['left']+1
-                    if crest['top']<header['top'] or crest['bottom']>header['bottom'] or not 100<=crest['width']<=180 or not positioned or max(brand['right'],crest['right'])>operations['left']:
+                    left, right = geometry['words']
+                    positioned = left['right'] < crest['left'] and crest['right'] < right['left']
+                    centered = abs(crest['left'] + crest['right'] - header['left'] - header['right']) <= 2
+                    if crest['top']<header['top'] or crest['bottom']>header['bottom'] or not 100<=crest['width']<=120 or not positioned or not centered or max(brand['bottom'],crest['bottom'])>operations['top']:
                         layout_failures.append(f'RHW masthead must retain the large crest without overlapping branding/actions at {width}px: {geometry}')
                     if header['height']>310 or geometry['unavailable']['header']['height']>310 or geometry['unavailable']['wrapped']:
                         layout_failures.append(f'Telemetry must fit the branded desktop masthead at {width}px: {geometry}')
                 if width>=1200:
-                    for parent,child in zip(cards[1:],cards[2:]):
-                        if not 0<child['top']-parent['bottom']<=17 or abs(child['left']-parent['left'])>2 or abs(child['width']-parent['width'])>2:
+                    for idx,(parent,child) in enumerate(zip(cards,cards[1:])):
+                        # Queue, module status and manifest toolbar follow the export cards.
+                        gap = child['top'] - parent['bottom']
+                        if gap<=0 or (idx!=1 and gap>17) or abs(child['left']-parent['left'])>2 or abs(child['width']-parent['width'])>2:
                             layout_failures.append(f'Inventory sections must have one aligned reading order at {width}px: {geometry}')
                     if cards[0]['top']>740 or geometry['quantity']<19 or geometry['kpi']<20:
                         layout_failures.append(f'Desktop HUD density at {width}px: {geometry}')
@@ -262,11 +266,13 @@ def main() -> int:
                     layout_failures.append(f'Mobile card order at {width}px: {geometry}')
                 base.ev(cdp, "(()=>{scrollTo({top:700,behavior:'instant'});return true;})()")
                 time.sleep(.15)
-                sticky=base.ev(cdp, """(()=>{const r=rhwAppNav.getBoundingClientRect();return{top:r.top,height:r.height,
+                sticky=base.ev(cdp, """(()=>{const r=rhwAppNav.getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight,
+                  dock:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rhw-dock-height')),
                   context:appSecondaryNav.getBoundingClientRect().bottom,offset:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rhw-sticky-nav-offset')),
                   scrollY:scrollY,toolsInside:rhwAppNav.contains(rhwFocusToolsBtn)}})()""")
                 desktop=width>1100
-                if (not desktop and sticky['height']>60) or not sticky['toolsInside'] or abs(sticky['offset']-(16 if desktop else sticky['height']+12))>2 or (sticky['scrollY']>400 and abs(sticky['top'])>2):
+                anchored = (sticky['scrollY']<=400 or abs(sticky['top'])<=2) if desktop else abs(sticky['bottom']-sticky['viewport'])<=2
+                if (not desktop and sticky['height']>60) or not sticky['toolsInside'] or abs(sticky['offset']-(16 if desktop else 12))>2 or not anchored or abs(sticky['dock']-(0 if desktop else sticky['height']))>2:
                     layout_failures.append(f'Persistent navigation and scroll offset at {width}px: {sticky}')
                 print(f'HUD {width}px: cards start at {cards[0]["top"]:.0f}px; sticky navigation {sticky["height"]:.0f}px')
 

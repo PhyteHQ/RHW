@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Resolution Heavy Works live logistics and production command dashboard." />
-  <meta name="theme-color" content="#0C0C0B" />
+  <meta name="theme-color" content="#09121E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -26,74 +26,73 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon.png?v=31df4ab068b0" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=8c12f3c2f422" />
   
-  <link rel="stylesheet" href="./css/rhw-app.css?v=sha256-66635a24eb3ac4dfecd0">
+  <link rel="stylesheet" href="./css/rhw-app.css?v=sha256-6ba4d537437420aff14f">
 </head>
 <body>
 
   <div id="holoTooltip" role="tooltip" aria-hidden="true"></div>
 
   <header class="command-header anim-boot delay-1">
-    <div class="header-watermark" aria-hidden="true"></div>
     <div class="command-header-inner">
       <div class="command-brand">
+        <div class="foundry-art foundry-port" aria-hidden="true"></div>
+        <div class="foundry-art foundry-starboard" aria-hidden="true"></div>
         <div class="crest-frame">
           <img class="crest" src="./assets/rhw-crest.png" alt="Resolution Heavy Works" decoding="async" fetchpriority="high" />
         </div>
         <div class="brand-copy">
-          <div class="brand-title-row">
-            <div class="brand-wordmark">
-              <h1>RHW <span class="brand-command">COMMAND</span></h1>
-              <div class="brand-subtitle">RESOLUTION HEAVY WORKS</div>
-            </div>
-            <button id="rhwPwaInstallBtn" class="rhw-pwa-install" type="button" aria-haspopup="dialog" hidden><span>APP STATUS</span><small hidden>APP READY</small></button>
-          </div>
-          <div class="base-telemetry-bar">
-            <div class="base-telemetry-stat health-telemetry" id="baseHealthCard">
-              <small>INTEGRITY</small>
-              <strong class="" id="baseHealthVal">SCANNING...</strong>
-            </div>
-            <div class="telemetry-divider"></div>
-            <div class="base-telemetry-stat credits">
-              <small>BASE CREDITS</small>
-              <strong class="" id="baseMoneyVal">DECRYPTING...</strong>
-            </div>
-            <div class="telemetry-divider"></div>
-            <div class="base-telemetry-stat">
-              <small>FREE STORAGE</small>
-              <strong class="" id="baseStorageVal">CALCULATING...</strong>
-            </div>
-          </div>
+          <h1><span>Resolution</span> <span>Heavy Works</span></h1>
+          <div class="brand-location"><span>New London</span> <span>Bretonia</span></div>
         </div>
+        <button id="rhwPwaInstallBtn" class="rhw-pwa-install" type="button" aria-haspopup="dialog" hidden><span>APP STATUS</span><small hidden>APP READY</small></button>
       </div>
-
-      <div class="header-operations">
-        <button type="button" class="header-trade-button" data-trade-desk aria-label="Open RHW Trade Desk" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg>
-          <strong>TRADE DESK</strong><small>IMPORT / EXPORT</small>
-        </button>
-        <div class="uplink-panel" id="uplinkPanel">
-        <div class="uplink-header">
-          <span class="live-dot" id="liveDot"></span>
-          <div>
-            <small class="uplink-label">UPLINK STATUS</small>
-            <strong class=" uplink-value" id="liveStatus" aria-live="polite">SYNCING TELEMETRY...</strong>
-            <small id="headerDataAge" class="header-data-age">Connecting</small>
+      <div class="header-console">
+        <div class="base-telemetry-bar">
+          <div class="base-telemetry-stat health-telemetry" id="baseHealthCard">
+            <small>INTEGRITY</small>
+            <strong class="" id="baseHealthVal">SCANNING...</strong>
+          </div>
+          <div class="telemetry-divider"></div>
+          <div class="base-telemetry-stat credits">
+            <small>BASE CREDITS</small>
+            <strong class="" id="baseMoneyVal">DECRYPTING...</strong>
+          </div>
+          <div class="telemetry-divider"></div>
+          <div class="base-telemetry-stat">
+            <small>FREE STORAGE</small>
+            <strong class="" id="baseStorageVal">CALCULATING...</strong>
           </div>
         </div>
-        <button id="headerRefreshBtn" class="uplink-button header-uplink-button" type="button" aria-label="Refresh inventory" title="Refresh inventory"><svg class="header-refresh-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 18 17"/></svg><span>REFRESH</span></button>
-        <details class="uplink-details" id="uplinkDetails">
-          <summary aria-label="Connection details" title="Connection details"><span>CONNECTION DETAILS</span><svg class="connection-details-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6.5v1"/></svg></summary>
-          <div class="uplink-grid">
-          <div class="uplink-stat"><small class="uplink-label">SYSTEM CLOCK</small><strong class="uplink-value header-clock" id="headerClock">[--:--:--]</strong></div>
-          <div class="uplink-stat"><small class="uplink-label">LATEST SYNC</small><strong class="uplink-value" id="syncTimeVal">–</strong></div>
-          <div class="uplink-stat"><small class="uplink-label">NEXT SYNC</small><strong class="uplink-value" id="syncCountdown">–</strong></div>
-          <div class="uplink-stat"><small class="uplink-label">REFRESH CYCLE</small><strong class="uplink-value">5 MIN</strong></div>
-          <div class="uplink-actions">
-            <div class="uplink-stat"><small class="uplink-label">DATALINK</small><strong class=" uplink-value" id="telemetryStateVal" aria-live="polite">POLLING</strong></div>
-            <button id="ecoToggleBtn" class="uplink-button header-uplink-button fx-mode-button" type="button" title="Reduce visual effects on slower devices" aria-label="Visual effects mode: automatic"><span>FX: AUTO</span></button>
+
+        <div class="header-operations">
+          <button type="button" class="header-trade-button" data-trade-desk aria-label="Open RHW Trade Desk" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg>
+            <strong>TRADE DESK</strong><small>IMPORT / EXPORT</small>
+          </button>
+          <div class="uplink-panel" id="uplinkPanel">
+          <div class="uplink-header">
+            <span class="live-dot" id="liveDot"></span>
+            <div>
+              <small class="uplink-label">UPLINK STATUS</small>
+              <strong class=" uplink-value" id="liveStatus" aria-live="polite">SYNCING TELEMETRY...</strong>
+              <small id="headerDataAge" class="header-data-age">Connecting</small>
+            </div>
           </div>
+          <button id="headerRefreshBtn" class="uplink-button header-uplink-button" type="button" aria-label="Refresh inventory" title="Refresh inventory"><svg class="header-refresh-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 18 17"/></svg><span>REFRESH</span></button>
+          <details class="uplink-details" id="uplinkDetails">
+            <summary aria-label="Connection details" title="Connection details"><span>CONNECTION DETAILS</span><svg class="connection-details-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6.5v1"/></svg></summary>
+            <div class="uplink-grid">
+            <div class="uplink-stat"><small class="uplink-label">SYSTEM CLOCK</small><strong class="uplink-value header-clock" id="headerClock">[--:--:--]</strong></div>
+            <div class="uplink-stat"><small class="uplink-label">LATEST SYNC</small><strong class="uplink-value" id="syncTimeVal">–</strong></div>
+            <div class="uplink-stat"><small class="uplink-label">NEXT SYNC</small><strong class="uplink-value" id="syncCountdown">–</strong></div>
+            <div class="uplink-stat"><small class="uplink-label">REFRESH CYCLE</small><strong class="uplink-value">5 MIN</strong></div>
+            <div class="uplink-actions">
+              <div class="uplink-stat"><small class="uplink-label">DATALINK</small><strong class=" uplink-value" id="telemetryStateVal" aria-live="polite">POLLING</strong></div>
+              <button id="ecoToggleBtn" class="uplink-button header-uplink-button fx-mode-button" type="button" title="Reduce visual effects on slower devices" aria-label="Visual effects mode: automatic"><span>FX: AUTO</span></button>
+            </div>
+            </div>
+          </details>
           </div>
-        </details>
         </div>
       </div>
     </div>
@@ -182,8 +181,8 @@
 
   <footer><hr class="hrc-dark">CONNECTION <span id="footerConnection">SYNCING</span> /// GLORY TO THE QUEEN<br><div class="footer-clock" id="rpFooterTime"></div></footer>
 
-<script src="./js/build-info.js?v=sha256-66635a24eb3ac4dfecd0"></script>
-<script src="./js/00-bootstrap.js?v=sha256-66635a24eb3ac4dfecd0"></script>
-<script src="./js/rhw-dashboard.js?v=sha256-66635a24eb3ac4dfecd0"></script>
+<script src="./js/build-info.js?v=sha256-6ba4d537437420aff14f"></script>
+<script src="./js/00-bootstrap.js?v=sha256-6ba4d537437420aff14f"></script>
+<script src="./js/rhw-dashboard.js?v=sha256-6ba4d537437420aff14f"></script>
 </body>
 </html>

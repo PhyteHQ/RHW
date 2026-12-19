@@ -1761,6 +1761,7 @@ function renderProductionModules() {
 
     return `<article class="production-card production-row ${analysis.cardState} production-card-collapsed${module.planned ? ' production-planned-card' : ''}" aria-labelledby="${titleId}" data-production-recipe="${escapeHTML(recipe.recipeId)}" data-production-state="${analysis.cardState}" data-production-product="${productKey}" data-production-search="${searchText}">
               <div class="production-card-head">
+                <span class="foundry-art" aria-hidden="true"></span>
                 <h4 class="production-title" id="${titleId}">${escapeHTML(label)}</h4>
                 <div class="production-card-meta">
                   ${planned}
@@ -2346,6 +2347,7 @@ function renderOverviewTelemetryState(message, state = 'low') {
     document.getElementById('smelterList'), document.getElementById('baseProductionList')].forEach(target => {
     if (target) target.innerHTML = telemetryPlaceholderRow(message, state);
   });
+  window.RHWV4?.pobOverview?.showExport();
   [els.maintenanceCount, els.exportCount, els.reserveCount, els.shipStockCount].forEach(target => {
     if (target) target.textContent = '–';
   });
@@ -2359,10 +2361,14 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
   const title = navigation ? `<button type="button" class="inventory-production-link" ${navigation}>${escapeHTML(name)}</button>` : `<strong>${escapeHTML(name)}</strong>`;
   const trade = role === 'export' && typeof exportRouteButton === 'function' ? exportRouteButton(name)
     : role === 'reserve' && typeof supplyRouteButton === 'function' ? supplyRouteButton(item?.name || name) : '';
+  const preview = role === 'export' && recipeId
+    ? `<button type="button" class="foundry-art" aria-pressed="false" aria-controls="exportNext"
+        data-export-preview="${escapeHTML(recipeId)}" data-export-name="${escapeHTML(name)}"
+        aria-label="Show next batch for ${escapeHTML(name)}"></button>` : '';
   const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}</small>` : '';
   const referenceMarkup = reference ? `<span class="overview-stock-reference"><span aria-hidden="true">/</span> ${number(reference.value)} <small>${escapeHTML(reference.label)}</small></span>` : '';
   return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" ${navigation}>
-            <span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
+            ${preview}<span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
             ${statusPill(state, role)}
             <div class="overview-row-meta">
               <div class="overview-stock-value"><strong class="overview-row-qty">${number(quantityValue)}</strong>${pooledStock ? '<small class="overview-stock-total">Total</small>' : ''}${referenceMarkup}</div>
@@ -2589,6 +2595,7 @@ function renderOverview() {
   scrambleText(els.reserveCount, delivered.length);
   renderList(els.maintenanceList, maintenance, 'FACILITY RESERVES STABLE', 'maintenance', population);
   renderList(els.exportList, exports, 'NO EXPORT ASSETS DETECTED', 'export');
+  window.RHWV4?.pobOverview?.showExport();
   els.reserveList.innerHTML = delivered.map(renderReserveCard).join('');
   const smelter = document.getElementById('smelterList');
   if (smelter) smelter.innerHTML = ['niobium', 'gold', 'silver'].map(key => DASHBOARD_CONFIG.reserveCards.find(spec => spec.key === key)).filter(Boolean).map(renderReserveCard).join('');

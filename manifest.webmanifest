@@ -10,8 +10,8 @@
     "standalone",
     "minimal-ui"
   ],
-  "background_color": "#0C0C0B",
-  "theme_color": "#0C0C0B",
+  "background_color": "#09121E",
+  "theme_color": "#09121E",
   "orientation": "any",
   "categories": [
     "business",
