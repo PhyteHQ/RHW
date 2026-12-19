@@ -17,9 +17,18 @@
   ]);
   let unsubscribeStatus = null;
 
+  // Small line symbols inherit the active destination's colour in both layouts.
+  const SYMBOLS = Object.freeze({
+    inventory: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/>',
+    production: '<path d="M3 21V4h4l1 10 6-5v5l7-5v12H3Zm5-4v1m4-1v1m4-1v1"/>',
+    shipyard: '<path d="M4 17 2 12l10-4 10 4-2 5M6 10V5h12v5M12 2v3m0 3v9M2 20q2 2 5 0 2 2 5 0 2 2 5 0 2 2 5 0"/>',
+    logistics: '<path d="M4 17H2V5h12v12H8m6-10h4l4 5v5h-2m-6 0h2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/>'
+  });
+
   function navMarkup() {
     return `<div class="workspace-subnav-tabs command-module-grid">${MODULES.map(module => `
       <button type="button" data-command-node="${module.key}" data-state="waiting" aria-label="${module.label}: ${module.sub}">
+        <svg class="command-symbol" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${SYMBOLS[module.key]}</svg>
         <span class="command-module-index" aria-hidden="true">${module.index}</span>
         <span class="command-module-copy"><strong>${module.label}</strong><small>${module.sub}</small></span>
         <b class="command-module-state" data-command-status="${module.key}">AWAITING DATA</b>

@@ -72,7 +72,8 @@
     const slot = document.getElementById('appContextNavSlot');
     const brand = document.querySelector('.app-nav-brand');
     if (slot && slot.parentElement !== secondary) secondary.prepend(slot);
-    if (brand && inner.lastElementChild !== brand) inner.appendChild(brand);
+    const motto = inner.querySelector('.command-motto');
+    if (brand && brand.nextElementSibling !== motto) inner.insertBefore(brand, motto);
     return true;
   }
 
@@ -99,9 +100,9 @@
 
   function updateStickyOffset() {
     const rootNav = document.getElementById('rhwAppNav');
-    const height = rootNav ? Math.ceil(rootNav.getBoundingClientRect().height) : 0;
-    const desktop = window.matchMedia('(min-width: 1101px)').matches;
-    document.documentElement.style.setProperty('--rhw-sticky-nav-offset', `${desktop ? 16 : Math.max(0, height) + 12}px`);
+    const mobile = window.matchMedia('(max-width: 1100px)').matches;
+    const height = mobile && rootNav ? Math.ceil(rootNav.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--rhw-dock-height', `${height}px`);
   }
 
   function installBbcodeCollapse() {

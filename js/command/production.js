@@ -476,6 +476,7 @@ function renderProductionModules() {
 
     return `<article class="production-card production-row ${analysis.cardState} production-card-collapsed${module.planned ? ' production-planned-card' : ''}" aria-labelledby="${titleId}" data-production-recipe="${escapeHTML(recipe.recipeId)}" data-production-state="${analysis.cardState}" data-production-product="${productKey}" data-production-search="${searchText}">
               <div class="production-card-head">
+                <span class="foundry-art" aria-hidden="true"></span>
                 <h4 class="production-title" id="${titleId}">${escapeHTML(label)}</h4>
                 <div class="production-card-meta">
                   ${planned}

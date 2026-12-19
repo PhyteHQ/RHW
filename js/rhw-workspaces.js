@@ -622,6 +622,7 @@ const RHW_APP_CONFIG = Object.freeze({
           <button type="button" role="tab" data-workspace="operations" aria-controls="workspaceOperations"><span>OPERATIONS</span><small>FABRICATION PLANNING</small></button>
           <button type="button" role="tab" data-workspace="comms" aria-controls="workspaceComms"><span>COMMS</span><small>TRANSMISSION STUDIO</small></button>
         </div>
+        <div class="command-motto">Under the Crown.<br>For the Crown.</div>
       </div>`;
     header.insertAdjacentElement('afterend', nav);
 
@@ -4674,7 +4675,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const slot = document.getElementById('appContextNavSlot');
     const brand = document.querySelector('.app-nav-brand');
     if (slot && slot.parentElement !== secondary) secondary.prepend(slot);
-    if (brand && inner.lastElementChild !== brand) inner.appendChild(brand);
+    const motto = inner.querySelector('.command-motto');
+    if (brand && brand.nextElementSibling !== motto) inner.insertBefore(brand, motto);
     return true;
   }
 
@@ -4701,9 +4703,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function updateStickyOffset() {
     const rootNav = document.getElementById('rhwAppNav');
-    const height = rootNav ? Math.ceil(rootNav.getBoundingClientRect().height) : 0;
-    const desktop = window.matchMedia('(min-width: 1101px)').matches;
-    document.documentElement.style.setProperty('--rhw-sticky-nav-offset', `${desktop ? 16 : Math.max(0, height) + 12}px`);
+    const mobile = window.matchMedia('(max-width: 1100px)').matches;
+    const height = mobile && rootNav ? Math.ceil(rootNav.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--rhw-dock-height', `${height}px`);
   }
 
   function installBbcodeCollapse() {
@@ -6936,9 +6938,18 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   ]);
   let unsubscribeStatus = null;
 
+  // Small line symbols inherit the active destination's colour in both layouts.
+  const SYMBOLS = Object.freeze({
+    inventory: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/>',
+    production: '<path d="M3 21V4h4l1 10 6-5v5l7-5v12H3Zm5-4v1m4-1v1m4-1v1"/>',
+    shipyard: '<path d="M4 17 2 12l10-4 10 4-2 5M6 10V5h12v5M12 2v3m0 3v9M2 20q2 2 5 0 2 2 5 0 2 2 5 0 2 2 5 0"/>',
+    logistics: '<path d="M4 17H2V5h12v12H8m6-10h4l4 5v5h-2m-6 0h2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/>'
+  });
+
   function navMarkup() {
     return `<div class="workspace-subnav-tabs command-module-grid">${MODULES.map(module => `
       <button type="button" data-command-node="${module.key}" data-state="waiting" aria-label="${module.label}: ${module.sub}">
+        <svg class="command-symbol" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${SYMBOLS[module.key]}</svg>
         <span class="command-module-index" aria-hidden="true">${module.index}</span>
         <span class="command-module-copy"><strong>${module.label}</strong><small>${module.sub}</small></span>
         <b class="command-module-state" data-command-status="${module.key}">AWAITING DATA</b>
@@ -7540,14 +7551,22 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
         <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+      heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
+        const queue = document.getElementById('overviewNextTitle');
+        queue?.focus({ preventScroll: true });
+        queue?.scrollIntoView({ block: 'start' });
+      });
       heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
         app.command.activateInventoryView('history');
         document.getElementById('inventoryHistoryTab')?.focus();
       });
       root.prepend(heading);
     }
-    heading.querySelector('#overviewHistoryShortcut').hidden = route !== 'command/inventory' || app.state.inventoryView !== 'status';
+    const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
+    heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
+    heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {
@@ -7717,8 +7736,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       const stock = section?.querySelector('[data-market-sort="stock"]');
       let delta = 0;
       if (primary && nav && price && stock) {
-        const visibleTop = primary.getBoundingClientRect().height + 12;
-        const visibleBottom = window.innerHeight - 12;
+        const visibleTop = 12;
+        const visibleBottom = primary.getBoundingClientRect().top - 12;
         const navTop = nav.getBoundingClientRect().top;
         const sortBottom = Math.max(price.getBoundingClientRect().bottom, stock.getBoundingClientRect().bottom);
         const launcherTop = launcher?.getBoundingClientRect().top ?? navTop;
@@ -8371,15 +8390,39 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       briefing.className = 'command-briefing';
       briefing.setAttribute('aria-label', 'POB at a glance');
       briefing.innerHTML = `<section class="overview-next" aria-labelledby="overviewNextTitle">
-        <div class="overview-section-head"><h3 id="overviewNextTitle">Next steps</h3><span id="overviewTaskCount"></span></div>
+        <div class="overview-section-head"><h3 id="overviewNextTitle" tabindex="-1">Next steps</h3><span id="overviewTaskCount"></span></div>
         <div id="overviewNextActions" class="overview-next-actions"></div>
         <button type="button" id="overviewMoreTasks" aria-expanded="false" aria-controls="overviewNextActions" hidden></button>
       </section><div class="overview-station"><div class="overview-operations" id="overviewOperations"></div></div>`;
       status.prepend(briefing);
       const supplies = status.querySelector('.maintenance-panel');
+      const exports = status.querySelector('.export-panel');
+      if (exports) {
+        briefing.prepend(exports);
+        exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
+          <div class="foundry-art" aria-hidden="true"></div>
+          <div class="batch-copy"><small>Next batch · Still needed</small><strong></strong><span></span></div>
+        </div>`);
+        exports.addEventListener('click', event => {
+          const choice = event.target.closest('[data-export-preview]');
+          if (choice) showExport(choice.dataset.exportPreview);
+        });
+      }
       if (supplies) {
-        briefing.querySelector('.overview-station').appendChild(supplies);
-        supplies.querySelector('.alert-title>span').textContent = 'Facility supplies';
+        briefing.prepend(supplies);
+        const head = supplies.querySelector('.alert-title');
+        head.querySelector('span').textContent = 'Facility supplies';
+        const details = document.createElement('button');
+        details.type = 'button';
+        details.id = 'supplyReadout';
+        details.setAttribute('aria-controls', 'maintenanceList');
+        details.setAttribute('aria-expanded', 'false');
+        details.setAttribute('aria-label', 'Details about capacity limits and production forecasts');
+        details.textContent = 'Details';
+        details.addEventListener('click', () => {
+          details.setAttribute('aria-expanded', String(details.getAttribute('aria-expanded') !== 'true'));
+        });
+        head.appendChild(details);
       }
       const controls = document.createElement('div');
       controls.id = 'overviewControlsHost';
@@ -8406,10 +8449,40 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['export-panel', 'smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 5) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 4) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
+  }
+
+  // The image selects an inline batch preview. Product names and route
+  // buttons keep their existing Production and Trade Desk destinations.
+  function showExport(id) {
+    const next = document.getElementById('exportNext');
+    if (!next) return;
+    const buttons = [...document.querySelectorAll('#exportList [data-export-preview]')];
+    const activeId = id || next.dataset.recipe;
+    const selected = buttons.find(button => button.dataset.exportPreview === activeId) || buttons[0];
+    next.hidden = !selected;
+    if (!selected) return;
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
+    const key = selected.dataset.exportPreview;
+    const recipe = window.productionRecipes().find(entry => entry.recipeId === key);
+    const analysis = recipe && window.analyzeRecipe(recipe, window.telemetrySnapshot().available);
+    const input = analysis?.bottleneck;
+    const complete = input && analysis.possibleCycles !== null && analysis.nextCycleGap > 0;
+    const other = complete ? analysis.ingredientData.filter(i => i !== input && i.nextCycleGap > 0).length : 0;
+    const headline = complete ? `${app.util.number(analysis.nextCycleGap)} ${input.displayName}` : 'Material coverage unknown';
+    const additional = other ? ` · ${other} more ${other === 1 ? 'input' : 'inputs'} short` : '';
+    const reason = complete
+      ? `${recipe.product} · Batch ${app.util.number(analysis.possibleCycles + 1)}${additional}`
+      : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
+    next.dataset.recipe = key;
+    next.dataset.ingredient = input?.name?.toLowerCase() || '';
+    const title = next.querySelector('strong');
+    const copy = next.querySelector('span');
+    if (title.textContent !== headline) title.textContent = headline;
+    if (copy.textContent !== reason) copy.textContent = reason;
   }
 
   function placeControls() {
@@ -8478,6 +8551,11 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       target.dataset.signature = signature;
     }
     document.getElementById('overviewTaskCount').textContent = !snapshot.available ? 'Stock unknown' : `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'}`;
+    const shortcut = document.getElementById('overviewQueueShortcut');
+    if (shortcut) {
+      shortcut.textContent = actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
+      shortcut.classList.toggle('urgent', actions.some(action => action.state === 'critical'));
+    }
     const remaining = actions.length - limit;
     more.hidden = remaining <= 0;
     more.textContent = expanded ? 'Show fewer tasks' : `Show ${remaining} more ${remaining === 1 ? 'task' : 'tasks'}`;
@@ -8494,7 +8572,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   app.lifecycle.on('command:activated', 'pob-overview', 60, () => { placeControls(); render(); });
   app.lifecycle.on('inventory:view', 'pob-overview', 60, placeControls);
   app.lifecycle.on('catalog:loaded', 'pob-overview', 65, render);
-  app.pobOverview = { render, mount, placeControls };
+  app.pobOverview = { render, mount, placeControls, showExport };
 })();
 
 ;

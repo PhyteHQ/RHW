@@ -605,7 +605,7 @@ html[data-rhw-app="v4"] body[data-workspace="comms"] .rhw-workspace-root { backg
 
 .v40-smoke-mode *, .v40-smoke-mode *::before, .v40-smoke-mode *::after { animation-duration: .001ms !important;transition-duration: .001ms !important;scroll-behavior: auto !important; }
 
-.rhw-storage-warning { position: fixed;z-index: 2147483600;right: 14px;bottom: 14px;width: min(520px, calc(100vw - 28px));display: flex;align-items: center;justify-content: space-between;gap: 14px;padding: 13px 14px;border: 1px solid rgba(199,94,94,.68);background: rgba(27,10,14,.97);color: #f0d7d7;box-shadow: 0 14px 44px rgba(0,0,0,.58); }
+.rhw-storage-warning { position: fixed;z-index: 2147483600;right: 14px;bottom: calc(14px + var(--rhw-dock-height,0px));width: min(520px, calc(100vw - 28px));display: flex;align-items: center;justify-content: space-between;gap: 14px;padding: 13px 14px;border: 1px solid rgba(199,94,94,.68);background: rgba(27,10,14,.97);color: #f0d7d7;box-shadow: 0 14px 44px rgba(0,0,0,.58); }
 
 .rhw-storage-warning > div { min-width: 0;display: grid;gap: 4px; }
 

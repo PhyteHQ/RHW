@@ -17,15 +17,39 @@
       briefing.className = 'command-briefing';
       briefing.setAttribute('aria-label', 'POB at a glance');
       briefing.innerHTML = `<section class="overview-next" aria-labelledby="overviewNextTitle">
-        <div class="overview-section-head"><h3 id="overviewNextTitle">Next steps</h3><span id="overviewTaskCount"></span></div>
+        <div class="overview-section-head"><h3 id="overviewNextTitle" tabindex="-1">Next steps</h3><span id="overviewTaskCount"></span></div>
         <div id="overviewNextActions" class="overview-next-actions"></div>
         <button type="button" id="overviewMoreTasks" aria-expanded="false" aria-controls="overviewNextActions" hidden></button>
       </section><div class="overview-station"><div class="overview-operations" id="overviewOperations"></div></div>`;
       status.prepend(briefing);
       const supplies = status.querySelector('.maintenance-panel');
+      const exports = status.querySelector('.export-panel');
+      if (exports) {
+        briefing.prepend(exports);
+        exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
+          <div class="foundry-art" aria-hidden="true"></div>
+          <div class="batch-copy"><small>Next batch · Still needed</small><strong></strong><span></span></div>
+        </div>`);
+        exports.addEventListener('click', event => {
+          const choice = event.target.closest('[data-export-preview]');
+          if (choice) showExport(choice.dataset.exportPreview);
+        });
+      }
       if (supplies) {
-        briefing.querySelector('.overview-station').appendChild(supplies);
-        supplies.querySelector('.alert-title>span').textContent = 'Facility supplies';
+        briefing.prepend(supplies);
+        const head = supplies.querySelector('.alert-title');
+        head.querySelector('span').textContent = 'Facility supplies';
+        const details = document.createElement('button');
+        details.type = 'button';
+        details.id = 'supplyReadout';
+        details.setAttribute('aria-controls', 'maintenanceList');
+        details.setAttribute('aria-expanded', 'false');
+        details.setAttribute('aria-label', 'Details about capacity limits and production forecasts');
+        details.textContent = 'Details';
+        details.addEventListener('click', () => {
+          details.setAttribute('aria-expanded', String(details.getAttribute('aria-expanded') !== 'true'));
+        });
+        head.appendChild(details);
       }
       const controls = document.createElement('div');
       controls.id = 'overviewControlsHost';
@@ -52,10 +76,40 @@
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['export-panel', 'smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 5) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 4) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
+  }
+
+  // The image selects an inline batch preview. Product names and route
+  // buttons keep their existing Production and Trade Desk destinations.
+  function showExport(id) {
+    const next = document.getElementById('exportNext');
+    if (!next) return;
+    const buttons = [...document.querySelectorAll('#exportList [data-export-preview]')];
+    const activeId = id || next.dataset.recipe;
+    const selected = buttons.find(button => button.dataset.exportPreview === activeId) || buttons[0];
+    next.hidden = !selected;
+    if (!selected) return;
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
+    const key = selected.dataset.exportPreview;
+    const recipe = window.productionRecipes().find(entry => entry.recipeId === key);
+    const analysis = recipe && window.analyzeRecipe(recipe, window.telemetrySnapshot().available);
+    const input = analysis?.bottleneck;
+    const complete = input && analysis.possibleCycles !== null && analysis.nextCycleGap > 0;
+    const other = complete ? analysis.ingredientData.filter(i => i !== input && i.nextCycleGap > 0).length : 0;
+    const headline = complete ? `${app.util.number(analysis.nextCycleGap)} ${input.displayName}` : 'Material coverage unknown';
+    const additional = other ? ` · ${other} more ${other === 1 ? 'input' : 'inputs'} short` : '';
+    const reason = complete
+      ? `${recipe.product} · Batch ${app.util.number(analysis.possibleCycles + 1)}${additional}`
+      : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
+    next.dataset.recipe = key;
+    next.dataset.ingredient = input?.name?.toLowerCase() || '';
+    const title = next.querySelector('strong');
+    const copy = next.querySelector('span');
+    if (title.textContent !== headline) title.textContent = headline;
+    if (copy.textContent !== reason) copy.textContent = reason;
   }
 
   function placeControls() {
@@ -124,6 +178,11 @@
       target.dataset.signature = signature;
     }
     document.getElementById('overviewTaskCount').textContent = !snapshot.available ? 'Stock unknown' : `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'}`;
+    const shortcut = document.getElementById('overviewQueueShortcut');
+    if (shortcut) {
+      shortcut.textContent = actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
+      shortcut.classList.toggle('urgent', actions.some(action => action.state === 'critical'));
+    }
     const remaining = actions.length - limit;
     more.hidden = remaining <= 0;
     more.textContent = expanded ? 'Show fewer tasks' : `Show ${remaining} more ${remaining === 1 ? 'task' : 'tasks'}`;
@@ -140,5 +199,5 @@
   app.lifecycle.on('command:activated', 'pob-overview', 60, () => { placeControls(); render(); });
   app.lifecycle.on('inventory:view', 'pob-overview', 60, placeControls);
   app.lifecycle.on('catalog:loaded', 'pob-overview', 65, render);
-  app.pobOverview = { render, mount, placeControls };
+  app.pobOverview = { render, mount, placeControls, showExport };
 })();

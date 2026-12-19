@@ -34,14 +34,22 @@
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
         <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+      heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
+        const queue = document.getElementById('overviewNextTitle');
+        queue?.focus({ preventScroll: true });
+        queue?.scrollIntoView({ block: 'start' });
+      });
       heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
         app.command.activateInventoryView('history');
         document.getElementById('inventoryHistoryTab')?.focus();
       });
       root.prepend(heading);
     }
-    heading.querySelector('#overviewHistoryShortcut').hidden = route !== 'command/inventory' || app.state.inventoryView !== 'status';
+    const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
+    heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
+    heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {

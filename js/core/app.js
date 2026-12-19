@@ -378,6 +378,7 @@
           <button type="button" role="tab" data-workspace="operations" aria-controls="workspaceOperations"><span>OPERATIONS</span><small>FABRICATION PLANNING</small></button>
           <button type="button" role="tab" data-workspace="comms" aria-controls="workspaceComms"><span>COMMS</span><small>TRANSMISSION STUDIO</small></button>
         </div>
+        <div class="command-motto">Under the Crown.<br>For the Crown.</div>
       </div>`;
     header.insertAdjacentElement('afterend', nav);
 

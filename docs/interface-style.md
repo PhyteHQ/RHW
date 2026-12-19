@@ -3,9 +3,10 @@
 Shared values live in `css/tokens.css`. Edit the owning theme/layout/component
 sources and regenerate assets with `python3 scripts/build_app_assets.py`.
 
-- Barlow for page, section and card titles, controls and explanatory copy.
+- Teko for page and section headings and prominent stock figures.
+  Barlow for card titles, controls and explanatory copy.
   The shared title and figure tokens live in `css/tokens.css`.
-- Share Tech Mono for stock, prices, quantities and technical IDs.
+- Share Tech Mono for prices, limits, detailed quantities and technical IDs.
 - The Forum document uses Georgia, its own palette and RHW crest artwork.
 - Gold marks navigation, selected controls and primary actions. Green, amber
   and red retain their ready, warning and critical meanings.
@@ -16,28 +17,32 @@ sources and regenerate assets with `python3 scripts/build_app_assets.py`.
   keep their distinct, compact treatment. Utility-dialog actions retain their
   larger 48 px phone targets.
 
-The Status Board uses three independent operational stacks on wide screens:
-Maintenance/MOX Feedstock, Production Reserves and Exports/Ship Stock. It switches to
-two columns on tablets and one on phones, without CSS visual reordering that
-would disagree with keyboard or screen-reader order.
+## Crown and Foundry
 
-The packaged interface suite exercises all workspaces at phone, tablet and
-desktop widths. Inventory tests additionally check that MOX Feedstock and Ship Stock
-sit directly under their own panels regardless of reserve height.
+The masthead pairs the RHW crest with a serif wordmark, New London and
+Bretonia. On narrow screens the crest sits to the left of the wordmark.
+The header, export tiles and Production cards crop the same local artwork
+from `assets/production-module-art.webp`. The app uses navy panels and brass
+accents. The forum letter and exported BBCode retain their own styling.
 
-Desktop navigation is one persistent 216 px sidebar. Overview, Production,
-Shipyard and Logistics remain visible on every route; Calculator, Price Check
-and Forum follow them. At 1100 px and below the four daily destinations share
-one sticky row and secondary destinations move into Tools. Navigation buttons
-use pressed/current semantics; the inner Inventory and Logistics view switches
-remain real tablists. Desktop scroll offsets are independent of sidebar height.
+The status board starts with live facility supplies. Details expands the
+capacity meters, limits and reference forecasts. Population still exposes
+the headcount source and local fallback form. The task shortcut beside Stock
+history moves focus to the full task queue. The page shows one priority on
+phones and up to three on desktop before expansion.
 
-The masthead carries the full RHW identity: company line, large crest, wordmark
-and facility name. Wide desktop layouts center a 170 × 206 px crest; phones
-keep a 74 × 96 px crest beside the branding. Structural integrity, credits, free
-storage, Trade Desk, Refresh and connection details retain a fixed hierarchy. Overview previews the top two
-priorities inline, including exact shortage sourcing actions. Expanding shows
-all priorities and the attention filter; filtering never hides navigation.
+The three export cards have separate actions. The picture selects a next
+batch preview, the name opens the recipe and the route icon opens Trade
+Desk. The preview uses the same pooled inputs, next uncovered batch and
+limiting material as Production. Missing data stays unknown. Selection
+persists across a stock refresh but does not write to device storage.
+
+Above 1100 px the sidebar sticks to the left as the masthead scrolls away.
+On smaller screens the four Command destinations and Tools share one
+bottom bar. Calculator, Price Check and Forum remain available through
+Tools. The measured bar height includes the device safe area and reserves
+space for focus scrolling. Logistics uses the top of the bar as the lower
+edge of its usable viewport.
 
 Production is a comparison list with stock, material-covered output and the
 limiting input. Details use one native modal: a right-side panel on desktop and

@@ -204,7 +204,8 @@ def main() -> int:
                     raise RuntimeError(f"Price Check geometry at {width}px failed: {geometry}")
                 if width < 760 and any(height < 43.5 for height in geometry.get("touch", [])):
                     raise RuntimeError(f"Primary touch targets at {width}px failed: {geometry}")
-                if not 44 <= geometry.get("crestHeight", 0) <= 54 or geometry.get("mastheadHeight", 0) > 120:
+                max_crest, max_header = (62, 138) if width < 760 else (90, 174)
+                if not 58 <= geometry.get("crestHeight", 0) <= max_crest or geometry.get("mastheadHeight", 0) > max_header:
                     raise RuntimeError(f"Compact RHW masthead at {width}px failed: {geometry}")
 
             runtime_failures = [
