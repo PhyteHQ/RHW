@@ -34,8 +34,31 @@
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewQuickToggle" aria-controls="inventoryStatusPanel" aria-pressed="false" aria-label="Quick view" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18M10 11v9"/></svg>
+          <span>Quick view</span></button>
         <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
-        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" aria-label="Stock history" hidden><span>Stock </span>history</button>`;
+      const compact = window.matchMedia('(max-width: 1100px)');
+      const toggle = heading.querySelector('#overviewQuickToggle');
+      let preferred = app.store.get(app.config.storageKeys.quickView, false) === true;
+      function syncQuick() {
+        const quick = compact.matches && preferred;
+        document.getElementById('inventoryStatusPanel')?.classList.toggle('is-quick', quick);
+        toggle.setAttribute('aria-pressed', String(quick));
+        toggle.querySelector('span').textContent = quick ? 'Full view' : 'Quick view';
+        toggle.title = quick ? 'Return to the full overview' : 'Show compact inventory and next task';
+        app.pobOverview?.render();
+        if (!quick) app.stockTrends?.schedule();
+      }
+      toggle.addEventListener('click', () => {
+        preferred = !preferred;
+        app.store.set(app.config.storageKeys.quickView, preferred);
+        syncQuick();
+      });
+      compact.addEventListener('change', syncQuick);
+      app.lifecycle.on('command:ready', 'quick-view', 98, syncQuick);
+      syncQuick();
       heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
         const queue = document.getElementById('overviewNextTitle');
         queue?.focus({ preventScroll: true });
@@ -50,6 +73,7 @@
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
+    heading.querySelector('#overviewQuickToggle').hidden = !overview;
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {

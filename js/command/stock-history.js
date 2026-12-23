@@ -73,7 +73,18 @@
   }
 
 
-  async function loadArchive(now, period) {
+  // The status board and a chart opened during the initial load share one
+  // request. Completed files remain keyed by the archive's publication date.
+  const inFlight = new Map();
+  function loadArchive(now, period) {
+    const key = period + '/' + monthOf(now);
+    if (!inFlight.has(key)) {
+      inFlight.set(key, readArchive(now, period).finally(() => inFlight.delete(key)));
+    }
+    return inFlight.get(key);
+  }
+
+  async function readArchive(now, period) {
     const index = await fetchWithTimeout(`${archive}/index.json`, { cache: 'no-cache' }, 10000, response => {
       if (response.status === 404) return null;
       if (!response.ok) throw new Error('Stock history index unavailable');
@@ -347,6 +358,7 @@
       if (!samples.length&&state.samples.length) throw new Error('Missing stock history index');
       if (period===state.period) {
         state.samples=samples;state.loadedPeriod=period;state.checkedAt=Date.now();
+        if (period !== '1') app.stockTrends?.receive(samples);
       }
     } catch { if(period===state.period) state.error=true; }
     finally {
@@ -355,7 +367,24 @@
     }
   }
 
-  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive };
+  function openWeek(key, samples, checkedAt, error) {
+    // Reuse the plotted data immediately, even if the network disappeared.
+    state.samples = samples;
+    state.loadedPeriod = '7';
+    state.checkedAt = checkedAt;
+    state.error = error;
+    state.period = '7';
+    state.item = key;
+    state.group = 'all';
+    state.search = '';
+    panel.querySelector('[data-history-group]').value = 'all';
+    panel.querySelector('[data-history-search]').value = '';
+    app.command.activateInventoryView('history');
+    document.getElementById('inventoryHistoryTab')?.focus();
+    panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap };
   app.lifecycle.on('command:ready','stock-history',75,mount);
   app.lifecycle.on('inventory:view','stock-history',75,({view})=>{
     if(view!=='history')return;

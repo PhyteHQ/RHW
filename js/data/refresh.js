@@ -1,6 +1,23 @@
+// A repaint, a failed request and a cached reload must never advance the
+// comparison. Only the next verified response can replace this baseline.
+let previousStock = null;
+
+function stockBaseline(records, date) {
+  const amounts = new Map();
+  for (const item of records) {
+    if (!item || item.synthetic || item.missing) continue;
+    const key = commodityKey(item);
+    const amount = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
+    amounts.set(key, amounts.has(key) ? null : amount);
+  }
+  return { amounts, date };
+}
+
 function acceptTelemetry(data, fetchedAt, stale = false) {
   const base = data.find(entry => normalize(entry?.name) === BASE_NAME || normalize(entry?.nickname) === BASE_NAME);
-  if (!base || !Array.isArray(base.shop_items)) throw new Error('INVALID RHW SHOP DATA.');
+  if (!base || !Array.isArray(base.shop_items) || !Number.isFinite(Date.parse(fetchedAt))) throw new Error('INVALID RHW SHOP DATA.');
+  const baseline = !stale && hasVerifiedTelemetry() && lastLoaded.getTime() < Date.parse(fetchedAt)
+    ? stockBaseline(items, lastLoaded) : null;
   rhwBase = base;
   allBases = data;
   remoteBases = new Map(REMOTE_FACILITIES.map(facility => [facility.key, findRemoteFacility(data, facility)]));
@@ -8,6 +25,7 @@ function acceptTelemetry(data, fetchedAt, stale = false) {
   rebuildItemCaches();
   lastLoaded = new Date(fetchedAt);
   dataIsStale = stale;
+  previousStock = baseline;
 }
 
 async function loadData() {

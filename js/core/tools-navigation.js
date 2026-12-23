@@ -24,6 +24,18 @@
 
   let toolOpenedBy = null;
 
+  const symbols = {
+    operations: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8v3H8zM8 13h.1m3.9 0h.1m3.9 0h.1M8 17h.1m3.9 0h.1m3.9 0h.1"/>',
+    pricecheck: '<path d="M3 3v17h18M6 15l5-6 4 3 6-8m-6 0h6v6"/>',
+    comms: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/>',
+    tools: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+    backup: '<path d="M3 5h18v4H3zM5 9v11h14V9M10 13h4"/>',
+    senders: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
+    system: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M5 13h4l2-5 3 8 2-4h3"/>'
+  };
+  const icon = key => `<svg class="tool-symbol" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[key]}</svg>`;
+
   function installStyles() {
     document.documentElement.classList.add('rhw-focus-pass');
   }
@@ -33,6 +45,10 @@
   }
 
   function relabelPrimaryTabs() {
+    for (const key of ['operations', 'pricecheck', 'comms']) {
+      const tab = document.querySelector(`.app-tabs [data-workspace="${key}"]`);
+      if (tab && !tab.querySelector('.tool-symbol')) tab.insertAdjacentHTML('afterbegin', icon(key));
+    }
     const command = document.querySelector('.app-tabs [data-workspace="command"]');
     const calculator = document.querySelector('.app-tabs [data-workspace="operations"]');
     const forum = document.querySelector('.app-tabs [data-workspace="comms"]');
@@ -57,12 +73,12 @@
 
   function toolsMarkup() {
     const shortcuts = [['operations/calculator', 'CALCULATOR'], ['pricecheck/routes', 'PRICE CHECK'], ['comms/forum', 'FORUM']]
-      .map(([route, label]) => `<button type="button" data-rhw-shortcut="${route}">${label} ↗</button>`).join('');
+      .map(([route, label]) => `<button type="button" data-rhw-shortcut="${route}">${icon(route.split('/')[0])}${label}</button>`).join('');
     const cards = [
       ['backup', '01'], ['senders', '02'], ['system', '03']
     ].map(([key, index]) => {
       const tool = TOOL_META[key];
-      return `<button type="button" class="rhw-focus-tool-card" data-rhw-tool="${key}"><span class="rhw-focus-tool-index">${index}</span><span class="rhw-focus-tool-copy"><strong>${tool.label}</strong><small>${tool.sub}</small></span><span class="rhw-focus-tool-arrow" aria-hidden="true">›</span></button>`;
+      return `<button type="button" class="rhw-focus-tool-card" data-rhw-tool="${key}">${icon(key)}<span class="rhw-focus-tool-index">${index}</span><span class="rhw-focus-tool-copy"><strong>${tool.label}</strong><small>${tool.sub}</small></span><span class="rhw-focus-tool-arrow" aria-hidden="true">›</span></button>`;
     }).join('');
     return `<aside class="rhw-focus-tools-overlay" id="rhwFocusToolsPanel" role="dialog" aria-modal="true" aria-labelledby="rhwFocusToolsTitle" data-focus-trap="true" hidden><section class="rhw-focus-tools-sheet"><header class="rhw-focus-tools-head"><div><strong id="rhwFocusToolsTitle">TOOLS</strong></div><button type="button" id="rhwFocusToolsClose">CLOSE</button></header><div class="rhw-mobile-workspaces">${shortcuts}</div><div class="rhw-focus-tools-grid">${cards}</div></section></aside>`;
   }
@@ -113,7 +129,7 @@
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-controls', 'rhwFocusToolsPanel');
       button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = '<span>TOOLS</span>';
+      button.innerHTML = icon('tools') + '<span>TOOLS</span>';
       brand.appendChild(button);
     }
     if (!document.getElementById('rhwFocusToolsPanel')) document.body.insertAdjacentHTML('beforeend', toolsMarkup());

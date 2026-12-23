@@ -74,8 +74,10 @@ function cache(indexedDB) {
     }
   });
   ctx.window = ctx;
+  vm.runInContext(fs.readFileSync(path.join(root, 'js/shared/utils.js'), 'utf8'), ctx);
   vm.runInContext(fs.readFileSync(path.join(root, 'js/data/refresh.js'), 'utf8'), ctx);
   await ctx.loadData();
+  assert.equal(vm.runInContext('previousStock', ctx), null, 'A saved snapshot is not a new stock change');
   assert.equal(ctx.items[0].quantity, 12);
   assert.equal(ctx.lastLoaded.toISOString(), fetchedAt);
   assert.equal(ctx.dataIsStale, true, 'Restored snapshots never become live on a failed fetch');
@@ -83,6 +85,14 @@ function cache(indexedDB) {
   failNetwork = false;
   await ctx.loadData();
   assert.equal(ctx.items[0].quantity, 99);
+  assert.equal(vm.runInContext("previousStock.amounts.get('food rations')", ctx), 12, 'First live sync compares with verified saved stock');
+  assert.equal(vm.runInContext('previousStock.date.toISOString()', ctx), fetchedAt);
+  const amounts = ctx.stockBaseline([{name:'Missing',missing:true,quantity:0},{name:'X',quantity:null},
+    {name:'Y',stock:0},{name:'Super Alloys',quantity:1},{name:'Super Alloy',quantity:2}], new Date()).amounts;
+  assert.equal(amounts.has('missing'),false);
+  assert.equal(amounts.get('x'),null);
+  assert.equal(amounts.get('y'),0);
+  assert.equal(amounts.get('super alloy'),null,'Ambiguous identifiers do not get a delta');
   assert.equal(ctx.dataIsStale, false);
   assert.notEqual(ctx.lastLoaded.toISOString(), fetchedAt);
   assert.equal(written.bases[0].shop_items[0].quantity, 99, 'Successful fetch replaces public cached stock');
@@ -125,6 +135,7 @@ function cache(indexedDB) {
   assert.match(ctx.lastSyncError, /TIMEOUT/);
   assert.equal(ctx.items, originalStock, 'A partial response cannot replace verified stock');
   assert.equal(ctx.lastLoaded, originalTime);
+  assert.equal(vm.runInContext("previousStock.amounts.get('food rations')", ctx), 12, 'An aborted request does not move the baseline');
   assert.equal(written, originalWrite, 'A partial response cannot overwrite the saved snapshot');
   assert.equal(ctx.dataIsStale, true);
 

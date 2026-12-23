@@ -52,7 +52,7 @@
 #productionGrid .production-group { min-width:0; }
 #productionGrid .production-group>h3 { margin:0 0 9px;color:var(--text);font:var(--rhw-section-font); }
 .production-group-note { margin:0 0 12px;color:var(--muted);font:14px/1.5 var(--font-main); }
-.production-group-cards { display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px; }
+.production-group-cards { display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:var(--rhw-space-panel); }
 
 #productionGrid .production-card {
   --production-state:var(--muted);
@@ -142,7 +142,7 @@
   grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
   gap:0;
   margin:0;
-  border:1px solid var(--line);
+  border:0;
   border-radius:4px;
   background:var(--surface-input);
 }
@@ -187,11 +187,11 @@
 .production-batch-label { color:var(--palette-text-soft);font-weight:600;white-space:nowrap; }
 .production-batch-other { color:var(--palette-text-soft);white-space:nowrap; }
 html.rhw-focus-pass .production-batch-target .rhw-source-button { margin:0 0 0 auto;padding:4px 8px; }
-.production-input-summary { min-width:0;border:1px solid var(--line);border-radius:2px;overflow:hidden;background:var(--surface-input); }
-#productionGrid .production-input-table { width:100%;margin:0;font:13px/1.35 var(--font-main);font-variant-numeric:tabular-nums; }
-#productionGrid .production-input-table :is(th,td) { padding:3px 8px;border-bottom:1px solid var(--line);vertical-align:baseline; }
+.production-input-summary { min-width:0;overflow:hidden;background:transparent; }
+#productionGrid .production-input-table { width:100%;margin:0;font:14px/1.35 var(--font-main);font-variant-numeric:tabular-nums; }
+#productionGrid .production-input-table :is(th,td) { padding:5px 8px;border:0;border-bottom:1px solid var(--line-soft);vertical-align:baseline; }
 #productionGrid .production-input-table :is(th,td):first-child { white-space:normal;overflow-wrap:anywhere;text-align:left; }
-#productionGrid .production-input-table :is(th,td):not(:first-child) { width:1%;border-left:1px solid var(--line);text-align:right;white-space:nowrap; }
+#productionGrid .production-input-table :is(th,td):not(:first-child) { width:1%;text-align:right;white-space:nowrap; }
 #productionGrid .production-input-table thead th {
   position:static;
   z-index:auto;
@@ -213,7 +213,7 @@ html.rhw-focus-pass .production-batch-target .rhw-source-button { margin:0 0 0 a
 .production-limit { display:inline-block;margin-inline-start:6px;color:var(--gold);font:500 12px/1.35 var(--font-main); }
 .production-card.critical .production-limit { color:var(--danger); }
 
-#productionGrid .production-card-actions { display:flex;justify-content:flex-end;gap:8px; }
+#productionGrid .production-card-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:auto; }
 #productionGrid :is(.production-card-toggle,.production-calc-button) {
   display:flex;
   align-items:center;

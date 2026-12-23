@@ -73,6 +73,7 @@
     "./js/command/logistics-navigation.js",
     "./js/command/inventory-toolbar.js",
     "./js/command/stock-history.js",
+    "./js/command/stock-trends.js",
     "./js/command/overview.js",
     "./js/core/tools-navigation.js",
     "./js/price-check/workspace.js",

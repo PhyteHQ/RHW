@@ -23,6 +23,16 @@ assert.equal(tasks()[0].title, 'Food', 'Facility supply risks outrank optional b
 assert.equal(tasks()[0].state, 'critical');
 assert.equal(tasks()[0].quantity, 90);
 assert.equal(tasks()[1].state, 'advisory', 'Low exports do not imply a facility emergency');
+assets.push({ name:'Alloy', role:'maintenance', state:'critical', quantity:12 },
+  { name:'Unknown rate', role:'maintenance', state:'critical', quantity:17 });
+ctx.maintenanceRunway = item => item.name === 'Alloy' ? { hours:0.6, detail:'<1 hour' }
+  : item.name === 'Food' ? { hours:8, detail:'~8 hours' } : null;
+assert.deepEqual(Array.from(tasks(), a=>a.title), ['Alloy', 'Food', 'Unknown rate', 'Export'],
+  'Equal supply risks use shortest time remaining first, with unknown time last');
+assert.match(app.command.priorityMarkup(tasks()[0]), /&lt;1 hour left/);
+assets[2].state = 'low';
+assert.equal(tasks()[0].title, 'Food', 'Severity still takes precedence');
+delete ctx.maintenanceRunway;
 
 assets = [{ name: 'Superstructure Systems', role: 'export', state: 'critical', quantity: 110 }];
 yard = { buildable: 0, nextHull: 1, hull: { label: 'Archon' }, bottleneck: { name: 'Superstructure Systems', gap: 87 } };

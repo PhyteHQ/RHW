@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.0.2
+// RHW WEB APP CONFIGURATION · V4.1.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.0.2';
+const RHW_APP_VERSION = 'V4.1.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -85,6 +85,7 @@ const RHW_APP_CONFIG = Object.freeze({
     activeWorkspace: 'rhw-webapp-v4:workspace',
     commandNode: 'rhw-webapp-v4:command-node',
     inventoryView: 'rhw-webapp-v4:inventory-view',
+    quickView: 'rhw-webapp-v4:quick-view',
     populationCounts: 'rhw-webapp-v4:population-counts',
     shipyardSelection: 'rhw-webapp-v4:shipyard-selection',
     shipyardDivisions: 'rhw-webapp-v4:shipyard-divisions',
@@ -1266,6 +1267,7 @@ const RHW_APP_CONFIG = Object.freeze({
     }
     if (snapshot.stale) actions.push({ state: 'low', label: 'Saved data', rank: -1, node: 'inventory', action: 'connection', title: 'Refresh saved stock', meta: snapshot.detail });
 
+    const population = app.inventoryModel?.population?.(snapshot);
     safeOperationalItems().forEach(item => {
       const severity = roleSeverity(item);
       if (!['critical', 'low'].includes(severity.state)) return;
@@ -1281,6 +1283,11 @@ const RHW_APP_CONFIG = Object.freeze({
         effect: severity.role === 'export' ? 'Export reserve low' : severity.role === 'reserve' ? 'Production reserve low' : '' };
       const reserve = severity.role === 'reserve' ? app.inventoryModel?.reserve(window.commodityKey(item)) : null;
       const stock = reserve ? reserve.stock : window.firstFiniteApiStockValue?.(item, ['quantity', 'amount', 'stock']);
+      const runway = urgent && stock != null && window.maintenanceRunway?.(item, stock, population);
+      if (Number.isFinite(runway?.hours)) {
+        action.hours = runway.hours;
+        action.label += ` · ${runway.detail}${stock > 0 ? ' left' : ''}`;
+      }
       const warning = DASHBOARD_CONFIG.alerts[window.commodityKey(item)];
       const desired = reserve?.required > 0 ? reserve.required * 2 : warning?.type === 'min' ? warning.yellow : null;
       if (stock !== null && desired > stock && ['maintenance', 'reserve'].includes(severity.role)) {
@@ -1297,7 +1304,7 @@ const RHW_APP_CONFIG = Object.freeze({
       target: constrained.recipe.product,
       title: constrained.bottleneck.displayName || constrained.bottleneck.name,
       meta: constrained.possibleCycles > 0
-        ? `${app.util.number(constrained.possibleCycles)} batches covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
+        ? `${app.util.number(constrained.possibleCycles)} ${constrained.possibleCycles === 1 ? 'batch' : 'batches'} covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
         : `+${app.util.number(constrained.nextCycleGap)} for the next ${constrained.recipe.product} batch`,
       effect: `${constrained.recipe.product}: batch ${constrained.possibleCycles + 1}`,
       supply: constrained.bottleneck.name, quantity: Math.ceil(constrained.nextCycleGap)
@@ -1317,7 +1324,7 @@ const RHW_APP_CONFIG = Object.freeze({
     // A material shared by several goals is one task. These are independent
     // coverage targets, so their deficits must never be added together.
     const grouped = new Map();
-    actions.sort((a, b) => a.rank - b.rank).forEach(action => {
+    actions.sort((a, b) => a.rank - b.rank || (a.hours ?? Infinity) - (b.hours ?? Infinity)).forEach(action => {
       const key = action.action === 'connection' ? 'connection' : app.util.normalize(action.supply || action.target || action.title);
       const current = grouped.get(key);
       if (!current) { grouped.set(key, { ...action, effects: action.effect ? [action.effect] : [], nodes: [action.node] }); return; }
@@ -7551,8 +7558,31 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="overviewQuickToggle" aria-controls="inventoryStatusPanel" aria-pressed="false" aria-label="Quick view" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18M10 11v9"/></svg>
+          <span>Quick view</span></button>
         <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
-        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" hidden>Stock history</button>`;
+        <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" aria-label="Stock history" hidden><span>Stock </span>history</button>`;
+      const compact = window.matchMedia('(max-width: 1100px)');
+      const toggle = heading.querySelector('#overviewQuickToggle');
+      let preferred = app.store.get(app.config.storageKeys.quickView, false) === true;
+      function syncQuick() {
+        const quick = compact.matches && preferred;
+        document.getElementById('inventoryStatusPanel')?.classList.toggle('is-quick', quick);
+        toggle.setAttribute('aria-pressed', String(quick));
+        toggle.querySelector('span').textContent = quick ? 'Full view' : 'Quick view';
+        toggle.title = quick ? 'Return to the full overview' : 'Show compact inventory and next task';
+        app.pobOverview?.render();
+        if (!quick) app.stockTrends?.schedule();
+      }
+      toggle.addEventListener('click', () => {
+        preferred = !preferred;
+        app.store.set(app.config.storageKeys.quickView, preferred);
+        syncQuick();
+      });
+      compact.addEventListener('change', syncQuick);
+      app.lifecycle.on('command:ready', 'quick-view', 98, syncQuick);
+      syncQuick();
       heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
         const queue = document.getElementById('overviewNextTitle');
         queue?.focus({ preventScroll: true });
@@ -7567,6 +7597,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
+    heading.querySelector('#overviewQuickToggle').hidden = !overview;
     if (heading.dataset.route === route) return;
     heading.dataset.route = route;
     ['rhwPageArea', 'rhwPageTitle', 'rhwPageDescription'].forEach((id, index) => {
@@ -8077,7 +8108,18 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
 
-  async function loadArchive(now, period) {
+  // The status board and a chart opened during the initial load share one
+  // request. Completed files remain keyed by the archive's publication date.
+  const inFlight = new Map();
+  function loadArchive(now, period) {
+    const key = period + '/' + monthOf(now);
+    if (!inFlight.has(key)) {
+      inFlight.set(key, readArchive(now, period).finally(() => inFlight.delete(key)));
+    }
+    return inFlight.get(key);
+  }
+
+  async function readArchive(now, period) {
     const index = await fetchWithTimeout(`${archive}/index.json`, { cache: 'no-cache' }, 10000, response => {
       if (response.status === 404) return null;
       if (!response.ok) throw new Error('Stock history index unavailable');
@@ -8351,6 +8393,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (!samples.length&&state.samples.length) throw new Error('Missing stock history index');
       if (period===state.period) {
         state.samples=samples;state.loadedPeriod=period;state.checkedAt=Date.now();
+        if (period !== '1') app.stockTrends?.receive(samples);
       }
     } catch { if(period===state.period) state.error=true; }
     finally {
@@ -8359,13 +8402,154 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     }
   }
 
-  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive };
+  function openWeek(key, samples, checkedAt, error) {
+    // Reuse the plotted data immediately, even if the network disappeared.
+    state.samples = samples;
+    state.loadedPeriod = '7';
+    state.checkedAt = checkedAt;
+    state.error = error;
+    state.period = '7';
+    state.item = key;
+    state.group = 'all';
+    state.search = '';
+    panel.querySelector('[data-history-group]').value = 'all';
+    panel.querySelector('[data-history-search]').value = '';
+    app.command.activateInventoryView('history');
+    document.getElementById('inventoryHistoryTab')?.focus();
+    panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap };
   app.lifecycle.on('command:ready','stock-history',75,mount);
   app.lifecycle.on('inventory:view','stock-history',75,({view})=>{
     if(view!=='history')return;
     render();
     if(state.error||state.loadedPeriod!==state.period||Date.now()-state.checkedAt>60000)refresh();
   });
+})();
+
+;
+
+/* SOURCE: js/command/stock-trends.js */
+/* Small, shared seven-day history for the briefing and full manifest.
+   Observations stay separate from the last two local inventory readings. */
+(function initStockTrends() {
+  'use strict';
+  const app = window.RHWV4;
+  const history = app.stockHistory;
+  const esc = escapeHTML;
+  const asOf = new Intl.DateTimeFormat('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  let samples = [], updated = 0, pending = false, failed = false;
+  let frame = 0;
+  const plots = new Map();
+
+  // Shared scale in time. Preserve empty intervals and isolated samples,
+  // including real zeros. A nearly flat line should not oscillate wildly.
+  function trace(series, start, end) {
+    if (!series.measured.length || end <= start) return '';
+    const values = series.measured.map(p => p.amount);
+    const low = Math.min(...values), high = Math.max(...values);
+    const range = Math.max(1, high - low, high * .04);
+    let path = '', lastTime = null;
+    for (const point of series.points) {
+      if (point.amount === null) { lastTime = null; continue; }
+      const x = 2 + 96 * (point.time - start) / (end - start);
+      const y = 13 - 20 * (point.amount - (low + high) / 2) / range;
+      const connected = lastTime !== null && point.time - lastTime <= history.gap;
+      path += (connected ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2) + (connected ? '' : 'l0 0');
+      lastTime = point.time;
+    }
+    return path;
+  }
+
+  function plotFor(key) {
+    if (plots.has(key)) return plots.get(key);
+    const end = updated, start = history.periodStart(end, '7');
+    const series = history.summarize(samples, key, start, end);
+    const path = trace(series, start, end);
+    const overdue = series.last && end - series.last.time > history.gap;
+    const direction = overdue || series.delta === null ? 'muted' : series.delta > 0 ? 'up' : series.delta < 0 ? 'down' : 'flat';
+    const change = series.delta === null ? 'One observation' :
+      'Recorded change ' + (series.delta > 0 ? '+' : '') + app.util.number(series.delta);
+    const description = path ? `${change} · ${series.measured.length} samples · Last ${asOf.format(series.last.time)}` : '';
+    const plot = { path, direction, overdue, description };
+    plots.set(key, plot);
+    return plot;
+  }
+
+  function button(name) {
+    return `<button type="button" class="stock-trend" data-trend="${esc(keyFromName(name))}" data-trend-name="${esc(name)}"
+      aria-label="Seven-day history for ${esc(name)}" aria-controls="inventoryHistoryPanel" disabled><span>7d</span></button>`;
+  }
+
+  function paint() {
+    const view = app.state.inventoryView;
+    if (app.state.activeWorkspace !== 'command' || app.state.commandNode !== 'inventory' ||
+        document.hidden || !['status','manifest'].includes(view)) return;
+    const area = document.getElementById(view === 'status' ? 'inventoryStatusPanel' : 'inventoryManifestPanel');
+    if (!area || area.hidden || area.classList.contains('is-quick')) return;
+    const nodes = area.querySelectorAll('button[data-trend]');
+    if (!nodes.length) return;
+    const now = Date.now();
+    const online = navigator.onLine !== false;
+    const due = !updated || now - updated >= (failed ? 60000 : 300000);
+    if (online && due && !pending) {
+      pending = true;
+      history.loadArchive(now, '7').then(records => {
+        if (!records.length && samples.length) throw new Error('Missing stock history index');
+        receive(records);
+      }).catch(() => {
+        failed = true;
+        updated = Date.now();
+        plots.clear();
+      }).finally(() => { pending = false; schedule(); });
+    }
+    const revision = [updated, pending, online].join('/');
+    for (const node of nodes) {
+      if (node.dataset.painted === revision) continue;
+      node.dataset.painted = revision;
+      const name = node.dataset.trendName;
+      const plot = plotFor(node.dataset.trend);
+      const outOfDate = !online || failed || plot.overdue;
+      const empty = !online ? 'Offline' : pending ? 'Loading' : failed ? 'Unavailable' : 'No samples';
+      const label = plot.path ? `Open seven-day history for ${name}. ${plot.description}${outOfDate ? ' · Last available archive' : ''}`
+        : `Seven-day history for ${name} · ${empty}`;
+      node.disabled = !plot.path;
+      node.title = label;
+      node.setAttribute('aria-label', label);
+      node.dataset.direction = outOfDate ? 'muted' : plot.direction;
+      node.innerHTML = plot.path
+        ? `<span>${outOfDate ? 'Past' : '7d'}</span><svg aria-hidden="true" viewBox="0 0 100 26" preserveAspectRatio="none"><path d="${plot.path}" vector-effect="non-scaling-stroke"/></svg>`
+        : `<span>7d</span><small>${pending && online ? '…' : '—'}</small>`;
+    }
+  }
+
+  function receive(records) {
+    updated = Date.now();
+    failed = false;
+    const start = history.periodStart(updated, '7');
+    samples = records.filter(record => record.time >= start && record.time <= updated);
+    plots.clear();
+    schedule();
+  }
+
+  function schedule() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; paint(); });
+  }
+
+  app.lifecycle.on('command:ready', 'trend-links', 96, () => {
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button[data-trend]');
+      if (button && !button.disabled) history.openWeek(button.dataset.trend, samples, updated, failed || navigator.onLine === false);
+    });
+    for (const event of ['online','offline']) window.addEventListener(event, schedule);
+    document.addEventListener('visibilitychange', schedule);
+    schedule();
+  });
+  app.lifecycle.on('inventory:view', 'stock-trends', 95, schedule);
+  app.lifecycle.on('command:activated', 'stock-trends', 95, schedule);
+  app.stockTrends = { button, trace, receive, schedule };
 })();
 
 ;
@@ -8399,9 +8583,12 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       const exports = status.querySelector('.export-panel');
       if (exports) {
         briefing.prepend(exports);
+        exports.querySelector('.alert-title').insertAdjacentHTML('beforeend',
+          '<button type="button" id="quickPriceCheck" class="overview-history-shortcut">Price Check<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button>');
+        document.getElementById('quickPriceCheck').addEventListener('click', () => app.navigate('pricecheck', 'routes'));
         exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
           <div class="foundry-art" aria-hidden="true"></div>
-          <div class="batch-copy"><small>Next batch · Still needed</small><strong></strong><span></span></div>
+          <div class="batch-copy"><small></small><strong></strong><span></span></div>
         </div>`);
         exports.addEventListener('click', event => {
           const choice = event.target.closest('[data-export-preview]');
@@ -8412,6 +8599,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         briefing.prepend(supplies);
         const head = supplies.querySelector('.alert-title');
         head.querySelector('span').textContent = 'Facility supplies';
+        head.insertAdjacentHTML('beforeend', '<small id="stockChangeLegend" hidden></small>');
         const details = document.createElement('button');
         details.type = 'button';
         details.id = 'supplyReadout';
@@ -8423,6 +8611,20 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
           details.setAttribute('aria-expanded', String(details.getAttribute('aria-expanded') !== 'true'));
         });
         head.appendChild(details);
+        const population = document.getElementById('rhwPopulation');
+        if (population) {
+          const edit = document.createElement('button');
+          edit.id = 'quickPopulation';
+          edit.className = 'overview-history-shortcut';
+          edit.type = 'button';
+          edit.textContent = 'Set population';
+          edit.setAttribute('aria-controls', population.id);
+          edit.addEventListener('click', () => {
+            population.open = true;
+            population.querySelector('summary').focus();
+          });
+          head.appendChild(edit);
+        }
       }
       const controls = document.createElement('div');
       controls.id = 'overviewControlsHost';
@@ -8474,13 +8676,17 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const other = complete ? analysis.ingredientData.filter(i => i !== input && i.nextCycleGap > 0).length : 0;
     const headline = complete ? `${app.util.number(analysis.nextCycleGap)} ${input.displayName}` : 'Material coverage unknown';
     const additional = other ? ` · ${other} more ${other === 1 ? 'input' : 'inputs'} short` : '';
+    const coverage = !complete ? 'Batch coverage' : analysis.possibleCycles === 0 ? 'First batch · Still needed'
+      : `${app.util.number(analysis.possibleCycles)} ${analysis.possibleCycles === 1 ? 'batch' : 'batches'} covered · Still needed for batch ${app.util.number(analysis.possibleCycles + 1)}`;
     const reason = complete
-      ? `${recipe.product} · Batch ${app.util.number(analysis.possibleCycles + 1)}${additional}`
+      ? `${recipe.product}${additional}`
       : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
     next.dataset.recipe = key;
     next.dataset.ingredient = input?.name?.toLowerCase() || '';
     const title = next.querySelector('strong');
     const copy = next.querySelector('span');
+    const status = next.querySelector('small');
+    if (status.textContent !== coverage) status.textContent = coverage;
     if (title.textContent !== headline) title.textContent = headline;
     if (copy.textContent !== reason) copy.textContent = reason;
   }
@@ -8540,7 +8746,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const actions = app.command.priorityActions();
     const more = document.getElementById('overviewMoreTasks');
     const expanded = more.getAttribute('aria-expanded') === 'true';
-    const limit = phone?.matches ? 1 : 3;
+    const limit = phone?.matches || document.getElementById('inventoryStatusPanel')?.classList.contains('is-quick') ? 1 : 3;
     const shown = expanded ? actions : actions.slice(0, limit);
     const unknownStock = snapshot.available && window.operationalItems().some(item => window.firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']) === null);
     const signature = JSON.stringify({ shown, available: snapshot.available, unknownStock });
@@ -8553,8 +8759,11 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     document.getElementById('overviewTaskCount').textContent = !snapshot.available ? 'Stock unknown' : `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'}`;
     const shortcut = document.getElementById('overviewQueueShortcut');
     if (shortcut) {
-      shortcut.textContent = actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
-      shortcut.classList.toggle('urgent', actions.some(action => action.state === 'critical'));
+      const risks = actions.filter(action => action.state === 'critical');
+      shortcut.textContent = risks.length ? `${risks.length} ${risks.length === 1 ? 'risk' : 'risks'} ↓`
+        : actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
+      shortcut.classList.toggle('urgent', !!risks.length);
+      shortcut.title = risks.length ? `Supply risk · ${risks.map(action => action.title).join(', ')}` : 'Go to next steps';
     }
     const remaining = actions.length - limit;
     more.hidden = remaining <= 0;
@@ -8604,6 +8813,18 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   let toolOpenedBy = null;
 
+  const symbols = {
+    operations: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8v3H8zM8 13h.1m3.9 0h.1m3.9 0h.1M8 17h.1m3.9 0h.1m3.9 0h.1"/>',
+    pricecheck: '<path d="M3 3v17h18M6 15l5-6 4 3 6-8m-6 0h6v6"/>',
+    comms: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/>',
+    tools: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+    backup: '<path d="M3 5h18v4H3zM5 9v11h14V9M10 13h4"/>',
+    senders: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
+    system: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M5 13h4l2-5 3 8 2-4h3"/>'
+  };
+  const icon = key => `<svg class="tool-symbol" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[key]}</svg>`;
+
   function installStyles() {
     document.documentElement.classList.add('rhw-focus-pass');
   }
@@ -8613,6 +8834,10 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   function relabelPrimaryTabs() {
+    for (const key of ['operations', 'pricecheck', 'comms']) {
+      const tab = document.querySelector(`.app-tabs [data-workspace="${key}"]`);
+      if (tab && !tab.querySelector('.tool-symbol')) tab.insertAdjacentHTML('afterbegin', icon(key));
+    }
     const command = document.querySelector('.app-tabs [data-workspace="command"]');
     const calculator = document.querySelector('.app-tabs [data-workspace="operations"]');
     const forum = document.querySelector('.app-tabs [data-workspace="comms"]');
@@ -8637,12 +8862,12 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function toolsMarkup() {
     const shortcuts = [['operations/calculator', 'CALCULATOR'], ['pricecheck/routes', 'PRICE CHECK'], ['comms/forum', 'FORUM']]
-      .map(([route, label]) => `<button type="button" data-rhw-shortcut="${route}">${label} ↗</button>`).join('');
+      .map(([route, label]) => `<button type="button" data-rhw-shortcut="${route}">${icon(route.split('/')[0])}${label}</button>`).join('');
     const cards = [
       ['backup', '01'], ['senders', '02'], ['system', '03']
     ].map(([key, index]) => {
       const tool = TOOL_META[key];
-      return `<button type="button" class="rhw-focus-tool-card" data-rhw-tool="${key}"><span class="rhw-focus-tool-index">${index}</span><span class="rhw-focus-tool-copy"><strong>${tool.label}</strong><small>${tool.sub}</small></span><span class="rhw-focus-tool-arrow" aria-hidden="true">›</span></button>`;
+      return `<button type="button" class="rhw-focus-tool-card" data-rhw-tool="${key}">${icon(key)}<span class="rhw-focus-tool-index">${index}</span><span class="rhw-focus-tool-copy"><strong>${tool.label}</strong><small>${tool.sub}</small></span><span class="rhw-focus-tool-arrow" aria-hidden="true">›</span></button>`;
     }).join('');
     return `<aside class="rhw-focus-tools-overlay" id="rhwFocusToolsPanel" role="dialog" aria-modal="true" aria-labelledby="rhwFocusToolsTitle" data-focus-trap="true" hidden><section class="rhw-focus-tools-sheet"><header class="rhw-focus-tools-head"><div><strong id="rhwFocusToolsTitle">TOOLS</strong></div><button type="button" id="rhwFocusToolsClose">CLOSE</button></header><div class="rhw-mobile-workspaces">${shortcuts}</div><div class="rhw-focus-tools-grid">${cards}</div></section></aside>`;
   }
@@ -8693,7 +8918,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-controls', 'rhwFocusToolsPanel');
       button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = '<span>TOOLS</span>';
+      button.innerHTML = icon('tools') + '<span>TOOLS</span>';
       brand.appendChild(button);
     }
     if (!document.getElementById('rhwFocusToolsPanel')) document.body.insertAdjacentHTML('beforeend', toolsMarkup());

@@ -26,9 +26,12 @@
       const exports = status.querySelector('.export-panel');
       if (exports) {
         briefing.prepend(exports);
+        exports.querySelector('.alert-title').insertAdjacentHTML('beforeend',
+          '<button type="button" id="quickPriceCheck" class="overview-history-shortcut">Price Check<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button>');
+        document.getElementById('quickPriceCheck').addEventListener('click', () => app.navigate('pricecheck', 'routes'));
         exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
           <div class="foundry-art" aria-hidden="true"></div>
-          <div class="batch-copy"><small>Next batch · Still needed</small><strong></strong><span></span></div>
+          <div class="batch-copy"><small></small><strong></strong><span></span></div>
         </div>`);
         exports.addEventListener('click', event => {
           const choice = event.target.closest('[data-export-preview]');
@@ -39,6 +42,7 @@
         briefing.prepend(supplies);
         const head = supplies.querySelector('.alert-title');
         head.querySelector('span').textContent = 'Facility supplies';
+        head.insertAdjacentHTML('beforeend', '<small id="stockChangeLegend" hidden></small>');
         const details = document.createElement('button');
         details.type = 'button';
         details.id = 'supplyReadout';
@@ -50,6 +54,20 @@
           details.setAttribute('aria-expanded', String(details.getAttribute('aria-expanded') !== 'true'));
         });
         head.appendChild(details);
+        const population = document.getElementById('rhwPopulation');
+        if (population) {
+          const edit = document.createElement('button');
+          edit.id = 'quickPopulation';
+          edit.className = 'overview-history-shortcut';
+          edit.type = 'button';
+          edit.textContent = 'Set population';
+          edit.setAttribute('aria-controls', population.id);
+          edit.addEventListener('click', () => {
+            population.open = true;
+            population.querySelector('summary').focus();
+          });
+          head.appendChild(edit);
+        }
       }
       const controls = document.createElement('div');
       controls.id = 'overviewControlsHost';
@@ -101,13 +119,17 @@
     const other = complete ? analysis.ingredientData.filter(i => i !== input && i.nextCycleGap > 0).length : 0;
     const headline = complete ? `${app.util.number(analysis.nextCycleGap)} ${input.displayName}` : 'Material coverage unknown';
     const additional = other ? ` · ${other} more ${other === 1 ? 'input' : 'inputs'} short` : '';
+    const coverage = !complete ? 'Batch coverage' : analysis.possibleCycles === 0 ? 'First batch · Still needed'
+      : `${app.util.number(analysis.possibleCycles)} ${analysis.possibleCycles === 1 ? 'batch' : 'batches'} covered · Still needed for batch ${app.util.number(analysis.possibleCycles + 1)}`;
     const reason = complete
-      ? `${recipe.product} · Batch ${app.util.number(analysis.possibleCycles + 1)}${additional}`
+      ? `${recipe.product}${additional}`
       : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
     next.dataset.recipe = key;
     next.dataset.ingredient = input?.name?.toLowerCase() || '';
     const title = next.querySelector('strong');
     const copy = next.querySelector('span');
+    const status = next.querySelector('small');
+    if (status.textContent !== coverage) status.textContent = coverage;
     if (title.textContent !== headline) title.textContent = headline;
     if (copy.textContent !== reason) copy.textContent = reason;
   }
@@ -167,7 +189,7 @@
     const actions = app.command.priorityActions();
     const more = document.getElementById('overviewMoreTasks');
     const expanded = more.getAttribute('aria-expanded') === 'true';
-    const limit = phone?.matches ? 1 : 3;
+    const limit = phone?.matches || document.getElementById('inventoryStatusPanel')?.classList.contains('is-quick') ? 1 : 3;
     const shown = expanded ? actions : actions.slice(0, limit);
     const unknownStock = snapshot.available && window.operationalItems().some(item => window.firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']) === null);
     const signature = JSON.stringify({ shown, available: snapshot.available, unknownStock });
@@ -180,8 +202,11 @@
     document.getElementById('overviewTaskCount').textContent = !snapshot.available ? 'Stock unknown' : `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'}`;
     const shortcut = document.getElementById('overviewQueueShortcut');
     if (shortcut) {
-      shortcut.textContent = actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
-      shortcut.classList.toggle('urgent', actions.some(action => action.state === 'critical'));
+      const risks = actions.filter(action => action.state === 'critical');
+      shortcut.textContent = risks.length ? `${risks.length} ${risks.length === 1 ? 'risk' : 'risks'} ↓`
+        : actions.length ? `${actions.length} ${actions.length === 1 ? 'task' : 'tasks'} ↓` : 'Next steps';
+      shortcut.classList.toggle('urgent', !!risks.length);
+      shortcut.title = risks.length ? `Supply risk · ${risks.map(action => action.title).join(', ')}` : 'Go to next steps';
     }
     const remaining = actions.length - limit;
     more.hidden = remaining <= 0;

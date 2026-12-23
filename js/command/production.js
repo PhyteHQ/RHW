@@ -455,6 +455,7 @@ function renderProductionModules() {
     </div>` : '';
     const batchCoverage = analysis.possibleCycles > 0 ? `${number(analysis.possibleCycles)} ${analysis.possibleCycles === 1 ? 'batch' : 'batches'}` : '';
     const nextGapText = shortage ? `<div class="next-gap ${analysis.cardState}">
+                                      ${batchCoverage ? escapeHTML(batchCoverage) + ' covered · ' : ''}
                                       ${nextBatchLabel} · <strong>${shortage}</strong>
                                       ${otherGaps.map(item => `<div>Missing ${number(item.nextCycleGap)} ${escapeHTML(item.displayName)}</div>`).join('')}
                                     </div>` : '';
