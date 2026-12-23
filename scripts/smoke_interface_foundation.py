@@ -403,7 +403,7 @@ def main():
                     contextVisible:visible(document.getElementById('appSecondaryNav')),panels:panels.length,
                     commandButtons:[...document.querySelectorAll('#commandNodeNav [data-command-node]')].filter(visible).map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,clipped:e.scrollWidth>e.clientWidth+1})),
                     toolbarHeight:document.getElementById('commandControlDeck').getBoundingClientRect().height,
-                    firstOverviewTop:document.querySelector('#commandBriefing .maintenance-panel').getBoundingClientRect().top,
+                    firstOverviewTop:document.querySelector('#commandBriefing .export-panel').getBoundingClientRect().top,
                     taskShortcut:visible(document.getElementById('overviewQueueShortcut')),
                     dockBottom:nav.getBoundingClientRect().bottom,viewport:innerHeight,
                     crestWidth:document.querySelector('.crest').getBoundingClientRect().width,
@@ -656,7 +656,7 @@ def main():
             const s=getComputedStyle(document.querySelector(selector));
             return {fill:s.backgroundColor,radius:s.borderRadius,border:s.borderColor};
           };
-          const sections=[...document.querySelectorAll('#commandBriefing>.export-panel,#inventoryStatusPanel .summary-grid>.alert-card')];
+          const sections=[...document.querySelectorAll('#commandBriefing>.alert-card,#inventoryStatusPanel .summary-grid>.alert-card')];
           const overviewEdge=getComputedStyle(document.querySelector('.overview-station'),'::before');
           return {stock:style(stock),forum:style(forum),sections:sections.map(n=>n.querySelector('ul')?.id),
             titles:compare('#productionGrid .production-title','.market-card .supplier-title','.shipyard-hull-name','.sender-registry-head strong'),
@@ -666,7 +666,7 @@ def main():
             surfaces:[stock.closest('.alert-card'),forum.closest('.comms-panel')].every(n=>n.classList.contains('rhw-surface'))};
         })()""")
         assert shared_design['stock']==shared_design['forum'] and shared_design['surfaces'], ('Forum and Overview must use the same section typography',shared_design)
-        assert shared_design['sections']==['exportList','smelterList','baseProductionList','reserveList','shipStockList'], shared_design
+        assert shared_design['sections']==['exportList','shipStockList','maintenanceList','smelterList','baseProductionList','reserveList'], shared_design
         assert shared_design['overviewEdge'], shared_design
         for role in ('titles', 'figures', 'frames'):
             assert all(item == shared_design[role][0] for item in shared_design[role][1:]), (role, shared_design)

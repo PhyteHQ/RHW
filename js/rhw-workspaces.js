@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.1.0
+// RHW WEB APP CONFIGURATION · V4.2.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.1.0';
+const RHW_APP_VERSION = 'V4.2.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -1307,6 +1307,7 @@ const RHW_APP_CONFIG = Object.freeze({
         ? `${app.util.number(constrained.possibleCycles)} ${constrained.possibleCycles === 1 ? 'batch' : 'batches'} covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
         : `+${app.util.number(constrained.nextCycleGap)} for the next ${constrained.recipe.product} batch`,
       effect: `${constrained.recipe.product}: batch ${constrained.possibleCycles + 1}`,
+      impact: app.delivery?.taskImpact(constrained),
       supply: constrained.bottleneck.name, quantity: Math.ceil(constrained.nextCycleGap)
     }));
 
@@ -1341,7 +1342,11 @@ const RHW_APP_CONFIG = Object.freeze({
   function priorityMarkup(action) {
     const esc = app.util.escape;
     const effects = action.effects?.length > 1 ? `<small class="priority-effects">Affects: ${esc(action.effects.join(' · '))}</small>` : '';
-    return `<div class="command-priority-entry state-${action.state}"><button type="button" class="command-priority-item state-${action.state}" data-priority-jump="${action.node}" data-priority-nodes="${esc((action.nodes || [action.node]).join(' '))}" data-priority-target="${esc(action.target || '')}" data-priority-action="${action.action || 'stock'}"><span class="priority-state">${esc(action.label || action.state)}</span><span><strong>${esc(action.title)}</strong><small>${esc(action.meta)}</small>${effects}</span><b>Open ↗</b></button>${action.supply && Number.isSafeInteger(action.quantity) && action.quantity > 0 ? `<button type="button" class="priority-supply-button" data-supply-commodity="${esc(action.supply)}" data-supply-quantity="${action.quantity}" data-supply-purpose="${esc(action.effects?.join(' · ') || action.title)}" aria-label="Find ${app.util.number(action.quantity)} ${esc(action.supply)}">Find +${app.util.number(action.quantity)}</button>` : ''}</div>`;
+    const impact = action.impact ? `<span class="priority-impact"><small>One 5k hold · ${app.util.number(action.impact.qty)} units</small>${esc(action.impact.note)}</span>` : '';
+    const preview = action.node === 'production' && action.supply && action.target
+      ? `${impact}<button type="button" class="priority-supply-button" data-load-plan="${esc(action.supply)}" data-load-goal="${esc(action.target)}">Plan 5k load</button>` : '';
+    const find = action.supply && Number.isSafeInteger(action.quantity) && action.quantity > 0 ? `<button type="button" class="priority-supply-button" data-supply-commodity="${esc(action.supply)}" data-supply-quantity="${action.quantity}" data-supply-purpose="${esc(action.effects?.join(' · ') || action.title)}" aria-label="Find ${app.util.number(action.quantity)} ${esc(action.supply)}">Find +${app.util.number(action.quantity)}</button>` : '';
+    return `<div class="command-priority-entry state-${action.state}"><button type="button" class="command-priority-item state-${action.state}" data-priority-jump="${action.node}" data-priority-nodes="${esc((action.nodes || [action.node]).join(' '))}" data-priority-target="${esc(action.target || '')}" data-priority-action="${action.action || 'stock'}"><span class="priority-state">${esc(action.label || action.state)}</span><span><strong>${esc(action.title)}</strong><small>${esc(action.meta)}</small>${effects}</span><b>Open ↗</b></button>${preview || find}</div>`;
   }
 
   function renderPriorities() {
@@ -3256,6 +3261,85 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
 ;
 
+/* SOURCE: js/command/delivery-model.js */
+/* One inbound hold, then only the extra batches it unlocked. No stock mutations. */
+(function initDeliveryModel() {
+  'use strict';
+  const app = window.RHWV4;
+  const known = value => Number.isFinite(value) && value >= 0;
+  const positive = value => Number.isSafeInteger(value) && value > 0;
+  const members = (entry, row) => entry.recipe.inputOptions?.[row.name] || [row.name];
+  const pool = (entry, row) => [...members(entry, row)].sort().join('|');
+
+  function load({ capacity, volume, space, stock, max, cash, price, gap }) {
+    if (!positive(capacity) || !(volume > 0) || !Number.isFinite(volume)) return null;
+    const full = Math.floor(capacity / volume);
+    const limits = [];
+    if (known(space)) limits.push(['free storage', Math.floor(space / volume)]);
+    if (known(max) && known(stock)) limits.push(['stock limit', Math.max(0, Math.floor(max - stock))]);
+    if (known(cash) && known(price) && price > 0) limits.push(['station credits', Math.floor(cash / price)]);
+    const request = known(gap) ? Math.min(full, Math.ceil(gap)) : full;
+    const qty = Math.min(request, ...limits.map(([, limit]) => limit));
+    return { full, qty, used: qty * volume, cost: known(price) && price > 0 ? qty * price : null,
+      limit: qty < request ? limits.find(([, limit]) => qty === limit)[0] : null };
+  }
+
+  function projection(entry, name, qty, others = []) {
+    if (!known(entry?.possibleCycles) || !positive(entry.recipe.output) || !Number.isSafeInteger(qty) || qty < 0) return null;
+    const rows = entry.ingredientData;
+    const target = rows.find(row => members(entry, row).includes(name));
+    if (!target || rows.some(row => !known(row.stock) || !positive(row.required))) return null;
+    const after = row => row.stock + (row === target ? qty : 0);
+    const cycles = Math.min(...rows.map(row => Math.floor(after(row) / row.required)));
+    const extra = cycles - entry.possibleCycles;
+    const output = extra * entry.recipe.output;
+    const shortages = rows.map(row => ({ name: row.displayName || row.name,
+      qty: (cycles + 1) * row.required - after(row) })).filter(row => row.qty > 0);
+    // Compare only identical pools. A partial overlap would require a routing choice.
+    const impact = [];
+    if (extra > 0) for (const other of others) {
+      if (other.recipe.recipeId === entry.recipe.recipeId || !known(other.possibleCycles) || other.recipe.planned) continue;
+      const available = other.ingredientData.map(row => {
+        const shared = rows.find(input => pool(entry, input) === pool(other, row));
+        const stock = shared ? after(shared) - shared.required * extra : row.stock;
+        return Math.floor(stock / row.required);
+      });
+      const remaining = Math.min(...available);
+      if (remaining < other.possibleCycles) impact.push({ name: other.recipe.product, before: other.possibleCycles, remaining });
+    }
+    return { cycles, extra, output, shortages, impact, inputStock: after(target),
+      productStock: known(entry.productStock) ? entry.productStock + output : null };
+  }
+
+  // Hull components currently have equal standard volume. Never assume that
+  // a future mixed-volume component or unreported shortage will fit.
+  function packing(rows, capacity, volumes) {
+    if (!rows.length || !positive(capacity)) return null;
+    const volume = volumes?.[rows[0].id];
+    if (!positive(volume) || volume > capacity || rows.some(row => volumes[row.id] !== volume || !positive(row.gap))) return null;
+    const units = rows.reduce((total, row) => total + row.gap, 0);
+    const perTrip = Math.floor(capacity / volume);
+    if (Math.ceil(units / perTrip) > 100) return null;
+    const trips = [];
+    let left = 0;
+    for (const row of rows) {
+      let missing = row.gap;
+      while (missing > 0) {
+        if (!left) { trips.push([]); left = perTrip; }
+        const qty = Math.min(missing, left);
+        trips[trips.length - 1].push({ name: row.name, qty });
+        missing -= qty;
+        left -= qty;
+      }
+    }
+    return { count: trips.length, volume: units * volume, trips };
+  }
+
+  app.deliveryModel = { load, members, projection, packing };
+})();
+
+;
+
 /* SOURCE: js/command/inventory-model.js */
 /* Inventory roles do not change the live market or spend production stock. */
 (function initInventoryModel() {
@@ -3607,8 +3691,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     panel = document.createElement('section');
     panel.id='rhwRecycling';panel.className='rhw-recycling';
     panel.setAttribute('aria-labelledby','recyclingTitle');
-    panel.innerHTML = '<header class="recycling-head"><div><small>INDUSTRIAL RECYCLING · PLANNING</small><h3 id="recyclingTitle">Closed-loop production</h3></div><a href="https://docs.google.com/spreadsheets/d/1vdCeuqa1ZtsVWxbXKwt9GVq3pA_ycykT0Wy59WNPtbw/edit#gid=202612056" target="_blank" rel="noopener noreferrer">LEDGER ↗</a></header>'+
-      '<div id="recyclingLiveStock" class="recycling-live"></div><div id="recyclingSummary" aria-live="polite"></div>'+
+    panel.innerHTML = '<header class="recycling-head"><div><small>PLANNING · DAILY AVERAGES</small><h3 id="recyclingTitle">How much can RHW supply?</h3></div><a href="https://docs.google.com/spreadsheets/d/1vdCeuqa1ZtsVWxbXKwt9GVq3pA_ycykT0Wy59WNPtbw/edit#gid=202612056" target="_blank" rel="noopener noreferrer">LEDGER ↗</a></header>'+
+      '<div id="recyclingSummary" aria-live="polite"></div><div id="recyclingLiveStock" class="recycling-live"></div>'+
       '<details class="recycling-settings"><summary>Scenario settings &amp; prices</summary><div class="recycling-controls">'+
       select('scrapRecipe','Scrap recipe',[['basic','Basic'],['advanced','Advanced']])+select('moxRecipe','MOX recipe',[['basic','Basic'],['advanced','Advanced']])+
       select('mode','Scrap strategy',[['continuous','Continuous'],['upkeep','Upkeep only'],['recycled','Recycled only']])+
@@ -3642,6 +3726,35 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   const pair=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
   const metric=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
   function update(target,markup){if(target&&target.innerHTML!==markup)target.innerHTML=markup;}
+  function coverageCard(name, source, basis, need, made, coverage, buy, surplus, note) {
+    const fraction = Number.isFinite(coverage) ? Math.min(1,coverage) : null;
+    const label = need === 0 ? 'No demand' : pc(fraction);
+    return `<article class="daily-coverage"><small>${esc(source)}</small><h4>${esc(name)}</h4>
+      <div class="daily-ratio"><strong>${label}</strong>${esc(basis)}</div>
+      <div class="daily-meter" aria-hidden="true"><i style="width:${100*(fraction ?? 0)}%"></i></div>
+      <dl>${pair('Demand / day',q(need))}${pair('Produced / day',q(made))}${pair('Buy / day',q(buy))}${pair('Surplus / day',q(surplus))}</dl>
+      <small>${esc(note)}</small></article>`;
+  }
+
+  function dailyComparison(result,snapshot) {
+    const hydro = app.production.hydroEstimate({ population:app.inventoryModel.population(snapshot),
+      fertilizerPrice:snapshot.available ? priceSell(findCommodity('Fertilizers')) : null,
+      foodPrice:snapshot.available ? priceSell(findCommodity('Food Rations')) : null });
+    const foodSavings = Number.isFinite(hydro?.savingsPerDay) ? money(7*hydro.savingsPerDay) : 'Unknown';
+    const surplus = Number.isFinite(hydro?.foodToBuyPerDay) ? Math.max(0,hydro.foodPerDay-hydro.foodDemandPerDay) : null;
+    const hydroMode = app.production.hydroRecipes.find(recipe => recipe.recipeId === hydro?.recipeId)?.label;
+    return `<div class="daily-comparison">
+      ${coverageCard('Basic Alloy',`Scrap Smelter · ${result.scrapRecipe}`,'Station upkeep',result.demandBA,result.baOutput,
+        result.baCoverage,result.baBuy,result.baSurplus,`${q(result.scrapInternal)} Scrap recycled / day`)}
+      ${coverageCard('Food Rations','Hydro Bay · planned',`Food for ${q(hydro?.populationTotal)} people`,hydro?.foodDemandPerDay,
+        hydro?.foodPerDay,hydro?.coveragePercent / 100,hydro?.foodToBuyPerDay,surplus,`Continuous · ${hydroMode || 'Recipe unavailable'}`)}
+      ${coverageCard('MOX',`MOX Plant · ${result.moxRecipe}`,'Production fuel',result.fuelDemand,result.moxOutput,
+        result.coverage,result.fuelBuy,result.moxSurplus,`${q(result.wasteInternal)} Toxic Waste recycled / day`)}
+    </div><div class="daily-savings">${metric('Weekly purchase savings · Alloy + MOX',money(result.weekly))}
+      ${metric('Hydro Bay estimate / week · separate',foodSavings)}</div>
+    <p class="daily-assumptions">MOX demand follows planned uptime · Chambers ${scenario.chamber}% · Reactors ${scenario.reactor}% · Refinery ${scenario.refinery}% · Scrap Smelter up to ${scenario.scrap}%. Consumer Goods still require deliveries.</p>`;
+  }
+
   function render() {
     const panel=mount();
     if (!panel) return;
@@ -3657,12 +3770,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     }
     const data=recipeData(), result=calculate(scenario,prices,data);
     if(!result){update(panel.querySelector('#recyclingSummary'),'<p>Recipe data or cycle time unavailable.</p>');update(panel.querySelector('#recyclingBreakdown'),'');return;}
-    const summary='<div class="recycling-kpis">'+metric('Weekly purchase savings',money(result.weekly))+
-      metric('MOX demand covered',pc(result.coverage))+metric('Scrap recycled / day',q(result.scrapInternal))+
-      metric('Toxic Waste recycled / day',q(result.wasteInternal))+'</div>'+
-      '<div class="recycling-flow">'+metric('BA produced / day',q(result.baOutput))+metric('BA surplus / day',q(result.baSurplus))+
-      metric('MOX produced / day',q(result.moxOutput))+metric('MOX to buy / day',q(result.fuelBuy))+'</div>';
-    update(panel.querySelector('#recyclingSummary'),summary);
+    update(panel.querySelector('#recyclingSummary'),dailyComparison(result,snapshot));
     const material='<dl class="recycling-detail-list">'+[
       ['Chambers → free Scrap',q(result.chamberScrap)],['Chambers → free TW',q(result.chamberWaste)],
       ['Scrap Smelter → free TW',q(result.scrapWaste)],['Refinery → free TW',q(result.refineryWaste)],
@@ -7584,6 +7692,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       app.lifecycle.on('command:ready', 'quick-view', 98, syncQuick);
       syncQuick();
       heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
+        const plan = document.getElementById('overviewPlan');
+        if (plan) plan.open = true;
         const queue = document.getElementById('overviewNextTitle');
         queue?.focus({ preventScroll: true });
         queue?.scrollIntoView({ block: 'start' });
@@ -7648,6 +7758,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   function revealPurchaseTarget(target) {
+    const planner = document.getElementById('deliveryPlanner');
+    if (planner) planner.open = false;
     setLogisticsView(target.view);
     app.supplyRoutes?.showPurchase(target);
     const section = document.getElementById(target.view === 'materials' ? 'materialsScanSection' : 'marketScanSection');
@@ -7756,6 +7868,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     let runs = 0;
 
     const align = now => {
+      if (document.getElementById('deliveryPlanner')?.open) return;
       if (document.body.dataset.workspace !== 'command' || document.body.dataset.commandNode !== 'logistics') return;
       runs += 1;
       const root = document.scrollingElement || document.documentElement;
@@ -8573,12 +8686,16 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       briefing.id = 'commandBriefing';
       briefing.className = 'command-briefing';
       briefing.setAttribute('aria-label', 'POB at a glance');
-      briefing.innerHTML = `<section class="overview-next" aria-labelledby="overviewNextTitle">
-        <div class="overview-section-head"><h3 id="overviewNextTitle" tabindex="-1">Next steps</h3><span id="overviewTaskCount"></span></div>
+      const plan = document.createElement('details');
+      plan.id = 'overviewPlan';
+      plan.innerHTML = `<summary class="overview-section-head" id="overviewNextTitle"><span>Next steps</span><span id="overviewTaskCount"></span></summary>
+      <section class="overview-next" aria-labelledby="overviewNextTitle">
+        <p class="queue-priority">Station supplies first, then blocked recipes, low coverage and shipbuilding, then reserves. Ranked by need, independent of profit.</p>
         <div id="overviewNextActions" class="overview-next-actions"></div>
         <button type="button" id="overviewMoreTasks" aria-expanded="false" aria-controls="overviewNextActions" hidden></button>
       </section><div class="overview-station"><div class="overview-operations" id="overviewOperations"></div></div>`;
       status.prepend(briefing);
+      status.append(plan);
       const supplies = status.querySelector('.maintenance-panel');
       const exports = status.querySelector('.export-panel');
       if (exports) {
@@ -8589,14 +8706,17 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
           <div class="foundry-art" aria-hidden="true"></div>
           <div class="batch-copy"><small></small><strong></strong><span></span></div>
+          <button type="button" class="overview-history-shortcut" data-load-plan hidden>Plan delivery</button>
         </div>`);
         exports.addEventListener('click', event => {
           const choice = event.target.closest('[data-export-preview]');
-          if (choice) showExport(choice.dataset.exportPreview);
+          if (choice) showExport(choice.getAttribute('aria-pressed') === 'true' ? '' : choice.dataset.exportPreview);
         });
       }
       if (supplies) {
-        briefing.prepend(supplies);
+        const ships = status.querySelector('.ship-stock-panel');
+        if (ships) briefing.append(ships);
+        briefing.append(supplies);
         const head = supplies.querySelector('.alert-title');
         head.querySelector('span').textContent = 'Facility supplies';
         head.insertAdjacentHTML('beforeend', '<small id="stockChangeLegend" hidden></small>');
@@ -8634,7 +8754,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
         render();
       });
-      briefing.addEventListener('click', event => {
+      plan.addEventListener('click', event => {
         const button = event.target.closest('[data-overview-node]');
         if (!button) return;
         app.navigate('command', button.dataset.overviewNode);
@@ -8651,8 +8771,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 4) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 3) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
   }
@@ -8663,11 +8783,11 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const next = document.getElementById('exportNext');
     if (!next) return;
     const buttons = [...document.querySelectorAll('#exportList [data-export-preview]')];
-    const activeId = id || next.dataset.recipe;
-    const selected = buttons.find(button => button.dataset.exportPreview === activeId) || buttons[0];
+    const activeId = id ?? next.dataset.recipe;
+    const selected = buttons.find(button => button.dataset.exportPreview === activeId);
     next.hidden = !selected;
-    if (!selected) return;
     for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
+    if (!selected) { delete next.dataset.recipe; return; }
     const key = selected.dataset.exportPreview;
     const recipe = window.productionRecipes().find(entry => entry.recipeId === key);
     const analysis = recipe && window.analyzeRecipe(recipe, window.telemetrySnapshot().available);
@@ -8683,6 +8803,10 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
     next.dataset.recipe = key;
     next.dataset.ingredient = input?.name?.toLowerCase() || '';
+    const load = next.querySelector('[data-load-plan]');
+    load.hidden = !complete;
+    load.dataset.loadPlan = input?.name || '';
+    load.dataset.loadGoal = recipe?.product || '';
     const title = next.querySelector('strong');
     const copy = next.querySelector('span');
     const status = next.querySelector('small');
@@ -8711,8 +8835,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const blocked = production.filter(entry => entry.possibleCycles === 0);
     const first = blocked[0] || production.find(entry => entry.cardState === 'low');
     const coverageKnown = known && complete;
-    const productionValue = coverageKnown ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
-    const productionDetail = !known ? 'Waiting for stock data' : !complete ? 'Some recipes or inputs are unknown' : first
+    const productionValue = coverageKnown || known && production.some(p => p.possibleCycles !== null)
+      ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
+    const productionDetail = !known ? 'Waiting for stock data' : !complete ? `${blocked.length} blocked · ${moduleCount - covered - blocked.length} unknown` : first
       ? `${first.recipe.product}: ${first.bottleneck?.displayName || first.bottleneck?.name || 'input needed'}`
       : 'Recipe inputs checked separately · Hydro planned';
     const yard = known ? app.shipyard?.analyze() : null;
@@ -8746,7 +8871,21 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const actions = app.command.priorityActions();
     const more = document.getElementById('overviewMoreTasks');
     const expanded = more.getAttribute('aria-expanded') === 'true';
-    const limit = phone?.matches || document.getElementById('inventoryStatusPanel')?.classList.contains('is-quick') ? 1 : 3;
+    const status = document.getElementById('inventoryStatusPanel');
+    const quick = status?.classList.contains('is-quick');
+    const plan = document.getElementById('overviewPlan');
+    if (plan && plan.dataset.mode !== (quick ? 'quick' : 'full')) {
+      plan.dataset.mode = quick ? 'quick' : 'full';
+      const briefing = document.getElementById('commandBriefing');
+      const ships = briefing.querySelector('.ship-stock-panel');
+      (quick ? briefing : status).append(plan);
+      if (ships) {
+        if (quick) briefing.append(ships);
+        else briefing.querySelector('.export-panel')?.after(ships);
+      }
+      plan.open = quick;
+    }
+    const limit = phone?.matches || quick ? 1 : 3;
     const shown = expanded ? actions : actions.slice(0, limit);
     const unknownStock = snapshot.available && window.operationalItems().some(item => window.firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']) === null);
     const signature = JSON.stringify({ shown, available: snapshot.available, unknownStock });
@@ -9955,6 +10094,177 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 })();
 function supplyRouteButton(name, quantity, purpose) { return window.RHWV4?.supplyRoutes?.button(name, 'supply', { quantity, purpose }) || ''; }
 function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(name, 'export') || ''; }
+
+;
+
+/* SOURCE: js/command/delivery.js */
+/* Production delivery preview, independent of the route optimizer's ship choice. */
+(function initDelivery() {
+  'use strict';
+  const app = window.RHWV4;
+  if (!app?.deliveryModel || app.delivery) return;
+  const model = app.deliveryModel;
+  const esc = text => app.util.escape(text);
+  const numberOf = value => Number.isFinite(value) ? app.util.number(value) : 'Unknown';
+  const choices = () => window.telemetrySnapshot().available
+    ? app.command.productionAnalysis().filter(entry => !entry.recipe.planned) : [];
+  const matches = (entry, name) => entry.ingredientData.find(row =>
+    model.members(entry, row).some(item => keyFromName(item) === keyFromName(name)));
+  const metric = (label, value, note) => `<div><small>${esc(label)}</small><strong>${esc(value)}</strong><span>${esc(note)}</span></div>`;
+  let panel, product, material, size, mode, result, button;
+  let request = null;
+
+  function options(select, values, desired) {
+    const markup = values.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+    if (markup !== select.dataset.options) {
+      select.innerHTML = markup;
+      select.dataset.options = markup;
+    }
+    if (values.includes(desired)) select.value = desired;
+    select.disabled = !values.length;
+  }
+
+  function stationLoad(entry, name, capacity, gap = null) {
+    const item = findCommodity(name);
+    const info = app.operationsCore.recipe(entry.recipe.recipeId);
+    const option = info?.inputs.flatMap(group => group.options).find(row => row.name === name);
+    const volume = firstFiniteApiStockValue(item, ['original_volume']) || window.RHW_PRODUCTION_VOLUMES[option?.id];
+    const raw = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
+    const constraints = apiStockBoundary(item);
+    const price = firstFiniteApiStockValue(item, ['price_to_sell_to_base', 'sell_price', 'price_sell']);
+    const load = model.load({ capacity, volume, stock: raw, price, max: constraints.max, gap,
+      space: firstFiniteApiStockValue(rhwBase, ['cargospace', 'cargo_space', 'cargo_space_left', 'storage_free']),
+      cash: firstFiniteApiStockValue(rhwBase, ['money', 'credits', 'base_money']) });
+    return { load, volume, raw, constraints, price };
+  }
+
+  function taskImpact(entry) {
+    const name = entry.bottleneck.name;
+    const { load } = stationLoad(entry, name, 5000);
+    if (!load) return null;
+    const plan = model.projection(entry, name, load.qty);
+    if (!plan) return null;
+    const note = load.qty === 0 ? `Limited by ${load.limit || 'hold capacity'}`
+      : plan.output > 0 ? `Up to +${numberOf(plan.output)} ${entry.recipe.product}` : 'Another input still missing';
+    return { qty: load.qty, note };
+  }
+
+  function preview(entries, entry, name) {
+    const input = matches(entry, name);
+    const gap = input.nextCycleGap;
+    const capacity = Number(size.value);
+    const exact = mode.value === 'gap';
+    const { load, volume, raw, constraints, price } = stationLoad(entry, name, capacity, exact ? gap : null);
+    if (!load) return 'Unit volume unavailable. Check this material in Trade Desk.';
+    const plan = model.projection(entry, name, load.qty, entries);
+    if (!plan) return 'Missing ingredient stock. Batch and export estimates are unavailable.';
+    const goal = entry.recipe.product;
+    if (load.qty > 0) request = { name, quantity: load.qty, purpose: goal };
+    const seconds = app.production.cycleSeconds(entry.recipe.recipeId);
+    const minutes = seconds && Math.ceil(plan.extra * seconds / 60);
+    const hours = minutes >= 60 ? `${Math.floor(minutes / 60)}h ` : '';
+    const run = minutes ? `${hours}${minutes % 60}m at reference speed` : plan.extra ? 'Timing unavailable' : 'No extra batches';
+    const reserve = apiStockBoundary(entry.productItem).min;
+    const exportable = reserve !== null && plan.productStock !== null && DASHBOARD_CONFIG.roles.export.some(key => keyFromName(key) === keyFromName(goal));
+    const above = stock => numberOf(Math.max(0, stock - reserve));
+    const projected = `${numberOf(entry.productStock)} → ${numberOf(plan.productStock)}`;
+    const available = exportable ? `Above reserve ${above(entry.productStock)} → ${above(plan.productStock)}` : 'After extra batches only';
+    const shortages = plan.shortages.map(row => `+${numberOf(row.qty)} ${row.name}`).join(' · ');
+    const limits = load.limit ? `Limited by ${load.limit}` : exact && gap > load.qty ? 'More than one load needed' : `${numberOf(volume)} cargo / unit`;
+    const tradeoff = plan.impact.map(row => `${row.name} ${numberOf(row.before)} → ${numberOf(row.remaining)} batches`).join(' · ');
+    const caveats = [
+      window.telemetrySnapshot().stale && 'Using saved stock.',
+      !(price > 0) && 'RHW purchase price unavailable.',
+      (constraints.max === null || raw === null) && 'Intake limit unknown.',
+      'Assumes crew and output space. Trade Desk checks sellers, ship volumes and actual delivery.'
+    ].filter(Boolean);
+    return `<div class="delivery-impact">
+      ${metric('Deliver to RHW', numberOf(load.qty), `${numberOf(load.used)} / ${numberOf(capacity)} cargo · ${limits}`)}
+      ${metric(input.displayName, `${numberOf(input.stock)} → ${numberOf(plan.inputStock)}`, load.cost === null ? 'Before production' : `RHW pays ${formatCurrency(load.cost)}`)}
+      ${metric(`${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered`, `+${numberOf(plan.output)} ${goal}`, run)}
+      ${metric('Projected stock', projected, available)}
+    </div><p><strong>Next shortage · Batch ${numberOf(plan.cycles + 1)}</strong> ${esc(shortages)}</p>
+    ${tradeoff ? `<p><strong>Shared inputs after production</strong> ${esc(tradeoff)}</p>` : ''}
+    <small>${esc(caveats.join(' '))}</small>`;
+  }
+
+  function render(goal, input) {
+    if (!panel?.open) return;
+    const entries = choices();
+    const previous = goal || product.value;
+    options(product, entries.map(row => row.recipe.product), previous);
+    const entry = entries.find(row => row.recipe.product === product.value);
+    const names = entry ? entry.ingredientData.flatMap(row => model.members(entry, row)) : [];
+    const selected = input || (goal || previous !== product.value ? '' : material.value);
+    options(material, names, names.includes(selected) ? selected : entry?.bottleneck?.name);
+    request = null;
+    const row = entry && matches(entry, material.value);
+    mode.options[1].textContent = row?.nextCycleGap > 0 ? `Next batch · +${numberOf(row.nextCycleGap)}` : 'No gap for this input';
+    mode.options[1].disabled = !(row?.nextCycleGap > 0);
+    if (mode.options[1].disabled) mode.value = 'full';
+    const markup = row ? preview(entries, entry, material.value) : 'Waiting for inventory and recipe data.';
+    if (result.innerHTML !== markup) result.innerHTML = markup;
+    button.disabled = !request;
+    button.textContent = request ? `Find routes · up to ${numberOf(request.quantity)} ${request.name}` : 'No delivery planned';
+  }
+
+  function install() {
+    const launcher = document.querySelector('.rhw-supply-launcher');
+    if (!launcher || panel) return;
+    launcher.insertAdjacentHTML('afterend', `<details id="deliveryPlanner">
+      <summary>Plan a delivery <span>One load → production &amp; stock</span></summary>
+      <div class="delivery-controls">
+        <label>Product<select id="deliveryGoal"></select></label>
+        <label>Material<select id="deliveryMaterial"></select></label>
+        <label>Cargo hold<select id="deliverySize"><option value="3600">3.600</option><option value="5000" selected>5.000</option><option value="10000">10.000</option><option value="30000">30.000</option></select></label>
+        <label>Quantity<select id="deliveryMode"><option value="full">Fill hold</option><option value="gap">Next batch</option></select></label>
+      </div>
+      <div id="deliveryResult" role="status"></div>
+      <button type="button" class="rhw-supply-button" id="deliveryRoute">Find routes</button>
+    </details>`);
+    panel = document.getElementById('deliveryPlanner');
+    [product, material, size, mode] = panel.querySelectorAll('select');
+    result = document.getElementById('deliveryResult');
+    button = document.getElementById('deliveryRoute');
+    panel.addEventListener('change', event => {
+      if (event.target === product || event.target === material) mode.value = 'full';
+      render(event.target === product ? product.value : null);
+    });
+    panel.addEventListener('toggle', () => render());
+    button.addEventListener('click', () => {
+      if (request) app.supplyRoutes.open(request.name, button, 'supply', request);
+    });
+    document.addEventListener('click', event => {
+      const trigger = event.target.closest('[data-load-plan]');
+      if (!trigger) return;
+      app.inventoryToolbar?.closeAlerts();
+      app.navigate('command', 'logistics');
+      panel.open = true;
+      size.value = '5000';
+      mode.value = 'full';
+      render(trigger.dataset.loadGoal, trigger.dataset.loadPlan);
+      requestAnimationFrame(() => {
+        panel.querySelector('summary').focus({ preventScroll: true });
+        panel.scrollIntoView({ block: 'start' });
+      });
+    });
+    app.onUiUpdate(() => render());
+  }
+
+  function routeNote(name, qty) {
+    const entries = choices().filter(entry => matches(entry, name));
+    const entry = entries.find(row => row.recipe.product === product?.value) || entries[0];
+    if (!entry) return '';
+    const actual = model.members(entry, matches(entry, name)).find(item => keyFromName(item) === keyFromName(name));
+    const plan = model.projection(entry, actual, qty);
+    if (!plan) return '';
+    return `<p class="supply-target-price delivery-route-impact">${esc(entry.recipe.product)} · +${numberOf(plan.output)} potential output · ${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered</p>`;
+  }
+  app.lifecycle.on('command:ready', 'delivery', 95, install);
+  app.lifecycle.on('catalog:loaded', 'delivery', 95, () => render());
+  app.lifecycle.on('command:activated', 'delivery', 95, () => render());
+  app.delivery = { routeNote, taskImpact };
+})();
 
 ;
 

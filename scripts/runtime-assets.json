@@ -50,6 +50,7 @@
     "./js/command/production-model.js",
     "./js/command/shipyard-model.js",
     "./js/command/production-volumes.js",
+    "./js/command/delivery-model.js",
     "./js/command/inventory-model.js",
     "./js/command/recycling.js",
     "./js/command/item-details.js",
@@ -78,6 +79,7 @@
     "./js/core/tools-navigation.js",
     "./js/price-check/workspace.js",
     "./js/command/supply-routes.js",
+    "./js/command/delivery.js",
     "./js/core/boot.js"
   ],
   "modules": [

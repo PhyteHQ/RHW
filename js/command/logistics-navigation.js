@@ -32,6 +32,8 @@
   }
 
   function revealPurchaseTarget(target) {
+    const planner = document.getElementById('deliveryPlanner');
+    if (planner) planner.open = false;
     setLogisticsView(target.view);
     app.supplyRoutes?.showPurchase(target);
     const section = document.getElementById(target.view === 'materials' ? 'materialsScanSection' : 'marketScanSection');
@@ -140,6 +142,7 @@
     let runs = 0;
 
     const align = now => {
+      if (document.getElementById('deliveryPlanner')?.open) return;
       if (document.body.dataset.workspace !== 'command' || document.body.dataset.commandNode !== 'logistics') return;
       runs += 1;
       const root = document.scrollingElement || document.documentElement;

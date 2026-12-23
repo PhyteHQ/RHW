@@ -152,3 +152,81 @@ html.rhw-focus-pass .app-workspace .rhw-supply-icon:is(:hover,:focus-visible) { 
   .supply-result>header>span { align-self: flex-start; }
   .supply-actions>button:first-child { flex: 1 0 100%; }
 }
+
+/* Trade routes, station impact and the POB price book share a single workspace. */
+[data-command-panel=logistics] .rhw-supply-launcher:not([data-request]) {
+  margin-bottom:0;border-bottom:0;border-radius:var(--rhw-surface-radius) var(--rhw-surface-radius) 0 0;
+  background:linear-gradient(98deg,#13263b 48%,#1021394d 72%,#0b172a 96%),url("../assets/production-module-art.webp") 100% 36% / 112% auto;
+}
+.rhw-supply-launcher:not([data-request]) .rhw-supply-launcher-description { color:#d5e0ec; }
+#deliveryPlanner {
+  padding:0 16px;margin:-8px 0 4px;min-width:0;background:#0e1e30;border:1px solid var(--line);border-radius:0 0 var(--rhw-surface-radius) var(--rhw-surface-radius);
+  scroll-margin-top:calc(var(--rhw-sticky-nav-offset,62px) + 10px);color:var(--text);font:500 15px/1.45 var(--font-main);
+}
+#deliveryPlanner summary { cursor:pointer;font-weight:600;min-height:44px;padding:12px 0;color:var(--gold); }
+#deliveryPlanner summary span { color:var(--muted);font-size:14px;margin-left:12px;font-weight:500; }
+.delivery-controls,.delivery-impact { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px; }
+.delivery-controls label { display:grid;gap:6px;min-width:0;color:var(--muted);font-size:14px; }
+.delivery-controls select { min-width:0;width:100%;min-height:44px;max-width:100%;padding:5px 8px;border:1px solid var(--line);background:#091623;color:var(--text);font:500 16px/1.4 var(--font-main); }
+#deliveryResult { margin:14px 0 10px; }
+.delivery-impact>div { display:grid;min-width:0;align-content:start;gap:5px;padding:12px;border-top:2px solid #769fbc;background:linear-gradient(135deg,#20364f,#122337); }
+.delivery-impact>div:nth-child(n+3) { border-color:var(--gold); }
+.delivery-impact strong { font:600 19px/1.23 var(--font-main);overflow-wrap:anywhere; }
+.delivery-impact small,.delivery-impact span,#deliveryResult>small { color:var(--muted);font:500 14px/1.35 var(--font-main); }
+#deliveryResult p { margin:10px 0; }
+#deliveryResult p strong { margin-right:12px;color:var(--gold); }
+#deliveryRoute { margin:2px 0 16px;min-height:44px;white-space:normal; }
+#deliveryRoute:disabled { opacity:.65; }
+.supply-result .delivery-route-impact { color:var(--gold); }
+#rhwLogisticsViewNav { padding:3px;box-shadow:none;margin-bottom:6px; }
+#rhwLogisticsViewNav button { min-height:44px; }
+html.rhw-focus-pass.rhw-workbench .market-scan-section .market-scan-head { padding:8px 14px;gap:6px;border:0; }
+html.rhw-focus-pass.rhw-workbench .market-scan-head .logistics-subhead-title { font:600 15px/1.3 var(--font-main);color:var(--text); }
+.market-scan-head .market-scan-actions { gap:8px;align-items:center;flex-direction:row; }
+.market-scan-head .market-sort-button { min-height:44px; }
+html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-card .remote-facility-head {
+  background:linear-gradient(115deg,#182f48,#102034 84%);padding:12px;gap:8px;
+}
+.market-card .market-route { display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:4px;align-self:stretch; }
+.market-card .market-route .remote-link-pill { align-self:flex-end; }
+.market-card .market-route button { min-width:44px;min-height:44px; }
+.market-card .market-card-heading .remote-facility-subline { font:500 14px/1.4 var(--font-main);color:var(--muted); }
+.market-card .best-quote { box-shadow:inset 2px 0 0 var(--good); }
+@media(max-width:760px) {
+  #deliveryPlanner { margin-inline:9px;padding-inline:10px;scroll-margin-top:10px; }
+  #deliveryPlanner summary span { display:block;margin:2px 0 0 17px; }
+  .delivery-controls,.delivery-impact { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  .delivery-controls label:nth-child(-n+2) { grid-column:1/-1; }
+  .delivery-impact>div { padding:8px; }
+  .delivery-impact strong { font-size:17px; }
+  #deliveryRoute { width:100%; }
+  .market-scan-head .market-scan-actions { display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:start;gap:5px; }
+  .market-scan-head .market-sort-segments { grid-column:1/-1;width:100%; }
+
+  .market-material-card .market-route { grid-column:2;grid-row:auto;flex-direction:row;align-items:center; }
+  .market-card .market-route .remote-link-pill { align-self:center; }
+}
+
+.command-node-panel[data-command-panel=logistics] { gap:8px; }
+[data-command-panel=logistics] .rhw-logistics-offers-heading { padding:4px 0 0;align-items:center; }
+[data-command-panel=logistics] .rhw-logistics-offers-heading::after { content:"";flex:1;height:1px;background:var(--line); }
+[data-command-panel=logistics] .market-card .remote-facility-subline { font:500 14px/1.35 var(--font-main);text-transform:none;color:#b9cfdf;letter-spacing:normal; }
+[data-command-panel=logistics] .market-card .market-route .rhw-supply-button { background:#091829b0;border:1px solid var(--line);border-radius:var(--rhw-surface-radius); }
+[data-command-panel=logistics] .market-card .market-route .rhw-supply-button:is(:hover,:focus-visible) { border-color:var(--gold); }
+[data-command-panel=logistics] .market-card .market-card-heading { justify-self:stretch; }
+@media(min-width:1000px) {
+  html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-material-card .remote-facility-head { display:grid;grid-template-columns:52px minmax(0,1fr) max-content; }
+  .market-material-card .market-material-symbol { align-self:start; }
+  .market-material-card[data-market-kind="metal"] .remote-facility-head { isolation:isolate;position:relative; }
+  .market-material-card[data-market-kind="metal"] .remote-facility-head::before {
+    content:"";position:absolute;inset:auto 10% 12px auto;width:44%;max-width:248px;aspect-ratio:3;z-index:-1;
+    background:url("../assets/production-module-art.webp") 100% 66.667% / 200% 400%;opacity:.73;
+    mask-image:radial-gradient(ellipse,#000 25%,transparent 73%);
+  }
+  .market-material-card[data-market-family=gold] .remote-facility-head::before { background-position:0 66.667%; }
+  .market-material-card[data-market-family=silver] .remote-facility-head::before { filter:grayscale(1); }
+}
+@media(max-width:999px) {
+  .market-material-card .market-route { grid-column:2;flex-direction:row;align-items:center; }
+  [data-command-panel=logistics] .rhw-logistics-offers-heading { padding-inline:9px; }
+}

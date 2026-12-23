@@ -16,12 +16,16 @@
       briefing.id = 'commandBriefing';
       briefing.className = 'command-briefing';
       briefing.setAttribute('aria-label', 'POB at a glance');
-      briefing.innerHTML = `<section class="overview-next" aria-labelledby="overviewNextTitle">
-        <div class="overview-section-head"><h3 id="overviewNextTitle" tabindex="-1">Next steps</h3><span id="overviewTaskCount"></span></div>
+      const plan = document.createElement('details');
+      plan.id = 'overviewPlan';
+      plan.innerHTML = `<summary class="overview-section-head" id="overviewNextTitle"><span>Next steps</span><span id="overviewTaskCount"></span></summary>
+      <section class="overview-next" aria-labelledby="overviewNextTitle">
+        <p class="queue-priority">Station supplies first, then blocked recipes, low coverage and shipbuilding, then reserves. Ranked by need, independent of profit.</p>
         <div id="overviewNextActions" class="overview-next-actions"></div>
         <button type="button" id="overviewMoreTasks" aria-expanded="false" aria-controls="overviewNextActions" hidden></button>
       </section><div class="overview-station"><div class="overview-operations" id="overviewOperations"></div></div>`;
       status.prepend(briefing);
+      status.append(plan);
       const supplies = status.querySelector('.maintenance-panel');
       const exports = status.querySelector('.export-panel');
       if (exports) {
@@ -32,14 +36,17 @@
         exports.insertAdjacentHTML('beforeend', `<div class="export-next" id="exportNext" aria-live="polite" aria-atomic="true" hidden>
           <div class="foundry-art" aria-hidden="true"></div>
           <div class="batch-copy"><small></small><strong></strong><span></span></div>
+          <button type="button" class="overview-history-shortcut" data-load-plan hidden>Plan delivery</button>
         </div>`);
         exports.addEventListener('click', event => {
           const choice = event.target.closest('[data-export-preview]');
-          if (choice) showExport(choice.dataset.exportPreview);
+          if (choice) showExport(choice.getAttribute('aria-pressed') === 'true' ? '' : choice.dataset.exportPreview);
         });
       }
       if (supplies) {
-        briefing.prepend(supplies);
+        const ships = status.querySelector('.ship-stock-panel');
+        if (ships) briefing.append(ships);
+        briefing.append(supplies);
         const head = supplies.querySelector('.alert-title');
         head.querySelector('span').textContent = 'Facility supplies';
         head.insertAdjacentHTML('beforeend', '<small id="stockChangeLegend" hidden></small>');
@@ -77,7 +84,7 @@
         button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
         render();
       });
-      briefing.addEventListener('click', event => {
+      plan.addEventListener('click', event => {
         const button = event.target.closest('[data-overview-node]');
         if (!button) return;
         app.navigate('command', button.dataset.overviewNode);
@@ -94,8 +101,8 @@
     // Full-width sections replace independent columns of unrelated heights.
     const stocks = status.querySelector('.summary-grid');
     if (stocks && stocks.dataset.ordered !== 'true') {
-      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel', 'ship-stock-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
-      if (panels.length === 4) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
+      const panels = ['smelter-panel', 'base-production-panel', 'reserve-panel'].map(name => stocks.querySelector(`.${name}`)).filter(Boolean);
+      if (panels.length === 3) { stocks.replaceChildren(...panels); stocks.dataset.ordered = 'true'; }
     }
     placeControls();
   }
@@ -106,11 +113,11 @@
     const next = document.getElementById('exportNext');
     if (!next) return;
     const buttons = [...document.querySelectorAll('#exportList [data-export-preview]')];
-    const activeId = id || next.dataset.recipe;
-    const selected = buttons.find(button => button.dataset.exportPreview === activeId) || buttons[0];
+    const activeId = id ?? next.dataset.recipe;
+    const selected = buttons.find(button => button.dataset.exportPreview === activeId);
     next.hidden = !selected;
-    if (!selected) return;
     for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
+    if (!selected) { delete next.dataset.recipe; return; }
     const key = selected.dataset.exportPreview;
     const recipe = window.productionRecipes().find(entry => entry.recipeId === key);
     const analysis = recipe && window.analyzeRecipe(recipe, window.telemetrySnapshot().available);
@@ -126,6 +133,10 @@
       : `${selected.dataset.exportName} · ${recipe ? 'Missing stock data' : 'Recipe unavailable'}`;
     next.dataset.recipe = key;
     next.dataset.ingredient = input?.name?.toLowerCase() || '';
+    const load = next.querySelector('[data-load-plan]');
+    load.hidden = !complete;
+    load.dataset.loadPlan = input?.name || '';
+    load.dataset.loadGoal = recipe?.product || '';
     const title = next.querySelector('strong');
     const copy = next.querySelector('span');
     const status = next.querySelector('small');
@@ -154,8 +165,9 @@
     const blocked = production.filter(entry => entry.possibleCycles === 0);
     const first = blocked[0] || production.find(entry => entry.cardState === 'low');
     const coverageKnown = known && complete;
-    const productionValue = coverageKnown ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
-    const productionDetail = !known ? 'Waiting for stock data' : !complete ? 'Some recipes or inputs are unknown' : first
+    const productionValue = coverageKnown || known && production.some(p => p.possibleCycles !== null)
+      ? `${covered} / ${moduleCount} supplied` : 'Coverage unknown';
+    const productionDetail = !known ? 'Waiting for stock data' : !complete ? `${blocked.length} blocked · ${moduleCount - covered - blocked.length} unknown` : first
       ? `${first.recipe.product}: ${first.bottleneck?.displayName || first.bottleneck?.name || 'input needed'}`
       : 'Recipe inputs checked separately · Hydro planned';
     const yard = known ? app.shipyard?.analyze() : null;
@@ -189,7 +201,21 @@
     const actions = app.command.priorityActions();
     const more = document.getElementById('overviewMoreTasks');
     const expanded = more.getAttribute('aria-expanded') === 'true';
-    const limit = phone?.matches || document.getElementById('inventoryStatusPanel')?.classList.contains('is-quick') ? 1 : 3;
+    const status = document.getElementById('inventoryStatusPanel');
+    const quick = status?.classList.contains('is-quick');
+    const plan = document.getElementById('overviewPlan');
+    if (plan && plan.dataset.mode !== (quick ? 'quick' : 'full')) {
+      plan.dataset.mode = quick ? 'quick' : 'full';
+      const briefing = document.getElementById('commandBriefing');
+      const ships = briefing.querySelector('.ship-stock-panel');
+      (quick ? briefing : status).append(plan);
+      if (ships) {
+        if (quick) briefing.append(ships);
+        else briefing.querySelector('.export-panel')?.after(ships);
+      }
+      plan.open = quick;
+    }
+    const limit = phone?.matches || quick ? 1 : 3;
     const shown = expanded ? actions : actions.slice(0, limit);
     const unknownStock = snapshot.available && window.operationalItems().some(item => window.firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']) === null);
     const signature = JSON.stringify({ shown, available: snapshot.available, unknownStock });

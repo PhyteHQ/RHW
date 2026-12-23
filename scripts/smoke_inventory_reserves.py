@@ -107,7 +107,7 @@ def main():
           return inventoryStatusPanel.querySelectorAll('[data-input-name="Toxic Waste"]').length===1
             &&waste.textContent.includes('10.200')&&waste.textContent.includes('10 input batches · BASIC MOX')
             &&waste.querySelector('.stock-capacity-max-label').textContent==='Max 100.000';})()""")
-        assert base.ev(cdp, """(()=>{const row=baseProductionList.children[2];
+        assert base.ev(cdp, r"""(()=>{const row=baseProductionList.children[2];
           return row.classList.contains('overview-hydro-card') && row.classList.contains('alert-ok')
             && row.querySelector('.inventory-production-link').textContent==='Food Rations'
             && row.querySelector('.overview-row-qty').textContent==='33.277'
@@ -121,6 +121,10 @@ def main():
           return !!panel && productionGrid.nextElementSibling===panel
             && !!productionGrid.querySelector('.production-card')
             && panel.querySelector('#recyclingSummary').textContent.includes('Weekly purchase savings')
+            && [...panel.querySelectorAll('.daily-coverage .daily-ratio strong')].map(e=>e.textContent).join('|')==='100%|84,6%|65,2%'
+            && panel.querySelectorAll('.daily-coverage dl div').length===12
+            && panel.querySelector('.daily-coverage:nth-child(2)').textContent.includes('planned')
+            && panel.querySelector('.daily-coverage:nth-child(3)').textContent.includes('Production fuel')
             && panel.querySelector('[data-recycle-setting=chamber]').value==='100'
             && panel.querySelector('[data-recycle-setting=scrap]').value==='100'
             && panel.querySelector('[data-recycle-setting=refinery]').value==='0'
@@ -174,7 +178,7 @@ def main():
             geometry = base.ev(cdp, """(()=>{
               const r=n=>n.getBoundingClientRect();
               const panel=name=>inventoryStatusPanel.querySelector('.'+name);
-              const sections=['export-panel','smelter-panel','base-production-panel','reserve-panel','ship-stock-panel'].map(name=>r(panel(name)));
+              const sections=['export-panel','ship-stock-panel','maintenance-panel','smelter-panel','base-production-panel','reserve-panel'].map(name=>r(panel(name)));
               const reserve=sections[0];
               return {overflow:document.documentElement.scrollWidth>innerWidth+2,
                 internal:inventoryStatusPanel.scrollWidth>inventoryStatusPanel.clientWidth+2,
@@ -279,7 +283,62 @@ def main():
           rebuildItemCaches();renderAll();RHWV4.itemDetails.close();RHWV4.navigate('command','production');return true;
         })()""")
         assert base.ev(cdp, "findCommodity('Wildcat Gold').missing && Number.isFinite(analyzeRecipe(RHWV4.production.recipes().find(r=>r.recipeId==='ship_part_superstructure')).possibleCycles) && !document.querySelector('[data-production-recipe=\"ship_part_superstructure\"]').textContent.includes('INPUT STOCK UNKNOWN')"), 'Synthetic alternate rows must not invalidate reported Gold'
-        print('Inventory browser passed: exports, shared smelter, base production and delivered PCs, internal MOX and variant-aware input links, pooled Gold, exact ship counts, view-only navigation, unknown stock and responsive layouts.')
+        # A real BMM recipe, independent of the earlier synthetic batch coverage.
+        delivery = base.ev(cdp, """(()=>{
+          RHWV4.navigate('command','inventory');
+          const set=(name,quantity,min_stock=0)=>{
+            items=items.filter(item=>item.name!==name && !item.synthetic);
+            items.push({name,quantity,min_stock,max_stock:100000,category:'commodity',sell_price:100});
+          };
+          set('Ablative Armor Plating',0);set('Gold',15050);set('Wildcat Gold',1593);
+          set('MOX',19300);set('Hull Panels',29650);set('Super Alloy',30741);set('Niobium',0);
+          set('Prototype Components',29622);set('Hydrocarbons',3725);set('Titanium',3725);
+          set('Exotic Systems',500);set('Reactor Systems',301,300);set('Crew',2600);
+          set('Superstructure Systems',337,300);set('Avionics Systems',65);set('Propulsion Systems',205);set('Interior Systems',600);
+          rebuildItemCaches();renderAll();RHWV4.command.updateOverview();
+          const original=JSON.stringify(items);
+          const art=exportList.querySelector('[data-export-preview=ship_part_superstructure]');
+          art.click();art.click();
+          const closed=exportNext.hidden;
+          art.click();exportNext.querySelector('[data-load-plan]').click();
+          const full=deliveryResult.textContent;
+          const goal=deliveryGoal.value,material=deliveryMaterial.value;
+          const route=RHWV4.delivery.routeNote(material,2000);
+          deliveryMode.value='gap';deliveryMode.dispatchEvent(new Event('change',{bubbles:true}));
+          const exact=deliveryResult.textContent;
+          deliveryMode.value='full';deliverySize.value='3600';deliverySize.dispatchEvent(new Event('change',{bubbles:true}));
+          const custom=deliveryResult.textContent;
+          overviewPlan.open=true;
+          const task=overviewNextActions.querySelector('[data-load-plan="Ablative Armor Plating"]');
+          const impact=task?.previousElementSibling?.textContent.includes('+200 Superstructure Systems');
+          task?.click();
+          return {closed,goal,material,route,full,exact,custom,unchanged:JSON.stringify(items)===original,
+            opened:impact && deliveryPlanner.open && document.body.dataset.commandNode==='logistics' && deliverySize.value==='5000'};
+        })()""")
+        assert delivery['closed'] and delivery['opened'] and delivery['unchanged'], delivery
+        assert delivery['goal']=='Superstructure Systems' and delivery['material']=='Ablative Armor Plating', delivery
+        assert all(text in delivery['full'] for text in ['+200 Superstructure Systems','337 → 537','37 → 237','66 → 46 batches']), delivery
+        assert '337 → 338' in delivery['exact'] and '+144 Superstructure Systems' in delivery['custom'], delivery
+        assert '+80 potential output' in delivery['route'], delivery
+        for width in [320, 390, 820, 1440]:
+            cdp.call('Emulation.setDeviceMetricsOverride', {'width':width,'height':844,'deviceScaleFactor':1,'mobile':width<760})
+            assert base.ev(cdp, "deliveryPlanner.scrollWidth<=deliveryPlanner.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+2"), width
+        base.ev(cdp, "deliveryRoute.click()")
+        wait(cdp, "document.getElementById('supplyQuantity')?.value==='5000' && supplyCommodity.value==='Ablative Armor Plating'")
+        base.ev(cdp, """(()=>{
+          supplyQuantity.closest('dialog').close();
+          RHWV4.navigate('command','shipyard');
+          shipyardControl.querySelector('[data-shipyard-division=civilian]').click();
+          shipyardControl.querySelector('[data-shipyard-select=civilian-cruiser]').click();
+          return true;
+        })()""")
+        assert base.ev(cdp, """(()=>{
+          const loads=shipyardControl.querySelector('.yard-cargo');
+          return loads?.querySelectorAll('li').length===2 && loads.textContent.includes('9.900 cargo')
+            && loads.textContent.includes('69 Avionics Systems + 95 Propulsion Systems')
+            && shipyardControl.querySelectorAll('.shipyard-next-ship strong span').length===2;
+        })()"""), base.ev(cdp,"shipyardControl.innerText")
+        print('Inventory browser passed with export and freight planning, Trade Desk handoff, mixed ship loads, daily coverage, pooled Gold, unknown stock and responsive layouts.')
     finally:
         if cdp:
             cdp.close()
