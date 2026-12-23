@@ -28,7 +28,7 @@
     requestAnimationFrame(() => {
       const target = document.getElementById('shipyardControl');
       target?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      const selected = target?.querySelector('[data-shipyard-select].active,[data-shipyard-select][aria-pressed="true"]');
+      const selected = target?.querySelector('[data-shipyard-division][aria-pressed="true"]');
       selected?.focus({ preventScroll: true });
     });
   }

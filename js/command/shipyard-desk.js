@@ -60,7 +60,9 @@ function createShipyardDesk(mount, viewer) {
   });
 
   function selectShips() {
-    open('Select a ship', CAPITAL_SHIPYARD.divisions.map(d => `<div class="yd-over">${esc(d.short)}</div>${
+    const active = app.shipyard.selectedDivision();
+    const divisions = [active, ...CAPITAL_SHIPYARD.divisions.filter(d => d.key !== active.key)];
+    open('Select a ship', divisions.map(d => `<div class="yd-over">${esc(d.short)}</div>${
       CAPITAL_SHIPYARD.hulls.filter(h => h.division === d.key).map(h => {
         const { stock } = app.shipyard.stockRecord(h, analysis.snapshot);
         const info = stock === null ? 'Stock unknown' : number(stock) + (analysis.snapshot.stale ? ' cached' : ' in stock');

@@ -1906,13 +1906,26 @@ function createShipyardStage(slot) {
   const order = CAPITAL_SHIPYARD.divisions.flatMap(division =>
     CAPITAL_SHIPYARD.hulls.filter(hull => hull.division === division.key));
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+  const divisionIcons = {
+    naval: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5M12 7v15M7 10h10M2 14l3-1.5L6 16M22 14l-3-1.5L18 16M4 13c0 4 3 7 8 9 5-2 8-5 8-9',
+    mining: 'M14 7 2.8 18.2a2 2 0 0 0 3 3L17 10M5 4c6-2 9-1 12 2l1 1c3 3 4 6 2 12C18 12 12 6 5 4ZM15 4l2-2 5 5-2 2',
+    civilian: 'M12 2 2.5 7v10l9.5 5 9.5-5V7zM2.5 7l9.5 5 9.5-5M12 12v10M7.25 4.5l9.5 5v4'
+  };
+  const divisions = CAPITAL_SHIPYARD.divisions.map(d => {
+    const count = order.filter(h => h.division === d.key).length;
+    const label = d.short[0] + d.short.slice(1).toLowerCase();
+    return `<button type="button" data-shipyard-division="${d.key}" aria-controls="yardViewer yardPanel yardCards"
+      title="${escapeHTML(d.subtitle)}" aria-label="${escapeHTML(label)}, ${count} ships">
+      ${icon(divisionIcons[d.key])}${escapeHTML(label)}<small>${count}</small></button>`;
+  }).join('');
   const control = (key, title, path) => `<button type="button" class="yard-icon" data-yard-action="${key}"
     aria-label="${title}" title="${title}">${icon(path)}</button>`;
-  slot.innerHTML = `<div class="yard-stage" role="region" aria-label="Hull inspection" data-view="poster">
+  slot.innerHTML = `<div class="yd-nav yard-tabs" role="group" aria-label="Shipyard divisions">${divisions}</div>
+    <div class="yard-stage" id="yardViewer" role="region" aria-label="Hull inspection" data-view="poster">
       <div class="yard-heading">
         <div aria-live="polite" aria-atomic="true"><div class="yard-class"></div><h3></h3></div>
         <div class="yard-controls">
-          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog">Ships <span>09</span></button>
+          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog" aria-label="Select a ship" title="Select a ship">Ships ${icon('M6 9l6 6 6-6')}</button>
           <div class="yard-surface" role="group" aria-label="Hull finish">
             <button type="button" data-yard-action="paint" aria-pressed="true">Textured</button>
             <button type="button" data-yard-action="clay" aria-pressed="false">Hull only</button>
@@ -1953,6 +1966,7 @@ function createShipyardStage(slot) {
     </div><dialog class="yard-expanded" aria-label="Expanded ship view"></dialog>`;
 
   const stage = slot.querySelector('.yard-stage');
+  const divisionButtons = slot.querySelectorAll('[data-shipyard-division]');
   const dialog = slot.querySelector('dialog');
   const expand = stage.querySelector('[data-yard-action="expand"]');
   const retry = stage.querySelector('[data-yard-action="retry"]');
@@ -2073,8 +2087,13 @@ function createShipyardStage(slot) {
     hull = entry;
     index = order.findIndex(item => item.key === hull.key);
     stage.dataset.hull = hull.key;
+    for (const button of divisionButtons) {
+      button.setAttribute('aria-pressed', button.dataset.shipyardDivision === hull.division);
+    }
     stage.querySelector('h3').textContent = hull.label;
-    stage.querySelector('.yard-class').textContent = `${hull.division} / ${hull.subtitle.replace(/^Civilian /, '')}`;
+    const type = stage.querySelector('.yard-class');
+    type.dataset.division = hull.division;
+    type.textContent = hull.subtitle.replace(/^Civilian /, '');
     stage.querySelector('.yard-index').textContent = `${String(index + 1).padStart(2, '0')} / ${String(order.length).padStart(2, '0')}`;
     poster.src = `./assets/shipyard/${hull.key}.webp`;
     poster.alt = hull.name;
@@ -2098,7 +2117,7 @@ function createShipyardStage(slot) {
     }
   });
   dialog.addEventListener('close', () => {
-    slot.prepend(stage);
+    dialog.before(stage);
     inspect(technical, group);
     if (visible) expand.focus({ preventScroll: true });
   });
@@ -2179,7 +2198,9 @@ function createShipyardDesk(mount, viewer) {
   });
 
   function selectShips() {
-    open('Select a ship', CAPITAL_SHIPYARD.divisions.map(d => `<div class="yd-over">${esc(d.short)}</div>${
+    const active = app.shipyard.selectedDivision();
+    const divisions = [active, ...CAPITAL_SHIPYARD.divisions.filter(d => d.key !== active.key)];
+    open('Select a ship', divisions.map(d => `<div class="yd-over">${esc(d.short)}</div>${
       CAPITAL_SHIPYARD.hulls.filter(h => h.division === d.key).map(h => {
         const { stock } = app.shipyard.stockRecord(h, analysis.snapshot);
         const info = stock === null ? 'Stock unknown' : number(stock) + (analysis.snapshot.stale ? ' cached' : ' in stock');
@@ -2550,10 +2571,7 @@ function renderShipyardControl() {
     mount._yardDesk = createShipyardDesk(mount, mount._yardStage);
     new ResizeObserver(() => revealShipyardCard(mount)).observe(mount.querySelector('.shipyard-hull-grid'));
   }
-  const register = `<div class="yard-register-head"><h3>Hull register</h3><div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
-    `<button type="button" data-shipyard-division="${entry.key}" aria-pressed="${entry.key === division.key}" aria-controls="yardCards" title="${escapeHTML(entry.subtitle)}">
-       ${escapeHTML(entry.short)} <small>${CAPITAL_SHIPYARD.hulls.filter(h => h.division === entry.key).length}</small>
-     </button>`).join('')}</div></div>
+  const register = `<div class="yard-register-head"><h3>Hull register</h3><span>${escapeHTML(division.short)} · ${hulls.length} ships</span></div>
     <div id="yardCards" class="yard-cards${hulls.length > 2 ? ' yard-compact' : ''}" role="group" aria-label="${escapeHTML(division.label)} ships">${cards}</div>`;
   const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">STATION LEDGER · BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
           <button type="button" class="shipyard-plan-button" data-shipyard-calculate ${analysis?.recipeReady ? '' : 'disabled'}>CALCULATE BUILD COST</button>
@@ -2582,7 +2600,6 @@ function renderShipyardControl() {
   if (active && !active.isConnected) {
     const focusSelector = active.dataset.shipyardSelect
       ? `[data-shipyard-select="${active.dataset.shipyardSelect}"]`
-      : active.dataset.shipyardDivision ? `[data-shipyard-division="${active.dataset.shipyardDivision}"]`
       : active.hasAttribute('data-shipyard-calculate') ? '[data-shipyard-calculate]'
       : active.matches('.yard-cargo summary') ? '.yard-cargo summary' : null;
     if (focusSelector) mount.querySelector(focusSelector)?.focus({ preventScroll: true });

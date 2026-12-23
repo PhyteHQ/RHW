@@ -138,10 +138,7 @@ function renderShipyardControl() {
     mount._yardDesk = createShipyardDesk(mount, mount._yardStage);
     new ResizeObserver(() => revealShipyardCard(mount)).observe(mount.querySelector('.shipyard-hull-grid'));
   }
-  const register = `<div class="yard-register-head"><h3>Hull register</h3><div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
-    `<button type="button" data-shipyard-division="${entry.key}" aria-pressed="${entry.key === division.key}" aria-controls="yardCards" title="${escapeHTML(entry.subtitle)}">
-       ${escapeHTML(entry.short)} <small>${CAPITAL_SHIPYARD.hulls.filter(h => h.division === entry.key).length}</small>
-     </button>`).join('')}</div></div>
+  const register = `<div class="yard-register-head"><h3>Hull register</h3><span>${escapeHTML(division.short)} · ${hulls.length} ships</span></div>
     <div id="yardCards" class="yard-cards${hulls.length > 2 ? ' yard-compact' : ''}" role="group" aria-label="${escapeHTML(division.label)} ships">${cards}</div>`;
   const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">STATION LEDGER · BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
           <button type="button" class="shipyard-plan-button" data-shipyard-calculate ${analysis?.recipeReady ? '' : 'disabled'}>CALCULATE BUILD COST</button>
@@ -170,7 +167,6 @@ function renderShipyardControl() {
   if (active && !active.isConnected) {
     const focusSelector = active.dataset.shipyardSelect
       ? `[data-shipyard-select="${active.dataset.shipyardSelect}"]`
-      : active.dataset.shipyardDivision ? `[data-shipyard-division="${active.dataset.shipyardDivision}"]`
       : active.hasAttribute('data-shipyard-calculate') ? '[data-shipyard-calculate]'
       : active.matches('.yard-cargo summary') ? '.yard-cargo summary' : null;
     if (focusSelector) mount.querySelector(focusSelector)?.focus({ preventScroll: true });
