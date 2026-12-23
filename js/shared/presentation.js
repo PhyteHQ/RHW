@@ -34,12 +34,24 @@
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="yardCommands" aria-controls="commandControlDeck" aria-expanded="false" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          Search &amp; tasks</button>
         <button type="button" class="overview-history-shortcut" id="overviewQuickToggle" aria-controls="inventoryStatusPanel" aria-pressed="false" aria-label="Quick view" hidden>
           <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18M10 11v9"/></svg>
           <span>Quick view</span></button>
         <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
         <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" aria-label="Stock history" hidden><span>Stock </span>history</button>`;
       const compact = window.matchMedia('(max-width: 1100px)');
+      const tools = heading.querySelector('#yardCommands');
+      tools.addEventListener('click', () => tools.setAttribute('aria-expanded', String(tools.getAttribute('aria-expanded') !== 'true')));
+      // The global "/" shortcut must be able to focus the search field even
+      // while the phone toolbar is collapsed.
+      window.addEventListener('keydown', event => {
+        if (event.key === '/' && !tools.hidden && tools.offsetWidth && !event.target?.closest?.('input,textarea,select,[contenteditable="true"],dialog')) {
+          tools.setAttribute('aria-expanded', 'true');
+        }
+      }, true);
       const toggle = heading.querySelector('#overviewQuickToggle');
       let preferred = app.store.get(app.config.storageKeys.quickView, false) === true;
       function syncQuick() {
@@ -73,6 +85,9 @@
       root.prepend(heading);
     }
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
+    const tools = heading.querySelector('#yardCommands');
+    tools.hidden = route !== 'command/shipyard';
+    if (tools.hidden) tools.setAttribute('aria-expanded', 'false');
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     heading.querySelector('#overviewQuickToggle').hidden = !overview;

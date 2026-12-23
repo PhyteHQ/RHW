@@ -8019,9 +8019,9 @@ html.rhw-focus-pass.rhw-workbench body[data-command-node="shipyard"] #commandCon
   #shipyardRegistry .shipyard-decision-strip { grid-template-columns:1fr 1fr 1.65fr; }
 }
 #shipyardRegistry .shipyard-hull-grid {
-  display:grid;grid-template-columns:clamp(300px,28%,370px) minmax(0,1fr);gap:14px;
+  display:grid;grid-template-columns:minmax(0,1.58fr) minmax(370px,1fr);gap:16px;
 }
-#shipyardRegistry .shipyard-hull-grid button {
+#shipyardRegistry .shipyard-hull-grid button,#shipyardRegistry .yard-sheet button {
   margin:0;padding:0 12px;width:auto;min-width:0;min-height:44px;
   clip-path:none;box-shadow:none;border:1px solid #37536f;border-radius:4px;
   color:#d5e0ec;background:#162b42;font:500 15px/1.2 var(--font-main);letter-spacing:0;
@@ -8033,47 +8033,11 @@ html.rhw-focus-pass.rhw-workbench body[data-command-node="shipyard"] #commandCon
 #shipyardRegistry .shipyard-hull-grid button:focus-visible { outline:2px solid #ffdc97;outline-offset:-3px; }
 #shipyardRegistry .shipyard-hull-grid button:disabled { opacity:.4;cursor:default; }
 
-/* Division register */
-.yard-register { min-width:0;display:grid;grid-template-rows:auto 1fr;gap:8px; }
-.yard-tabs { display:grid;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr)); }
-#shipyardRegistry .yard-tabs button {
-  display:flex;gap:6px;align-items:center;justify-content:center;padding:0 4px;
-  font:600 14px/1 var(--font-main);letter-spacing:.03em;background:#0d1d2e;
-}
-#shipyardRegistry .yard-tabs button[aria-pressed=true] { box-shadow:inset 0 -2px var(--gold); }
-.yard-tabs small { font:14px var(--font-tech);opacity:.85; }
-.yard-cards { position:relative;display:grid;grid-auto-rows:1fr;gap:6px;min-width:0; }
-#shipyardRegistry .yard-cards .shipyard-hull-card {
-  position:relative;display:grid;grid-template-rows:auto minmax(72px,1fr) auto;gap:5px;
-  text-align:left;align-items:center;padding:12px 15px;overflow:hidden;
-  background:radial-gradient(ellipse at 70% 50%,#1d334c,#0d1c2d 80%);border-color:var(--line);
-}
-#shipyardRegistry .yard-cards .shipyard-hull-card[aria-pressed=true] {
-  background:radial-gradient(ellipse at 70% 50%,#304762,#1a2a3e 85%);box-shadow:inset 3px 0 var(--gold);
-}
-.yard-card-title,.yard-figures { display:flex;justify-content:space-between;align-items:baseline;gap:8px; }
-.yard-card-title { grid-row:1; }
-.yard-type { font:400 12px/1.2 var(--font-main);color:var(--muted);text-align:right; }
-.yard-cards .hull-drawing { height:100%; }
-.yard-figures { color:var(--text); }
-.yard-figures>span:last-child { text-align:right;color:var(--gold); }
-.yard-figures small { display:block;text-transform:uppercase;color:var(--muted);font:500 11px/1.4 var(--font-main);letter-spacing:.04em; }
-.yard-figures strong { font:500 18px/1.15 var(--font-tech);font-variant-numeric:tabular-nums; }
-#shipyardRegistry .yard-compact .shipyard-hull-card {
-  grid-template-rows:auto auto;grid-template-columns:29% 1fr;padding:8px 10px 8px 6px;gap:4px 10px;
-}
-.yard-compact .hull-drawing { grid-area:1/1/3/2; }
-.yard-compact .yard-card-title { grid-column:2; }
-.yard-compact .yard-type { display:none; }
-.yard-compact .yard-figures { gap:3px; }
-.yard-compact .yard-figures small { font-size:10px; }
-.yard-compact .yard-figures strong { font-size:15px; }
-
 /* Inspection surface */
-.yard-stage-slot { display:grid;min-width:0;min-height:clamp(470px,43cqw,564px); }
+.yard-stage-slot { display:grid;container:yardSlot / inline-size;min-width:0;min-height:clamp(470px,45cqw,574px); }
 .yard-stage {
   position:relative;isolation:isolate;display:grid;min-width:0;min-height:0;
-  grid-template-rows:auto minmax(0,1fr) auto auto;
+  grid-template-rows:auto minmax(0,1fr) auto auto auto;
   border:1px solid #35516c;border-top-color:#c7a670;border-radius:5px;overflow:hidden;
   background:linear-gradient(90deg,#96c3ff08 1px,transparent 1px) center/34px 34px,
     linear-gradient(#96c3ff08 1px,transparent 1px) center/34px 34px,
@@ -8089,12 +8053,12 @@ html.rhw-focus-pass.rhw-workbench body[data-command-node="shipyard"] #commandCon
   color:var(--text);font:500 clamp(32px,3.8cqw,48px)/1.1 var(--font-title);letter-spacing:.02em;
   text-transform:uppercase;margin:5px 0 0;overflow-wrap:anywhere;
 }
-.yard-viewport { position:relative;isolation:isolate;min-height:0;min-width:0; }
+.yard-viewport { position:relative;isolation:isolate;min-height:0;min-width:0;container-type:inline-size; }
 .yard-viewport::before,.yard-viewport::after {
   content:"";position:absolute;z-index:-1;left:50%;top:50%;transform:translate(-50%,-50%);
-  border:1px solid #9fc2e42b;border-radius:50%;height:85%;aspect-ratio:1;
+  border:1px solid #9fc2e42b;border-radius:50%;height:min(85%,85cqw);aspect-ratio:1;
 }
-.yard-viewport::after { height:91%;border-style:dashed;opacity:.63; }
+.yard-viewport::after { height:min(91%,91cqw);border-style:dashed;opacity:.63; }
 .yard-viewport :is(canvas,img) {
   display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   filter:drop-shadow(0 14px 12px #020b19a6);user-select:none;
@@ -8125,77 +8089,314 @@ html.rhw-focus-pass.rhw-workbench body[data-command-node="shipyard"] #commandCon
   margin:auto;padding:0;width:min(96vw,2000px);max-width:100%;height:94dvh;max-height:100%;
   border:0;background:#0d1c2d;color:var(--text);border-radius:5px;
 }
-.yard-expanded[open] { display:grid;grid-template-rows:minmax(0,1fr); }
+.yard-expanded[open] { display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr); }
+.yard-expanded .yard-stage { grid-template-columns:minmax(0,1fr); }
 .yard-expanded::backdrop { background:#020812e8; }
 body:has(.yard-expanded[open]) { overflow:hidden; }
 @media (hover:hover) {
   #shipyardRegistry .shipyard-hull-grid button:not(:disabled,[aria-pressed=true]):hover { border-color:var(--gold);color:var(--gold);background-color:#223851; }
 }
-@container shipyard (max-width:950px) {
-  #shipyardRegistry .shipyard-hull-grid { grid-template-columns:282px minmax(0,1fr);gap:10px; }
-  .yard-tools,.yard-presets,.yard-zoom { gap:4px; }
-  #shipyardRegistry .yard-stage button { padding-inline:8px; }
-  #shipyardRegistry .yard-compact .shipyard-hull-card { padding-inline:5px 9px;grid-template-columns:26% 1fr; }
+
+/* Viewer controls and through-hull overlay */
+.yard-controls .yard-choose span { font:15px var(--font-tech);color:var(--gold);margin-left:4px; }
+.yard-browse { flex-wrap:wrap; }
+#shipyardRegistry .yard-browse .yard-pin {
+  display:flex;align-items:center;gap:7px;min-width:0;padding:4px 8px;
+  margin-left:auto;border-color:transparent;background:transparent;color:var(--gold);
 }
-@container shipyard (max-width:800px) {
-  #shipyardRegistry .shipyard-hull-grid { grid-template-columns:minmax(0,1fr); }
-  .yard-register { display:contents; }
-  .yard-cards { grid-row:3; }
-  .yard-cards { display:flex;scroll-snap-type:x proximity;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#586f86 #09172a; }
-  #shipyardRegistry .yard-cards .shipyard-hull-card {
-    display:flex;flex-flow:column;align-items:stretch;flex:1 0 calc(50% - 3px);
-    padding:8px 10px;gap:4px;scroll-snap-align:center;
-  }
-  #shipyardRegistry .yard-compact .shipyard-hull-card { flex-basis:clamp(152px,38%,210px); }
-  .yard-cards .hull-drawing { height:clamp(45px,13cqw,76px); }
-  .yard-card-title { order:-1; }
+.yard-pin span { text-overflow:ellipsis;white-space:nowrap;overflow:hidden; }
+.yard-markers { position:absolute;inset:0;pointer-events:none;overflow:hidden; }
+.yard-technical canvas { filter:drop-shadow(0 13px 10px #020b19a6) saturate(.58) brightness(.77); }
+.yard-markers i,.yard-filters i { display:block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--marker); }
+.yard-markers i {
+  position:absolute;transform:translate(-50%,-50%);border:2px solid #142438;
+  box-shadow:0 0 0 1px var(--marker),0 0 0 4px #0b18282e,0 0 11px var(--marker);
+}
+.yard-markers i:not(:empty) {
+  display:grid;place-items:center;width:22px;height:22px;font:600 14px/1 var(--font-main);
+  color:#0a1422;border-width:1px;box-shadow:0 0 0 3px #0b182866;
+}
+.yard-xray,.yard-technical[data-view=model] #yardHint,.yd-tech-error,.yard-expanded-filters:empty { display:none; }
+.yard-technical[data-view=model] .yard-xray { display:block;font:14px var(--font-main);color:var(--gold); }
+.yard-expanded-filters { min-width:0;padding:0 12px 12px; }
+#shipyardRegistry:has(.yard-stage[data-view=error]) .yd-tech-error { display:block;color:var(--gold); }
+#shipyardRegistry:has(.yard-stage[data-view=error]) .yd-tech-hint { display:none; }
+#shipyardRegistry .yard-expanded .yard-choose,#shipyardRegistry .yard-expanded .yard-pin { display:none; }
+.yard-expanded .yard-xray { margin-left:auto; }
+.yard-zoom { gap:3px; }
+.yard-presets { gap:4px; }
+#shipyardRegistry .yard-presets button { padding:0 9px;min-width:44px; }
+@container yardSlot (max-width:680px) {
+  .yard-stage-slot>.yard-stage .yard-heading { gap:7px;padding:15px 14px 5px; }
+  .yard-stage-slot>.yard-stage .yard-heading .yard-controls { flex-shrink:0; }
+  #shipyardRegistry .yard-stage-slot>.yard-stage .yard-heading h3 { font-size:clamp(28px,6.3cqw,39px);line-height:1; }
+  .yard-stage-slot>.yard-stage .yard-class { font-size:12px;letter-spacing:.045em; }
+  .yard-stage-slot>.yard-stage .yard-tools,.yard-stage-slot>.yard-stage .yard-browse { padding:6px 10px;gap:4px; }
+  .yard-stage-slot>.yard-stage[data-view=model] #yardHint { display:none; }
+  .yard-stage-slot>.yard-stage .yard-heading .yard-surface { display:none; }
+  .yard-stage-slot>.yard-stage .yard-index { margin-inline:0; }
+}
+@container yardSlot (max-width:480px) {
+  #shipyardRegistry .yard-stage-slot>.yard-stage .yard-zoom :is(output,[data-yard-action="minus"],[data-yard-action="plus"]),
+  .yard-stage-slot>.yard-stage .yard-choose span { display:none; }
+  .yard-stage-slot>.yard-stage .yard-presets { flex:1;gap:3px; }
+  #shipyardRegistry .yard-stage-slot>.yard-stage .yard-presets button { padding:0 3px;min-width:0;flex:1; }
+  .yard-stage-slot>.yard-stage .yard-controls { gap:4px; }
+  .yard-stage-slot>.yard-stage .yard-index { font-size:12px; }
+  .yard-stage-slot>.yard-stage .yard-browse { padding-block:4px; }
+  .yard-stage-slot>.yard-stage .yard-pin { max-width:calc(100% - 155px); }
+  #shipyardRegistry .yard-stage-slot>.yard-stage .yard-choose { padding:0 9px; }
+  .yard-stage-slot>.yard-stage .yard-heading { padding:12px 10px 0; }
+  .yard-stage-slot>.yard-stage.yard-technical .yard-index { display:none; }
+  .yard-stage-slot>.yard-stage.yard-technical .yard-pin { max-width:calc(100% - 220px); }
+  .yard-stage-slot>.yard-stage .yard-xray { font-size:13px; }
+}
+@container yardSlot (max-width:370px) {
+  .yard-stage-slot>.yard-stage.yard-technical .yard-pin span { display:none; }
+  #shipyardRegistry .yard-stage-slot>.yard-stage.yard-technical .yard-pin { min-width:44px;justify-content:center; }
+}
+@media (max-width:680px),(max-height:540px) {
+  #shipyardRegistry .yard-expanded { width:100vw;height:100dvh;border-radius:0; }
+  .yard-expanded .yard-heading,.yard-expanded .yard-tools,.yard-expanded .yard-browse { flex-wrap:wrap;padding:6px 10px;gap:5px; }
+  .yard-expanded .yard-heading { display:grid;grid-template-columns:1fr 44px; }
+  .yard-expanded .yard-heading .yard-controls { display:contents; }
+  .yard-expanded .yard-heading .yard-surface { grid-area:2/1/3/-1; }
+  .yard-expanded .yard-heading .yard-icon { grid-area:1/2; }
+  .yard-expanded .yard-heading .yard-surface button { flex:1; }
+  #shipyardRegistry .yard-expanded .yard-heading h3 { font-size:30px;margin-top:3px; }
+  .yard-expanded .yard-class { font-size:12px; }
+  .yard-expanded .yard-zoom { margin:auto; }
+  .yard-expanded .yard-presets { flex:1 0 100%;justify-content:center;gap:4px; }
+  #shipyardRegistry .yard-expanded .yard-presets button { flex:1;min-width:0;padding-inline:3px; }
+  .yard-expanded #yardHint { font-size:13px;max-width:145px; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .yard-expanded .yard-heading { display:flex; }
+  .yard-expanded .yard-heading .yard-controls { display:flex; }
+  .yard-expanded .yard-tools,.yard-expanded .yard-browse,.yard-expanded .yard-heading { padding-block:2px; }
+  .yard-expanded .yard-class { display:none; }
+  .yard-expanded .yard-presets { flex:1; }
+  .yard-expanded .yard-zoom { margin:0; }
+}
+
+/* One-hull project, live quotes and inspection tools */
+.yard-desk,.yard-sheet {
+  min-width:0;overflow:hidden;color:var(--text);background:#0d1929;
+  border:1px solid #344d66;border-radius:5px;font:400 16px/1.38 var(--font-main);
+}
+.yard-desk { position:relative;container:yardDesk / inline-size; }
+#shipyardRegistry :is(.yard-desk,.yard-sheet,.yard-pin) svg {
+  display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+#shipyardRegistry :is(.yard-desk,.yard-sheet) button { display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600; }
+.yd-nav { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);background:#14263b; }
+#shipyardRegistry .yd-nav button {
+  min-height:54px;padding:6px;border:0;border-bottom:2px solid transparent;
+  border-radius:0;color:#b8cce1;background:transparent;font-size:17px;
+}
+#shipyardRegistry .yd-nav button[aria-pressed=true] { border-color:var(--gold);color:var(--gold);background:linear-gradient(#e9c38705,#e9c38712); }
+.yd-block { padding:20px 21px; }
+.yd-block:first-of-type,.yd-stale+.yd-block { background:#0f1d2d; }
+.yd-block+.yd-block { border-top:1px solid #30445a; }
+.yd-between,.yd-line,.yd-undo,.yd-actions,.yd-freight,.yd-field,.yd-dialog-head {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+#shipyardRegistry :is(.yd-block,.yard-sheet,.yard-register-head) :is(h3,h4) {
+  margin:0;text-align:left;color:var(--text);font:500 27px/1.08 var(--font-title);
+  letter-spacing:.03em;text-transform:uppercase;
+}
+#shipyardRegistry :is(.yd-block,.yard-sheet) h3 { font-size:32px;margin-top:4px; }
+.yd-over { color:var(--gold);font:14px/1.2 var(--font-tech);text-transform:uppercase;letter-spacing:.07em; }
+.yd-stale { padding:7px 16px;font:14px var(--font-tech);text-transform:uppercase;background:#342c22;color:var(--gold); }
+.yd-between>span { font-size:15px;color:#b6cadd; }
+.yd-holds { display:flex;flex:none;border:1px solid #425971;border-radius:4px;overflow:hidden; }
+#shipyardRegistry .yd-holds button { min-width:50px;border:0;border-radius:0;font:17px var(--font-tech);background:#091728; }
+#shipyardRegistry .yd-holds button[aria-pressed=true] { background:#2b4259;color:var(--gold); }
+.yd-shipment { margin-top:17px; }
+.yd-shipment b,.yd-line b,.yd-amount b,.yd-stats b { font:400 17px/1.2 var(--font-tech);letter-spacing:0; }
+.yd-bar { margin:8px 0 9px;height:6px;display:flex;background:#293b4d;mask-image:repeating-linear-gradient(90deg,#000 0 calc(2.5% - 2px),transparent calc(2.5% - 2px) 2.5%); }
+.yd-bar i { display:block;height:100%;background:var(--gold); }
+.yd-bar i:nth-child(2) { background:#81c7eb; }
+.yd-bar i:nth-child(3) { background:#acdfc3; }
+.yd-freight { justify-content:flex-start; }
+.yd-freight b { color:var(--gold);font:500 36px/1 var(--font-title);padding-top:4px; }
+.yd-freight+.yd-freight b { color:#91cef5; }
+.yd-freight+.yd-freight+.yd-freight b { color:#acdfc3; }
+#shipyardRegistry .yd-freight button {
+  background:transparent;padding:0;border:0;text-align:left;font-size:19px;color:var(--text);
+  text-decoration:underline;text-decoration-color:#8f8369;text-underline-offset:4px;
+}
+#shipyardRegistry :is(.yd-block,.yard-sheet) p { color:#b8cadd;font:400 16px/1.39 var(--font-main);margin:10px 0 0;letter-spacing:0;text-transform:none; }
+#shipyardRegistry .yd-shipment p { margin:0; }
+.yd-actions { margin-top:16px; }
+#shipyardRegistry .yd-actions button { min-height:48px;min-width:48px; }
+#shipyardRegistry :is(.yard-desk,.yard-sheet) button.yd-primary {
+  flex:1;color:#102031;background:linear-gradient(120deg,#f3d49c,#dbb477);border:1px solid #efd29e;font-size:16px;
+}
+#shipyardRegistry :is(.yard-desk,.yard-sheet) .yd-wide { width:100%;margin-top:13px;font-size:16px; }
+.yd-line { padding-block:10px;border-bottom:1px solid #283c52; }
+.yd-line>span { font-size:16px;font-weight:500;min-width:0;overflow-wrap:anywhere; }
+.yd-line b { color:var(--gold);text-align:right;overflow-wrap:anywhere; }
+.yd-amount { margin:15px 0 6px; }
+.yd-amount b { display:block;font-size:clamp(24px,7cqw,34px);color:var(--gold);margin-top:4px;overflow-wrap:anywhere; }
+.yd-amount>span,.yd-amount .yd-between { color:#c3d3e2; }
+.yd-line small,.yd-field small,.yd-hull small { display:block;color:#b2c6d9;font:400 14px/1.3 var(--font-main);margin-top:3px; }
+#shipyardRegistry .yd-block p.yd-good,.yd-covered b,.yd-good :is(b,span) { color:#92dfc5; }
+.yd-loss :is(b,span) { color:#ff9996; }
+#shipyardRegistry .yd-block p.yd-warn,.yd-warn { color:var(--gold); }
+.yd-undo,.yd-prereq { color:#bbcee0;font-size:14px;flex-wrap:wrap; }
+.yd-undo { margin:2px 0 -12px; }
+.yd-undo span { margin-right:auto; }
+#shipyardRegistry .yd-undo button { background:none;border:0;color:var(--gold);padding:0 3px; }
+.yd-prereq { display:flex;gap:4px 15px;margin-top:12px; }
+#shipyardRegistry .yd-block p.yd-caption { font-size:14px;color:#a6bdd2; }
+.yd-stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:12px; }
+.yd-stats span { display:block;color:#bed0df;font-size:15px; }
+.yd-stats b { display:block;font-size:clamp(17px,5.5cqw,23px);margin-top:5px; }
+.yd-mounts .yard-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0; }
+#shipyardRegistry .yard-filters button { display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:8px;padding:6px 10px; }
+.yard-filters b { margin-left:auto;font:16px var(--font-tech); }
+#shipyardRegistry .yard-filters button[aria-pressed=true] { border-color:#c3a16b;background:#e5c38b16;color:var(--gold); }
+.yard-expanded-filters .yard-filters { display:flex;gap:8px;overflow-x:auto; }
+.yard-expanded-filters .yard-filters button { flex:1 0 auto; }
+@media (max-width:680px) and (min-height:640px) and (orientation:portrait) {
+  .yard-expanded-filters .yard-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px; }
+  #shipyardRegistry .yard-expanded-filters .yard-filters button { gap:5px;padding:4px 6px;font-size:14px;min-width:0; }
+}
+@container yardDesk (max-width:385px) {
+  .yd-block { padding:16px; }
+  #shipyardRegistry .yd-nav button { min-height:49px;gap:6px;font-size:16px; }
+  #shipyardRegistry .yd-block h3 { font-size:29px; }
+  .yd-shipment { margin-top:12px; }
+  .yd-stats { margin-top:7px; }
+  .yd-mounts .yard-filters { margin:8px 0; }
+  #shipyardRegistry .yard-filters button { padding:6px 8px;gap:6px;font-size:14px; }
+  #shipyardRegistry .yd-holds button { min-width:44px;padding:5px; }
+  .yd-over { font-size:13px; }
+}
+@container yardDesk (max-width:320px) {
+  .yd-block { padding:14px 10px; }
+  #shipyardRegistry .yd-block h3 { font-size:26px; }
+  #shipyardRegistry .yd-nav button { font-size:15px;gap:4px; }
+  #shipyardRegistry .yd-actions button.yd-primary,#shipyardRegistry .yard-desk .yd-wide { padding-inline:5px;font-size:15px; }
+  .yd-between>span { font-size:14px; }
+  #shipyardRegistry .yd-freight button { font-size:17px; }
+}
+
+
+/* Native dialogs keep focus within the selected tool on narrow screens. */
+#shipyardRegistry .yard-sheet {
+  width:min(500px,calc(100vw - 24px));max-width:100%;max-height:90dvh;margin:auto;
+  padding:0;border-top:1px solid #b39769;box-shadow:0 20px 70px #0007;
+}
+.yard-sheet[open] { display:flex;flex-direction:column; }
+.yard-sheet::backdrop { background:#020812c9;backdrop-filter:blur(4px); }
+body:has(.yard-sheet[open]) { overflow:hidden; }
+.yd-dialog-head { padding:12px 18px;background:#16293e;border-bottom:1px solid var(--line); }
+#shipyardRegistry .yd-dialog-head h3 { font-size:29px;overflow-wrap:anywhere; }
+#shipyardRegistry .yd-dialog-head button { flex-shrink:0; }
+.yd-sheet-body { overflow:auto;padding:18px;overscroll-behavior:contain; }
+.yd-sheet-body .yd-over { margin:18px 0 7px; }
+.yd-sheet-body .yd-over:first-child { margin-top:0; }
+#shipyardRegistry .yard-sheet button.yd-hull {
+  display:flex;gap:14px;width:100%;padding:8px 10px;text-align:left;justify-content:flex-start;
+  margin-bottom:6px;min-height:70px;font-size:17px;
+}
+#shipyardRegistry .yard-sheet .yd-hull[aria-pressed=true] { border-color:#cba970;color:var(--gold);background:#25364a; }
+.yd-hull .hull-drawing { width:24%;height:50px;flex-shrink:0; }
+.yd-hull svg { margin-left:auto; }
+.yd-field { margin:10px 0; }
+#shipyardRegistry .yd-field input,.yard-sheet textarea {
+  width:43%;flex:none;min-width:0;margin:0;padding:0 8px;min-height:45px;border:1px solid #475f78;
+  font:17px var(--font-tech);border-radius:4px;background:#081624;color:var(--text);text-align:right;
+}
+#shipyardRegistry .yd-field input::placeholder { color:#b5c5d6;opacity:.85; }
+.yard-sheet textarea { width:100%;padding:12px;text-align:left; }
+.yd-tracked { padding:12px;border-radius:4px;text-align:center;background:radial-gradient(#253b51,#112236); }
+.yd-tracked .hull-drawing { height:130px; }
+#shipyardRegistry .yd-tracked h3 { text-align:center; }
+#shipyardRegistry .yard-sheet button:focus-visible { outline:2px solid #ffdc97;outline-offset:-3px; }
+
+/* All divisions stay available beneath the project, with per-division memory. */
+.yard-register { grid-column:1/-1;min-width:0; }
+.yard-register-head { display:flex;justify-content:space-between;align-items:center;gap:12px;margin:3px 0 10px; }
+.yard-tabs { display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0; }
+#shipyardRegistry .yard-tabs button {
+  display:flex;align-items:center;justify-content:center;gap:7px;min-width:112px;
+  padding:0 6px;font:600 14px/1.05 var(--font-main);letter-spacing:.03em;
+}
+.yard-tabs small { font:14px var(--font-tech);opacity:.85; }
+.yard-cards { position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0; }
+.yard-cards.yard-compact { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#shipyardRegistry .yard-cards .shipyard-hull-card {
+  position:relative;display:grid;grid-template-columns:30% minmax(0,1fr);
+  gap:9px 14px;align-items:center;text-align:left;padding:13px;
+  background:radial-gradient(ellipse at 30% 44%,#1d334c,#0d1c2d 80%);border-color:var(--line);
+}
+#shipyardRegistry .yard-cards .shipyard-hull-card[aria-pressed=true] {
+  background:radial-gradient(ellipse at 35% 50%,#304762,#1a2a3e 85%);box-shadow:inset 3px 0 var(--gold);border-color:#cba970;
+}
+.yard-card-title,.yard-figures { display:flex;justify-content:space-between;align-items:baseline;gap:5px;flex-wrap:wrap; }
+.yard-type { font:400 13px/1.25 var(--font-main);color:var(--muted); }
+.yard-cards .hull-drawing { grid-area:1/1/3/2;height:100%;min-height:68px; }
+.yard-figures { color:var(--text); }
+.yard-figures>span:last-child { text-align:right;color:var(--gold); }
+.yard-figures small { display:block;color:var(--muted);font:500 13px/1.3 var(--font-main); }
+.yard-figures strong { font:400 17px/1.2 var(--font-tech);font-variant-numeric:tabular-nums; }
+#shipyardRegistry .yard-compact .shipyard-hull-card {
+  display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:11px;
+}
+.yard-compact .yard-card-title { order:-1; }
+.yard-compact .yard-type { display:none; }
+.yard-compact .yard-figures { margin-top:auto; }
+.yard-compact .hull-drawing { height:62px;min-height:0; }
+.yard-compact .yard-figures strong { font-size:15px; }
+@container shipyard (max-width:1040px) {
+  #shipyardRegistry .shipyard-hull-grid { grid-template-columns:minmax(0,1fr) 360px;gap:12px; }
+  .yard-compact .yard-figures { display:grid;gap:3px; }
+  .yard-compact .yard-figures>span { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px; }
+  .yard-compact .yard-figures small { font-size:12px; }
+}
+@container shipyard (max-width:815px) {
+  #shipyardRegistry .shipyard-hull-grid { grid-template-columns:minmax(0,1fr);gap:12px; }
+  .yard-stage-slot { min-height:clamp(314px,60cqw,500px); }
+  .yard-compact.yard-cards { display:flex;scroll-snap-type:x proximity;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#586f86 #09172a; }
+  #shipyardRegistry .yard-compact .shipyard-hull-card { flex:1 0 clamp(175px,35%,230px);scroll-snap-align:center; }
   .yard-type { display:none; }
-  .yard-figures { margin-top:auto;gap:4px; }
-  .yard-figures small { font-size:10px; }
-  .yard-figures strong { font-size:14px; }
-  .yard-stage-slot { min-height:clamp(410px,74cqw,500px); }
 }
-@container shipyard (max-width:548px) {
+@container shipyard (max-width:600px) {
+  .yard-register-head { flex-direction:column;align-items:stretch;margin-top:8px; }
+  #shipyardRegistry .yard-register-head h3 { font-size:24px; }
+  #shipyardRegistry .yard-tabs button { min-width:0;gap:4px;padding-inline:2px;font-size:13px; }
+  #shipyardRegistry .yard-cards .shipyard-hull-card { display:flex;flex-direction:column;align-items:stretch;padding:9px;gap:6px; }
+  .yard-cards .hull-drawing { height:51px;min-height:0; }
+  .yard-card-title { order:-1; }
+  .yard-figures { display:grid;gap:4px;margin-top:auto; }
+  .yard-figures>span { display:flex;align-items:baseline;justify-content:space-between;gap:2px;flex-wrap:wrap; }
+  .yard-figures small { font-size:12px; }
+  .yard-figures strong { font-size:15px; }
   #shipyardRegistry .shipyard-next-ship { flex-direction:column;align-items:stretch;gap:6px; }
   #shipyardRegistry .shipyard-next-ship strong { gap:6px; }
   #shipyardRegistry .shipyard-next-ship strong span { flex:1 1 175px; }
   #shipyardRegistry .shipyard-next-ship .rhw-source-button { width:100%; }
-  .yard-heading,.yard-tools,.yard-browse { padding-inline:10px; }
-  .yard-heading { padding-block:10px 4px; }
-  .yard-heading .yard-controls { flex-shrink:0; }
-  .yard-class { font-size:11px;letter-spacing:.04em; }
-  #shipyardRegistry .yard-heading h3 { font-size:28px; }
-  .yard-presets,.yard-zoom { flex:1 1 100%;justify-content:space-between; }
-  .yard-tools { flex-wrap:wrap;padding-block:6px;gap:6px; }
-  .yard-zoom { justify-content:center;gap:12px; }
-  .yard-presets button { flex:1; }
-  #shipyardRegistry .yard-stage button { font-size:14px;padding-inline:5px; }
-  .yard-index { margin:0;font-size:12px; }
-  .yard-controls,.yard-browse { gap:4px; }
-  .yard-browse { padding-block:4px 8px; }
-  #yardHint { font-size:12px;max-width:150px; }
-  .yard-stage-slot { min-height:clamp(420px,118cqw,480px); }
 }
-@container shipyard (max-width:445px) {
-  .yard-heading { display:grid;grid-template-columns:1fr 44px;gap:6px; }
-  .yard-heading .yard-controls { display:contents; }
-  .yard-heading .yard-surface { grid-area:2/1/3/-1; }
-  .yard-heading .yard-surface button { flex:1; }
-  .yard-heading .yard-icon { grid-area:1/2; }
-  .yard-stage-slot { min-height:clamp(445px,135cqw,510px); }
-  .yard-figures { display:grid;gap:1px; }
-  .yard-figures>span { display:flex;justify-content:space-between;gap:3px;align-items:baseline;flex-wrap:wrap; }
-  .yard-figures small { letter-spacing:0;font-size:10px; }
-  .yard-figures strong { font-size:13px; }
-  .yard-cards .hull-drawing { height:44px; }
-  .yard-card-title { min-height:1.4em; }
-  #shipyardRegistry .yard-cards .shipyard-hull-card { padding:7px; }
-  #shipyardRegistry .yard-compact .shipyard-hull-card { flex-basis:162px; }
+@media (max-width:760px) {
+  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-control-grid { padding:5px; }
+  body[data-workspace="command"][data-command-node="shipyard"] #rhwPageHeading {
+    display:flex;align-items:center;justify-content:space-between;padding-block:5px;gap:8px;
+  }
+  #rhwPageHeading #yardCommands:not([hidden]) {
+    display:inline-flex;align-items:center;gap:7px;min-height:44px;font:600 15px var(--font-main);
+    color:var(--gold);padding:4px 10px;text-transform:none;letter-spacing:0;
+  }
+  #rhwPageHeading #yardCommands[aria-expanded=true] { border-color:var(--gold); }
+  html.rhw-focus-pass.rhw-workbench body[data-workspace="command"][data-command-node="shipyard"]:has(#yardCommands[aria-expanded=false]:not([hidden])) #commandControlDeck { display:none; }
 }
-@media (max-height:540px) and (orientation:landscape) {
-  #shipyardRegistry .yard-expanded { width:100vw;height:100dvh; }
-  .yard-expanded .yard-heading,.yard-expanded .yard-tools,.yard-expanded .yard-browse { padding-block:3px; }
-  #shipyardRegistry .yard-expanded .yard-heading h3 { font-size:24px;margin-top:0; }
-  .yard-expanded .yard-class { font-size:11px; }
+@media (min-width:761px) { #rhwPageHeading #yardCommands { display:none; } }
+
+.yd-status:not(:empty) {
+  position:absolute;z-index:2;inset:4px 8px auto;padding:10px 12px;border:1px solid #718a9f;
+  border-radius:4px;color:#fff;background:#1f354b;pointer-events:none;text-align:center;
 }
 

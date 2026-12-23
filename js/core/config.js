@@ -1,8 +1,8 @@
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.3.0
+// RHW WEB APP CONFIGURATION · V4.4.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.3.0';
+const RHW_APP_VERSION = 'V4.4.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -17,6 +17,7 @@ const RHW_APP_CONFIG = Object.freeze({
     populationCounts: 'rhw-webapp-v4:population-counts',
     shipyardSelection: 'rhw-webapp-v4:shipyard-selection',
     shipyardDivisions: 'rhw-webapp-v4:shipyard-divisions',
+    shipyardProject: 'rhw-webapp-v4:shipyard-project',
     moxRecipe: 'rhw-webapp-v4:mox-recipe',
     hydroRecipe: 'rhw-webapp-v4:hydro-recipe',
     operationsNode: 'rhw-webapp-v4:operations-node',

@@ -47,6 +47,7 @@ self.RHW_APP_SHELL = [
   "./assets/production-module-art.webp",
   "./assets/hydro-bay.webp",
   "./js/shipyard/viewer.mjs",
+  "./js/shipyard/software.mjs",
   "./assets/shipyard/archon.webp",
   "./assets/shipyard/asteroid-miner.webp",
   "./assets/shipyard/barge.webp",

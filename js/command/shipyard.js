@@ -45,7 +45,7 @@ function renderShipyardControl() {
   if (mount.hidden) return;
   const yard = window.RHWV4?.shipyard;
   // A fast inventory response can precede the workspace bundle on first load.
-  if (!yard) return;
+  if (!yard || !window.RHWV4.shipyardProject) return;
   const analysis = yard.analyze();
   const snapshot = analysis.snapshot;
   const selected = analysis.hull;
@@ -124,23 +124,26 @@ function renderShipyardControl() {
       <div class="shipyard-control-grid">
         <section class="shipyard-control-section shipyard-registry-panel" id="shipyardRegistry" aria-label="Ship inventory and selection">
           <div class="shipyard-hull-grid">
-            <div class="yard-register"></div>
             <div class="yard-stage-slot"></div>
+            <section class="yard-desk" aria-label="Ship project"></section>
+            <div class="yard-register"></div>
           </div>
           <div class="shipyard-decision-strip" role="group"></div>
           <div class="yard-transport"></div>
+          <dialog class="yard-sheet" aria-labelledby="yardSheetTitle"></dialog>
         </section>
         <section class="shipyard-control-section shipyard-requirements-panel" id="shipyardRequirements" aria-labelledby="shipyardRequirementsTitle"></section>
       </div>`;
     mount._yardStage = createShipyardStage(mount.querySelector('.yard-stage-slot'));
+    mount._yardDesk = createShipyardDesk(mount, mount._yardStage);
     new ResizeObserver(() => revealShipyardCard(mount)).observe(mount.querySelector('.shipyard-hull-grid'));
   }
-  const register = `<div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
+  const register = `<div class="yard-register-head"><h3>Hull register</h3><div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
     `<button type="button" data-shipyard-division="${entry.key}" aria-pressed="${entry.key === division.key}" aria-controls="yardCards" title="${escapeHTML(entry.subtitle)}">
        ${escapeHTML(entry.short)} <small>${CAPITAL_SHIPYARD.hulls.filter(h => h.division === entry.key).length}</small>
-     </button>`).join('')}</div>
+     </button>`).join('')}</div></div>
     <div id="yardCards" class="yard-cards${hulls.length > 2 ? ' yard-compact' : ''}" role="group" aria-label="${escapeHTML(division.label)} ships">${cards}</div>`;
-  const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
+  const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">STATION LEDGER · BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
           <button type="button" class="shipyard-plan-button" data-shipyard-calculate ${analysis?.recipeReady ? '' : 'disabled'}>CALCULATE BUILD COST</button>
         </div>${details}`;
   const active = document.activeElement;
@@ -161,6 +164,7 @@ function renderShipyardControl() {
   strip.setAttribute('aria-label', `${selected.label} stock and material coverage`);
   mount.dataset.activeHull = selected.key;
   mount._yardStage.select(selected);
+  mount._yardDesk.render(analysis);
   if (cargoOpen && mount.querySelector('.yard-cargo')) mount.querySelector('.yard-cargo').open = true;
 
   if (active && !active.isConnected) {
