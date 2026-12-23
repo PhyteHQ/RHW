@@ -23,13 +23,26 @@ function createShipyardStage(slot) {
   const order = CAPITAL_SHIPYARD.divisions.flatMap(division =>
     CAPITAL_SHIPYARD.hulls.filter(hull => hull.division === division.key));
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+  const divisionIcons = {
+    naval: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5M12 7v15M7 10h10M2 14l3-1.5L6 16M22 14l-3-1.5L18 16M4 13c0 4 3 7 8 9 5-2 8-5 8-9',
+    mining: 'M14 7 2.8 18.2a2 2 0 0 0 3 3L17 10M5 4c6-2 9-1 12 2l1 1c3 3 4 6 2 12C18 12 12 6 5 4ZM15 4l2-2 5 5-2 2',
+    civilian: 'M12 2 2.5 7v10l9.5 5 9.5-5V7zM2.5 7l9.5 5 9.5-5M12 12v10M7.25 4.5l9.5 5v4'
+  };
+  const divisions = CAPITAL_SHIPYARD.divisions.map(d => {
+    const count = order.filter(h => h.division === d.key).length;
+    const label = d.short[0] + d.short.slice(1).toLowerCase();
+    return `<button type="button" data-shipyard-division="${d.key}" aria-controls="yardViewer yardPanel yardCards"
+      title="${escapeHTML(d.subtitle)}" aria-label="${escapeHTML(label)}, ${count} ships">
+      ${icon(divisionIcons[d.key])}${escapeHTML(label)}<small>${count}</small></button>`;
+  }).join('');
   const control = (key, title, path) => `<button type="button" class="yard-icon" data-yard-action="${key}"
     aria-label="${title}" title="${title}">${icon(path)}</button>`;
-  slot.innerHTML = `<div class="yard-stage" role="region" aria-label="Hull inspection" data-view="poster">
+  slot.innerHTML = `<div class="yd-nav yard-tabs" role="group" aria-label="Shipyard divisions">${divisions}</div>
+    <div class="yard-stage" id="yardViewer" role="region" aria-label="Hull inspection" data-view="poster">
       <div class="yard-heading">
         <div aria-live="polite" aria-atomic="true"><div class="yard-class"></div><h3></h3></div>
         <div class="yard-controls">
-          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog">Ships <span>09</span></button>
+          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog" aria-label="Select a ship" title="Select a ship">Ships ${icon('M6 9l6 6 6-6')}</button>
           <div class="yard-surface" role="group" aria-label="Hull finish">
             <button type="button" data-yard-action="paint" aria-pressed="true">Textured</button>
             <button type="button" data-yard-action="clay" aria-pressed="false">Hull only</button>
@@ -70,6 +83,7 @@ function createShipyardStage(slot) {
     </div><dialog class="yard-expanded" aria-label="Expanded ship view"></dialog>`;
 
   const stage = slot.querySelector('.yard-stage');
+  const divisionButtons = slot.querySelectorAll('[data-shipyard-division]');
   const dialog = slot.querySelector('dialog');
   const expand = stage.querySelector('[data-yard-action="expand"]');
   const retry = stage.querySelector('[data-yard-action="retry"]');
@@ -190,8 +204,13 @@ function createShipyardStage(slot) {
     hull = entry;
     index = order.findIndex(item => item.key === hull.key);
     stage.dataset.hull = hull.key;
+    for (const button of divisionButtons) {
+      button.setAttribute('aria-pressed', button.dataset.shipyardDivision === hull.division);
+    }
     stage.querySelector('h3').textContent = hull.label;
-    stage.querySelector('.yard-class').textContent = `${hull.division} / ${hull.subtitle.replace(/^Civilian /, '')}`;
+    const type = stage.querySelector('.yard-class');
+    type.dataset.division = hull.division;
+    type.textContent = hull.subtitle.replace(/^Civilian /, '');
     stage.querySelector('.yard-index').textContent = `${String(index + 1).padStart(2, '0')} / ${String(order.length).padStart(2, '0')}`;
     poster.src = `./assets/shipyard/${hull.key}.webp`;
     poster.alt = hull.name;
@@ -215,7 +234,7 @@ function createShipyardStage(slot) {
     }
   });
   dialog.addEventListener('close', () => {
-    slot.prepend(stage);
+    dialog.before(stage);
     inspect(technical, group);
     if (visible) expand.focus({ preventScroll: true });
   });

@@ -501,8 +501,17 @@ def main():
                 if route == 'command/shipyard':
                     yard = base.ev(cdp, """(()=>{
                       const cards=[...document.querySelectorAll('[data-shipyard-select]')];
+                      const divisions=[...shipyardControl.querySelectorAll('[data-shipyard-division]')];
+                      const viewer=shipyardControl.querySelector('.yard-stage').getBoundingClientRect();
                       const rows=[...document.querySelectorAll('.shipyard-material-row')];
                       return {cards:cards.length,selected:cards.find(c=>c.getAttribute('aria-pressed')==='true')?.dataset.shipyardSelect,
+                        divisionOrder:divisions.map(d=>d.dataset.shipyardDivision),
+                        activeDivisions:divisions.filter(d=>d.getAttribute('aria-pressed')==='true').map(d=>d.dataset.shipyardDivision),
+                        aboveViewer:divisions.every(d=>{
+                          const r=d.getBoundingClientRect();
+                          return r.height>=44 && r.bottom<=viewer.top+1 && r.left>=viewer.left-1 && r.right<=viewer.right+1
+                            && r.top===divisions[0].getBoundingClientRect().top && d.scrollWidth<=d.clientWidth+1;
+                        }),
                         order:cards.map(c=>c.dataset.shipyardSelect),
                         rows:rows.length,buildable:RHWV4.shipyard.analyze().buildable,
                         compact:rows.every(r=>r.getBoundingClientRect().height<115),rowHeights:rows.map(r=>r.getBoundingClientRect().height),
@@ -512,6 +521,7 @@ def main():
                     })()""")
                     assert yard['cards'] == 2 and yard['rows'] == 5 and yard['selected'] == 'archon' and yard['buildable'] == 0, (width, yard)
                     assert yard['order'] == ['archon', 'asteroid-miner'], (width, yard)
+                    assert yard['divisionOrder']==['naval','mining','civilian'] and yard['activeDivisions']==['mining'] and yard['aboveViewer'], (width, yard)
                     assert yard['compact'] and yard['fits'] and yard['touch'] and yard['stockFirst'], (width, yard)
                 if route == 'comms/senders':
                     senders = base.ev(cdp, """(()=>({
@@ -614,7 +624,14 @@ def main():
         cruiser = base.ev(cdp, """(()=>{
           const app=RHWV4;
           app.navigate('command','shipyard');
-          document.querySelector('[data-shipyard-division="civilian"]').click();
+          const division=shipyardControl.querySelector('[data-shipyard-division="civilian"]');
+          division.focus();division.click();
+          if (document.activeElement!==division || division.getAttribute('aria-pressed')!=='true') throw Error('Civilian division lost focus or selection');
+          shipyardControl.querySelector('[data-yard-desk=ships]').click();
+          const list=shipyardControl.querySelector('.yard-sheet[open]');
+          const first=list.querySelector('.yd-over').textContent;
+          if (first!=='CIVILIAN' || list.querySelectorAll('[data-yard-hull]').length!==9) throw Error('Unexpected ship picker contents');
+          list.querySelector('[data-yard-desk=close]').click();
           const button=document.querySelector('[data-shipyard-select="civilian-cruiser"]');
           button.focus();button.click();renderAll();
           const rows=[...document.querySelectorAll('.shipyard-material-row')];

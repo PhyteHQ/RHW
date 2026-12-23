@@ -1,6 +1,8 @@
-# Resolution Heavy Works Web App - V4.4.0
+# Resolution Heavy Works Web App - V4.4.1
 
 ## What changed in 4.4
+
+- **4.4.1** puts Naval, Mining and Civilian above the 3D viewer. Each division remembers its last ship. The Ships menu lists the current division first, and the hull register below keeps prices and stock in view.
 
 - **Build** plans one hull. Select a 5k or 10k hold, copy its load, open a route for an individual component or simulate delivery. Standard volumes and the largest missing cargo volume determine packing. Verify actual space, limits and offers in Trade Desk. Undo and Reset affect only that hull. A changed recipe or component count resets its simulation. The station ledger still shows actual coverage and the next uncovered ship.
 - **Track build** pins one hull on this device. Its selection, simulated flights and hauler capacity survive reloads. No orders, stock changes or reservations are made. Archived multi-ship plans are separate.

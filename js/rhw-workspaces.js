@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.4.0
+// RHW WEB APP CONFIGURATION · V4.4.1
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.4.0';
+const RHW_APP_VERSION = 'V4.4.1';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -4167,7 +4167,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     requestAnimationFrame(() => {
       const target = document.getElementById('shipyardControl');
       target?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      const selected = target?.querySelector('[data-shipyard-select].active,[data-shipyard-select][aria-pressed="true"]');
+      const selected = target?.querySelector('[data-shipyard-division][aria-pressed="true"]');
       selected?.focus({ preventScroll: true });
     });
   }
