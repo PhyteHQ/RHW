@@ -21,7 +21,7 @@ def main():
         assert build(root)[0] == outputs, 'A second build must be byte-identical (no self-hashing loop)'
         for name in ['js/core/app.js', 'css/theme.css', 'js/00-bootstrap.js', 'manifest.webmanifest',
                      'assets/recipes/catalog-v1-part-01.js', 'assets/discovery-status.json',
-                     'assets/pwa-icon-512.png', 'assets/rhw-forum-logo.png', 'assets/rhw-forum-footer.png', 'assets/production-module-art.webp',
+                     'assets/pwa-icon-512.png', 'assets/rhw-forum-logo.png', 'assets/rhw-forum-footer.png', 'assets/production-module-art.webp', 'assets/hydro-bay.webp',
                      'sw.js', 'index.html', 'js/supply/planner.mjs', 'assets/navigation.json.gz']:
             path = root / name
             original = path.read_bytes()
@@ -38,7 +38,9 @@ def main():
         assert not any(name.startswith('js/core/') for name in files), 'Authoring sources must not be deployed'
         assert {'assets/rhw-forum-logo.png', 'assets/rhw-forum-footer.png'} <= files
         assert 'assets/production-module-art.webp' in files
-        assert len(files) <= 60
+        assert 'assets/hydro-bay.webp' in files
+        assert (root / 'dist/assets/hydro-bay.webp').stat().st_size <= 48 * 1024
+        assert len(files - {'assets/hydro-bay.webp'}) <= 60
         routes_path = root / 'scripts/app-routes.json'
         routes = json.loads(routes_path.read_text())
         routes['legacyRedirects']['command/overview'] = 'command/missing'

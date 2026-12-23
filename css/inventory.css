@@ -1250,7 +1250,7 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .summary-grid :is(#reser
 .summary-grid [data-stock-name=mox] { --material:100% 100%; }
 .summary-grid [data-stock-name="basic alloy"] { --material:100% 33.333%; }
 #inventoryStatusPanel .summary-grid [data-stock-name="food rations"]::before {
-  background:repeating-linear-gradient(125deg,#4e9279aa 0 3px,#163e3c 3px 13px);opacity:.7;
+  background:url("../assets/hydro-bay.webp") center / cover no-repeat;
 }
 #inventoryStatusPanel .summary-grid .inventory-production-link { font:600 16px/1.25 var(--font-main);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--palette-line-bright); }
 #inventoryStatusPanel .summary-grid .overview-stock-detail,#inventoryStatusPanel .summary-grid .inventory-input-row small { font:500 13px/1.4 var(--font-main);text-transform:none; }

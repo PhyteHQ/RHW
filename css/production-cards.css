@@ -82,7 +82,9 @@
 #productionGrid [data-production-product="silver"] .foundry-art { filter:grayscale(1); }
 #productionGrid [data-production-product="basic alloy"] { --art-slot:100% 33.33333%; }
 #productionGrid [data-production-product="mox"] { --art-slot:100% 100%; }
-#productionGrid [data-production-product="food rations"] .foundry-art { display:none; }
+#productionGrid [data-production-product="food rations"] .foundry-art::before {
+  background:url("../assets/hydro-bay.webp") center / cover no-repeat;
+}
 #productionGrid .production-card-head .foundry-art {
   position:absolute;inset:0 0 0 auto;width:65%;z-index:-1;
   pointer-events:none;mask-image:linear-gradient(90deg,transparent 0%,#000a 75%);
