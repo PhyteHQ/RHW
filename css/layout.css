@@ -738,9 +738,7 @@ html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts { grid-column:1/-1;backgr
 html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts .command-alert-toggle { padding:10px 14px;min-height:48px;height:auto; }
 html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts .command-alert-copy small { font-size:12px; }
 html.rhw-focus-pass.rhw-workbench #commandAlertDetails { position:static;width:auto;max-height:none;overflow:visible;border:0;border-top:1px solid var(--line);box-shadow:none;padding:0 14px 10px;background:transparent; }
-html.rhw-focus-pass.rhw-workbench body[data-command-node="inventory"] #commandGlobalAlerts:not(.expanded) #commandAlertDetails { display:block; }
-html.rhw-focus-pass.rhw-workbench body[data-command-node="inventory"] #commandGlobalAlerts:not(.expanded) .command-priority-list { display:grid; }
-html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts:not(.expanded) .command-priority-entry:nth-child(n+3),html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts:not(.expanded) .command-focus-modes { display:none; }
+html.rhw-focus-pass.rhw-workbench #commandGlobalAlerts:not(.expanded) .command-focus-modes { display:none; }
 html.rhw-focus-pass.rhw-workbench .command-priority-entry { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--line);background:none; }
 html.rhw-focus-pass.rhw-workbench .command-priority-entry:last-child { border-bottom:0; }
 html.rhw-focus-pass.rhw-workbench #commandAlertDetails .command-priority-item { border:0;padding:10px 0;min-height:56px;grid-template-columns:60px minmax(0,1fr) auto;gap:12px; }
@@ -835,4 +833,21 @@ html.rhw-focus-pass.rhw-workbench .comms-frame { container:communications / inli
 @media(max-width:760px) {
   #shipStockList .hull-drawing { height:48px; }
   .yard-track { display:none; }
+}
+
+/* Allow the task itself to lead on production and sourcing screens. */
+html.rhw-workbench body[data-workspace="command"]:is([data-command-node=production],[data-command-node=logistics]) #rhwPageHeading {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;padding-block:8px;
+}
+body[data-workspace="command"]:is([data-command-node=production],[data-command-node=logistics]) #rhwPageHeading :is(small,p) { display:none; }
+body:is([data-command-node=production],[data-command-node=logistics]) #rhwPageHeading #yardCommands:not([hidden]) {
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;font:600 14px/1.2 var(--font-main);letter-spacing:0;text-transform:none;
+}
+html.rhw-focus-pass.rhw-workbench body[data-workspace="command"]:is([data-command-node=production],[data-command-node=logistics]):has(#yardCommands[aria-expanded=false]:not([hidden])) #commandControlDeck { display:none; }
+#commandControlDeck { scroll-margin-top:var(--rhw-sticky-nav-offset,64px); }
+html.rhw-focus-pass.rhw-workbench #commandAlertDetails .command-priority-item { grid-template-columns:minmax(72px,auto) minmax(0,1fr); }
+@media(max-width:760px) {
+  html.rhw-focus-pass.rhw-workbench #commandAlertDetails .command-priority-item { grid-template-columns:minmax(0,1fr);gap:3px; }
+  body[data-workspace="command"][data-command-node=inventory]:not([data-inventory-view=status]) #commandControlDeck { scroll-margin-top:4px; }
+  body[data-workspace="command"][data-command-node=inventory]:not([data-inventory-view=status]) #rhwPageHeading :is(small,p) { display:none; }
 }

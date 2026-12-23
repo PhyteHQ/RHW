@@ -94,7 +94,9 @@
     return `<article class="rhw-diagnostics-card" data-tone="${check.tone}" data-check="${check.key}">
       <small>${app.util.escape(check.label)}</small>
       <strong>${app.util.escape(check.status)}</strong>
-      <span>${app.util.escape(check.detail)}</span>
+      ${check.tone === 'good' && ['runtime', 'telemetry', 'discovery'].includes(check.key)
+        ? `<details><summary>Technical details</summary><span>${app.util.escape(check.detail)}</span></details>`
+        : `<span>${app.util.escape(check.detail)}</span>`}
     </article>`;
   }
 
@@ -112,7 +114,17 @@
     const checks = collect();
     const overall = summary(checks);
     const grid = document.getElementById('rhwDiagnosticsGrid');
-    if (grid) grid.innerHTML = checks.map(cardMarkup).join('');
+    if (grid) {
+      const priority = { danger: 0, warn: 1 };
+      const sorted = checks.slice().sort((a, b) => (priority[a.tone] ?? 2) - (priority[b.tone] ?? 2));
+      const markup = sorted.map(cardMarkup).join('');
+      if (grid.rhwLastStatus !== markup) {
+        const expanded = [...grid.querySelectorAll('details[open]')].map(entry => entry.closest('article').dataset.check);
+        grid.innerHTML = markup;
+        grid.rhwLastStatus = markup;
+        grid.querySelectorAll('details').forEach(entry => { entry.open = expanded.includes(entry.closest('article').dataset.check); });
+      }
+    }
     const status = document.getElementById('rhwDiagnosticsOverall');
     if (status) {
       status.dataset.tone = overall.tone;

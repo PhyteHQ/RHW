@@ -33,6 +33,8 @@
     lastError: '',
     receivedAt: 0,
     sort: 'commodity',
+    rateFilter: '',
+    previousSort: '',
     query: '',
     quantity: null,
     hourlyTarget: DEFAULT_PROFIT_TARGET,
@@ -67,14 +69,14 @@
 
   function money(value) {
     const parsed = finite(value);
-    return parsed === null ? '—' : `$${Math.round(parsed).toLocaleString('en-US')}`;
+    return parsed === null ? '—' : `$${Math.round(parsed).toLocaleString('de-DE')}`;
   }
 
   function signedMoney(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
     const rounded = Math.round(Number(value));
-    if (rounded > 0) return `+$${rounded.toLocaleString('en-US')}`;
-    if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('en-US')}`;
+    if (rounded > 0) return `+$${rounded.toLocaleString('de-DE')}`;
+    if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('de-DE')}`;
     return '$0';
   }
 
@@ -166,8 +168,19 @@
       state.query = normalize(event.target.value);
       render();
     });
+    panel.querySelector('#priceCheckStatusGrid').addEventListener('click', event => {
+      const button = event.target.closest('button[data-rate-filter]');
+      if (!button) return;
+      const next = button.dataset.rateFilter === state.rateFilter ? '' : button.dataset.rateFilter;
+      if (!state.rateFilter && next) state.previousSort = state.sort;
+      state.rateFilter = next;
+      state.sort = next ? 'best' : state.previousSort || state.sort;
+      panel.querySelector('#priceCheckSort').value = state.sort;
+      render();
+    });
     panel.querySelector('#priceCheckSort').addEventListener('change', event => {
       state.sort = event.target.value;
+      if (state.rateFilter) state.previousSort = state.sort;
       render();
     });
     panel.querySelector('#priceCheckQuantity').addEventListener('input', event => {
@@ -449,16 +462,27 @@
     return { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw };
   }
 
+  // Partition the actual hourly estimates, not the target price or unit spread.
+  function rateBand(row) {
+    const rate = row.estimate?.quote?.currentRate;
+    if (!Number.isFinite(rate)) return 'unknown';
+    if (rate < 0) return 'loss';
+    return rate >= state.hourlyTarget ? 'target' : 'below';
+  }
+
   function statusMarkup(rows) {
     const sources = new Set(rows.map(row => itemId(row.route.sourceNickname)).filter(Boolean));
-    const positive = rows.filter(row => row.estimate?.quote?.currentRate > 0).length;
-    const negative = rows.filter(row => row.estimate?.quote?.currentRate < 0).length;
-    const hasComparison = rows.some(row => row.estimate?.quote?.currentRate != null);
-    return `
-      <article class="pricecheck-status"><small>Commodities</small><strong>${rows.length.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status"><small>NPC sources</small><strong>${sources.size.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status" data-tone="${positive ? 'positive' : 'neutral'}"><small>Profitable</small><strong>${hasComparison ? positive.toLocaleString('en-US') : '—'}</strong></article>
-      <article class="pricecheck-status" data-tone="${negative ? 'negative' : 'neutral'}"><small>Loss</small><strong>${hasComparison ? negative.toLocaleString('en-US') : '—'}</strong></article>`;
+    const bands = { target: 0, below: 0, loss: 0, unknown: 0 };
+    rows.forEach(row => bands[rateBand(row)]++);
+    const labels = { target: 'At target', below: 'Below target', loss: 'Loss', unknown: 'No estimate' };
+    const filters = Object.entries(bands).map(([key, n]) => {
+      const pressed = key === state.rateFilter;
+      const label = key === 'target' ? 'At or above the selected target' : key === 'below' ? 'Break-even or profitable below target' : labels[key];
+      return `<button type="button" data-rate-filter="${key}" aria-pressed="${pressed}" aria-controls="priceCheckRows"
+        aria-label="${label} · ${n}${pressed ? ' · show all' : ''}" title="${label}"><strong>${n}</strong><span>${labels[key]}</span></button>`;
+    }).join('');
+    return `<span><strong>${rows.length}</strong> commodities</span><span><strong>${sources.size}</strong> NPC sources</span>
+      <div class="price-bands" role="group" aria-label="Filter by estimated profit per hour">${filters}</div>`;
   }
 
   function loadTripModule() {
@@ -575,7 +599,7 @@
     if (!quote) return `<span class="pricecheck-target"><small>${label}</small><small>${esc(reason)}</small></span>`;
     const delivery = quote.delivery;
     const isPlanned = !delivery || quote.units !== delivery.units || quote.hauler !== delivery.hauler;
-    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('en-US')} units · ${esc(quote.ship)}</small>` : '';
+    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('de-DE')} units · ${esc(quote.ship)}</small>` : '';
     return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b>${plannedLoad}</span>`;
   }
 
@@ -583,7 +607,7 @@
     if (!quote) return '';
     const trip = quote.delivery || quote;
     const time = Math.ceil(trip.seconds);
-    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
+    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('de-DE')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
   }
 
   function rowMarkup(row) {
@@ -595,7 +619,7 @@
     const estimate = route.sourceNickname ? row.estimate ?? hourlyEstimate(row) : null;
     const delivery = estimate?.quote?.delivery;
     const total = state.quantity && delivery && difference !== null
-      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('en-US')}</small>` : '';
+      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('de-DE')}</small>` : '';
     const hourly = estimate?.quote?.currentRate;
     const intake = purchaseLimit === 0 ? 'RHW can take 0 units' : purchaseLimit === null ? 'RHW intake unknown' : '';
     const hourlyCopy = hourly == null
@@ -633,7 +657,8 @@
     const results = rows.sort(compareRows);
     const count = document.getElementById('priceCheckResultCount');
     const summary = !scope ? 'Waiting for the RHW Full Manifest.'
-      : state.query ? `${results.length.toLocaleString('en-US')} matching commodities`
+      : state.rateFilter ? `${results.length} matches · Tap the selected filter to show all`
+      : state.query ? `${results.length.toLocaleString('de-DE')} matching commodities`
       : rows.length === 0 ? 'No commodities reported in the Full Manifest.' : '';
     if (count.textContent !== summary) count.textContent = summary;
 
@@ -672,21 +697,28 @@
     const offers = marketRoutes(scope);
     const rhw = rhwSnapshot();
     updateTrips(offers, forceTrips);
-    const rows = bestRows(scope, offers, rhw);
+    const rows = bestRows(scope, offers, rhw, state.query ? state.query.split(' ') : []);
     const tripStatus = document.getElementById('priceCheckTripStatus');
     const tripCopy = tripError || (tripData ? `Route map checked ${new Date(tripData.mapAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${tripData.savedReferences ? ' · saved ship or cargo data' : ''}` : '');
     if (tripStatus && tripStatus.textContent !== tripCopy) tripStatus.textContent = tripCopy;
     const status = statusMarkup(rows);
-    if (grid.innerHTML !== status) grid.innerHTML = status;
-    const results = state.query ? bestRows(scope, offers, rhw, state.query.split(' ')) : rows;
+    if (grid.rhwLastStatus !== status) {
+      const focus = grid.contains(document.activeElement) && document.activeElement?.dataset.rateFilter;
+      grid.innerHTML = status;
+      grid.rhwLastStatus = status;
+      if (focus) grid.querySelector(`[data-rate-filter="${focus}"]`)?.focus({ preventScroll: true });
+    }
+    const results = state.rateFilter ? rows.filter(row => rateBand(row) === state.rateFilter) : rows;
     renderResults(rowsNode, results, scope);
 
     const parts = [scope ? state.marketLabel : 'AWAITING RHW FULL MANIFEST'];
     if (scope && scope === publishedScope) parts.push('GITHUB MANIFEST');
     if (scope && state.marketCache.fetchedAt && !marketCovers(scope.key)) parts.push('PARTIAL SNAPSHOT');
     if (state.marketDetail) parts.push(state.marketDetail);
-    if (rhw?.detail) parts.push(rhw.detail);
-    note.textContent = parts.join(' // ');
+    if (rhw?.detail) parts.push(rhw.available && !rhw.stale && rhw.fetchedAt
+      ? `${rhw.label} ${new Date(rhw.fetchedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : rhw.detail);
+    note.textContent = parts.join(' · ');
+    note.title = rhw?.detail || '';
     note.dataset.tone = state.marketTone === 'negative' ? 'error' : (state.marketTone === 'warn' || rhw.stale || !rhw.available ? 'warn' : 'good');
     const filterToggle = document.getElementById('priceCheckFilterToggle');
     if (filterToggle) {

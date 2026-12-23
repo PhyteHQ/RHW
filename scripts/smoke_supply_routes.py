@@ -168,10 +168,20 @@ def main():
         wait_for(cdp, "document.querySelectorAll('#rhwSupplyDialog .supply-result').length>=2")
         facts = base.ev(cdp, "(()=>({target:document.getElementById('supplyCommodity').value,text:document.getElementById('supplyResults').innerText,first:document.querySelector('.supply-result')?.innerText,reason:document.querySelector('.supply-recommendation-reason')?.innerText,count:document.querySelectorAll('.supply-result').length,choices:document.querySelectorAll('[data-production-alternative]').length,open:document.getElementById('rhwSupplyDialog').open}))()")
         imported = base.ev(cdp, "(()=>({mode:supplyMode.selectedOptions[0].textContent,header:document.querySelector('.header-trade-button small').textContent,groups:[...supplyCommodity.querySelectorAll('optgroup')].map(g=>({label:g.label,names:[...g.querySelectorAll('option')].map(o=>o.value)})),names:[...supplyCommodity.options].map(o=>o.value)}))()")
+        route_layout = base.ev(cdp, """(()=>{
+          const card=supplyResults.querySelector('.supply-result');
+          const y=selector=>card.querySelector(selector).getBoundingClientRect().top;
+          const header=rhwSupplyDialog.querySelector('.supply-heading').getBoundingClientRect();
+          return {header:header.bottom,itinerary:y('.supply-itinerary'),amount:y('.supply-metrics strong'),
+            details:y('.supply-identity-note'),jump:!!card.querySelector('.supply-access-jump'),height:innerHeight};
+        })()""")
+        if not (route_layout['jump'] and route_layout['header'] <= route_layout['itinerary'] < route_layout['amount']
+                < min(route_layout['height'], route_layout['details'])):
+            raise RuntimeError(f'Trade Desk must reveal the route and quantity ahead of full access details: {route_layout}')
         systems = next((g['names'] for g in imported['groups'] if g['label'] == 'SHIP SYSTEMS'), [])
         if imported['mode'] != 'IMPORT' or imported['header'] != 'IMPORT / EXPORT' or 'Multi-Mode Focusing Chamber' in imported['names'] or not all(name in imported['names'] for name in ['Gold', 'Wildcat Gold', 'Niobium', 'Ablative Armor Plating', 'Toxic Waste', 'Uranium']) or systems != sorted(systems) or len(systems) != 6:
             raise RuntimeError(f'Imports must contain only import goods with dual-role inputs and grouped systems: {imported}')
-        if not facts['open'] or facts['target'] != 'Ablative Armor Plating' or facts['count'] > 3 or facts['choices'] != 0 or 'Waterloo Station' not in facts['text'] or 'Oder Shipyard' not in facts['text'] or '2,500' not in facts['text']:
+        if not facts['open'] or facts['target'] != 'Ablative Armor Plating' or facts['count'] > 3 or facts['choices'] != 0 or 'Waterloo Station' not in facts['text'] or 'Oder Shipyard' not in facts['text'] or '2.500' not in facts['text']:
             raise RuntimeError(f'Supply context/worker result failed: {facts}')
         if 'RECOMMENDED' not in facts['first'] or 'Waterloo Station' not in facts['first'] or 'WHY THIS ROUTE' not in (facts['reason'] or '') or 'more per hour' not in facts['reason']:
             raise RuntimeError(f'Worthwhile backhaul must be recommended first and explained: {facts}')
@@ -195,14 +205,14 @@ def main():
         if 'pobs' in persisted or 'pobAt' in persisted or not all(key in persisted for key in ['npc','ships','identityCards']):
             raise RuntimeError(f'Persist reference data without the unused live POB snapshot: {persisted}')
         category_ui = base.ev(cdp, "(()=>{const card=document.querySelector('.supply-result'),models=card.querySelector('.supply-models');return {title:card.querySelector('h3').textContent,haulerMain:!!supplyHauler.closest('.supply-main-fields'),modelAdvanced:!!supplyShip.closest('.supply-settings'),closed:!models.open,hidden:[...models.querySelectorAll('li')].every(n=>!n.getClientRects().length),count:models.querySelectorAll('li').length,removed:[...supplyShip.options,...supplyHauler.options].some(n=>/super_gallic_train|Gallic Super Train|6,250|fixture_spa_train/.test(n.value+' '+n.textContent))}})()")
-        if category_ui['title'] != '5,000 Cargo Transport' or not category_ui['haulerMain'] or not category_ui['modelAdvanced'] or not category_ui['closed'] or not category_ui['hidden'] or category_ui['count'] != 1 or category_ui['removed']:
+        if category_ui['title'] != '5.000 Cargo Transport' or not category_ui['haulerMain'] or not category_ui['modelAdvanced'] or not category_ui['closed'] or not category_ui['hidden'] or category_ui['count'] != 1 or category_ui['removed']:
             raise RuntimeError(f'Categories must lead, optional models stay collapsed, and the removed train cannot enter API-backed selectors: {category_ui}')
         base.ev(cdp, "document.querySelector('.supply-result .supply-models>summary').click()")
         if not base.ev(cdp, "(()=>{const row=document.querySelector('[data-hauler-model=\"ship:dsy_advanced_train\"]');return row.getClientRects().length>0&&row.innerText.includes('BMM · AVAILABLE')&&row.innerText.includes('Orbital Spa & Cruise · AVAILABLE')&&!document.querySelector('[data-hauler-model=\"ship:fixture_spa_train\"]')})()"):
             raise RuntimeError('The four-profile comparison must use its checked reference model without adding other hulls')
         base.ev(cdp, "document.querySelector('.supply-result .supply-models>summary').click()")
         express = base.ev(cdp, "(()=>({text:document.querySelector('.supply-express')?.innerText,recommended:document.querySelector('.supply-express')?.classList.contains('supply-recommended')}))()")
-        if express['recommended'] or 'Corporate Shipping Airways' not in (express['text'] or '') or 'MATERIAL DELIVERY LOSS' not in express['text'] or '-$75,000' not in express['text']:
+        if express['recommended'] or 'Corporate Shipping Airways' not in (express['text'] or '') or 'MATERIAL DELIVERY LOSS' not in express['text'] or '-$75.000' not in express['text']:
             raise RuntimeError(f'Costly POB must be a clearly marked express alternative: {express}')
         for width, height in [(360, 800), (390, 844), (1440, 1000)]:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': width < 760})
@@ -214,9 +224,9 @@ def main():
             out.mkdir(parents=True, exist_ok=True)
             shot = cdp.call('Page.captureScreenshot', {'format': 'png'})
             (out / f'supply-route-{width}.png').write_bytes(base64.b64decode(shot['data']))
-        base.ev(cdp, "(()=>{supplyHauler.value=[...supplyHauler.options].find(o=>o.textContent.startsWith('3,600 Cargo Transport')).value;supplyHauler.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        base.ev(cdp, "(()=>{supplyHauler.value=[...supplyHauler.options].find(o=>o.textContent.startsWith('3.600 Cargo Transport')).value;supplyHauler.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         wait_for(cdp, "!supplySearch.disabled && supplyResults.dataset.stale==='false'")
-        if not base.ev(cdp, "[...document.querySelectorAll('.supply-result')].every(n=>n.querySelector('h3').textContent==='3,600 Cargo Transport') && !supplyShip.querySelector('[value=\"ship:dsy_advanced_train\"]')"):
+        if not base.ev(cdp, "[...document.querySelectorAll('.supply-result')].every(n=>n.querySelector('h3').textContent==='3.600 Cargo Transport') && !supplyShip.querySelector('[value=\"ship:dsy_advanced_train\"]')"):
             raise RuntimeError('Choosing a category must restrict the worker results and optional model selector')
         if not base.ev(cdp, "supplyHauler.selectedOptions[0].textContent.includes('500 m/s') && !supplyResults.innerText.includes('USER SPEED') && !supplyResults.innerText.includes('REGISTRY 500 M/S')"):
             raise RuntimeError('The corrected 3.6k/500 profile must use registry speed without the retired user-speed note')
@@ -246,7 +256,7 @@ def main():
         base.ev(cdp, "supplySearch.click()")
         wait_for(cdp, "!supplySearch.disabled && supplyResults.dataset.stale==='false'")
         recovered = base.ev(cdp, "({pobs:supplyRequests.filter(x=>x==='pobs').length,maps:supplyRequests.filter(x=>x==='systems').length,quantity:document.querySelector('.supply-metrics strong')?.textContent,source:supplySource.textContent,date:supplyMapSummary.textContent,note:supplyMapNote.textContent})")
-        if recovered['pobs'] != last_counts['pobs'] + 1 or recovered['maps'] != last_counts['maps'] or recovered['quantity'] != '2,500' or 'ROUTE MAP CHECKED' not in recovered['source'] or 'Galileo' not in recovered['source'] or '2026' not in recovered['date'] or 'unavailable' not in recovered['note']:
+        if recovered['pobs'] != last_counts['pobs'] + 1 or recovered['maps'] != last_counts['maps'] or recovered['quantity'] != '2.500' or 'ROUTE MAP CHECKED' not in recovered['source'] or 'Galileo' not in recovered['source'] or '2026' not in recovered['date'] or 'unavailable' not in recovered['note']:
             raise RuntimeError(f'Map outage must not block fresh trade searches or drop map dates and closure checks: {recovered}')
         for width in [360,1440]:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<760})
@@ -256,7 +266,7 @@ def main():
             (out / f'map-status-{width}.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot', {'format':'png'})['data']))
         base.ev(cdp, "(()=>{window.supplyMapOffline=false;window.supplyHoldMap=true;supplyMapRefresh.click();supplySearch.click();return true})()")
         wait_for(cdp, "!supplySearch.disabled && supplyResults.dataset.stale==='false' && supplyMapRefresh.disabled")
-        if not base.ev(cdp, "document.querySelector('.supply-metrics strong').textContent==='2,500'"):
+        if not base.ev(cdp, "document.querySelector('.supply-metrics strong').textContent==='2.500'"):
             raise RuntimeError('A hanging manual map update must not delay a new stock quote')
         base.ev(cdp, "(()=>{window.supplyHoldStock=true;supplySearch.click();return true})()")
         wait_for(cdp, "supplySearch.disabled && supplyStatus.textContent.includes('LIVE POB STOCK')")
@@ -327,7 +337,7 @@ def main():
         base.ev(cdp, "(()=>{supplyCommodity.value='Wildcat Gold';supplyCommodity.dispatchEvent(new Event('change',{bubbles:true}));supplyShip.value='auto';supplySearch.click();return true})()")
         wait_for(cdp, "!supplySearch.disabled && !!document.querySelector('.supply-result [data-compatible-identity]')")
         identity_result = base.ev(cdp, "(()=>({first:document.querySelector('.supply-result').innerText,reference:document.querySelector('.supply-result').dataset.referenceShip,compatible:[...document.querySelectorAll('.supply-result:first-child .supply-id-tags>span')].map(n=>n.dataset.compatibleIdentity),idFilter:supplyIdentity.value,goal:supplyImportGoal.value,idInAdvanced:!!supplyIdentity.closest('.supply-settings'),mainFields:document.querySelectorAll('.supply-main-fields select').length,panel:!!document.querySelector('.supply-identity-comparison')}))()")
-        if '3,600 Cargo Transport' not in identity_result['first'] or identity_result['reference'] != 'ship:small_transport' or 'Dublin Molly Test Base' not in identity_result['first'] or sorted(identity_result['compatible']) != sorted([junker_id, freelancer_id]) or identity_result['idFilter'] != 'all' or identity_result['goal'] != 'price' or not identity_result['idInAdvanced'] or identity_result['mainFields'] != 3 or identity_result['panel'] or 'Neutral ID' in identity_result['first'] or 'CONDITIONAL ID' in identity_result['first']:
+        if '3.600 Cargo Transport' not in identity_result['first'] or identity_result['reference'] != 'ship:small_transport' or 'Dublin Molly Test Base' not in identity_result['first'] or sorted(identity_result['compatible']) != sorted([junker_id, freelancer_id]) or identity_result['idFilter'] != 'all' or identity_result['goal'] != 'price' or not identity_result['idInAdvanced'] or identity_result['mainFields'] != 3 or identity_result['panel'] or 'Neutral ID' in identity_result['first'] or 'CONDITIONAL ID' in identity_result['first']:
             raise RuntimeError(f'Default route-first search must recommend the closer allowed hauler and show all compatible IDs without a preceding ID panel: {identity_result}')
         preferred = base.ev(cdp, "(()=>{const card=document.querySelector('.supply-result');const all=card.querySelector('.supply-all-identities');return {ids:[...card.querySelectorAll('[data-preferred-identity]')].map(n=>({id:n.dataset.preferredIdentity,state:n.dataset.state})),closed:!!all&&!all.open,summary:all?.querySelector('summary').textContent,hidden:[...all.querySelectorAll('[data-compatible-identity]')].every(n=>!n.getClientRects().length)}})()")
         if preferred['ids'] != [{'id': bmm_id, 'state': 'blocked'}, {'id': junker_id, 'state': 'checked'}, {'id': spa_id, 'state': 'blocked'}] or not preferred['closed'] or not preferred['hidden'] or 'SHOW ALL 2 COMPATIBLE IDs' not in preferred['summary']:
@@ -364,7 +374,7 @@ def main():
         base.ev(cdp, "(()=>{supplyCommodity.value='Ablative Armor Plating';supplyShip.value='ship:dsy_cargobarge_1';supplyPobs.checked=false;supplyExtra.value='0';supplySearch.click();return true})()")
         wait_for(cdp, "!supplySearch.disabled && supplyResults.dataset.stale==='false' && !!document.querySelector('.supply-result')")
         flight = base.ev(cdp, "(()=>{const card=document.querySelector('.supply-result');return {ship:card.querySelector('h3').textContent,reference:card.dataset.referenceShip,note:card.querySelector('.supply-ship-note').textContent,time:card.querySelector('.supply-metrics>div:nth-child(2) strong').textContent,option:supplyShip.selectedOptions[0].textContent}})()")
-        if flight['ship'] != '30,000 Cargo Bulk Hauler' or flight['reference'] != 'ship:dsy_cargobarge_1' or 'NO TRADE LANES' not in flight['note'] or '15 S CRUISE CHARGE' not in flight['note'] or 'NO TRADE LANES' not in flight['option'] or int(flight['time'].split(':')[0]) < 100:
+        if flight['ship'] != '30.000 Cargo Bulk Hauler' or flight['reference'] != 'ship:dsy_cargobarge_1' or 'NO TRADE LANES' not in flight['note'] or '15 S CRUISE CHARGE' not in flight['note'] or 'NO TRADE LANES' not in flight['option'] or int(flight['time'].split(':')[0]) < 100:
             raise RuntimeError(f'Barge UI must use cruise-only flight time and explain its flight profile: {flight}')
         for width in [390, 1440]:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': width < 760})

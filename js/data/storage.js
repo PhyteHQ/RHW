@@ -221,7 +221,7 @@
     'commsMobileView', 'shipyardSelection', 'shipyardDivisions', 'moxRecipe', 'hydroRecipe'
   ]);
   const transferSectionKeys = Object.freeze([
-    'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
+    'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardProject', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
   ]);
 
   function portablePreferences() {
@@ -245,6 +245,7 @@
       current: raw.current && typeof raw.current === 'object' ? 1 : 0,
       priceCheckOverrides: version >= 5 ? countObject(raw.priceCheckOverrides) : 0,
       priceProfiles: version >= 2 && Array.isArray(raw.priceProfiles) ? raw.priceProfiles.length : 0,
+      shipyardProject: version >= 5 && raw.shipyardProject && typeof raw.shipyardProject === 'object' ? 1 : 0,
       shipyardPlanner: version >= 2 && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object' ? 1 : 0,
       newswireDraft: version >= 2 && raw.newswireDraft && typeof raw.newswireDraft === 'object' ? 1 : 0,
       productionOrders: version >= 3 && Array.isArray(raw.productionOrders) ? raw.productionOrders.length : 0,
@@ -268,6 +269,8 @@
       : new Set(transferSectionKeys);
     const includes = key => selected.has(key);
 
+    const incomingProject = inspection.sections.shipyardProject && includes('shipyardProject')
+      ? app.shipyardProject.normalizeProject(raw.shipyardProject, true) : null;
     const incomingOverrides = version >= 5 && includes('priceCheckOverrides') && raw.priceCheckOverrides
       ? app.pricecheck.normalizeOverrides(raw.priceCheckOverrides) : null;
 
@@ -299,6 +302,7 @@
           const incoming = raw.priceProfiles.filter(profile => profile?.id);
           set(keys.calculatorPriceProfiles, mergeByKey(existing, incoming, profile => String(profile.id)));
         }
+        if (incomingProject) set(keys.shipyardProject, incomingProject);
         if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') set(keys.shipyardPlanner, raw.shipyardPlanner);
         if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
           preferenceKeys.forEach(name => {
@@ -317,6 +321,7 @@
       return { composer, overrides };
     });
     Object.assign(app.state, composer);
+    if (incomingProject) app.shipyardProject.restore(incomingProject);
     if (overrides) app.pricecheck.state.overrides = overrides;
     return {
       drafts: app.state.drafts.length,
@@ -332,6 +337,7 @@
   function exportPayload() {
     if (app.comms?.syncFromForm) app.comms.syncFromForm();
     saveCurrent();
+    const project = keys.shipyardProject && app.store.get(keys.shipyardProject, null);
     return {
       format: 'rhw-webapp-local-cache',
       version: 5,
@@ -342,6 +348,7 @@
       localSenders: portableCopy(app.state.localSenders),
       priceCheckOverrides: portableCopy(app.store.get(keys.priceCheckOverrides, {}) || {}),
       priceProfiles: portableCopy(app.store.get(keys.calculatorPriceProfiles, []) || []),
+      shipyardProject: project ? app.shipyardProject.normalizeProject(project) : null,
       shipyardPlanner: portableCopy(app.store.get(keys.shipyardPlanner, null)),
       productionOrders: portableCopy(app.legacyArchive?.snapshot?.() || app.store.get(keys.productionOrders, []) || []),
       newswireDraft: portableCopy(app.store.get(keys.newswireManagerDraft, null)),

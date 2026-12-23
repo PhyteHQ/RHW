@@ -1,4 +1,14 @@
-# Resolution Heavy Works Web App - V4.4.1
+# Resolution Heavy Works Web App - V4.5.0
+
+## What changed in 4.5
+
+- **Overview** shows export stock above reserve. Full Manifest and History open at their controls with Next steps folded.
+- **Production** has shortcuts for Exports, Smelter, Base and Planning. Use Plan 5k load at a shortage to open Logistics for that recipe and material. A full hold respects cargo volume and available space.
+- **Logistics** ranks external sellers separately from RHW stock. Trade Desk leads with the route, delivered units, trip duration, hourly profit and estimated output where available. Select the ID line for access conditions or Edit route to change the search.
+- **Price Check** lets you filter by the selected hourly target, positive returns below target including break-even, losses and missing estimates. The default is $750.000/h. Select a group again to return to the full search.
+- **Calculator** keeps Load RHW prices and its source beside setup. Single-unit, single-cycle recipes get a compact output summary.
+- **Forum** keeps More visible on small screens. Saved drafts appear before the transfer tools. Sender details can be expanded. System checks put warnings ahead of technical details.
+- **Shipyard** distinguishes station inventory from simulated flights. The optional Shipyard project section in a private V5 backup carries the tracked hull, hold and simulated loads. Restore replays loads only when the component stock, requirements and cargo volumes still match. Older backups leave the local project intact.
 
 ## What changed in 4.4
 

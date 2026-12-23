@@ -303,6 +303,8 @@ function applyProductionModuleFilters() {
   });
   els.productionGrid?.querySelectorAll('.production-group').forEach(group => {
     group.hidden = !group.querySelector('.production-card:not([hidden])');
+    const jump = toolbar?.querySelector(`[data-production-jump="${group.dataset.productionGroup}"]`);
+    if (jump) jump.disabled = group.hidden;
   });
   toolbar?.querySelectorAll('[data-production-filter]').forEach(button => {
     const filter = button.dataset.productionFilter;
@@ -326,6 +328,12 @@ function ensureProductionModuleTools() {
     toolbar.className = 'production-module-tools';
     toolbar.setAttribute('aria-label', 'Production recipe filters');
     toolbar.innerHTML = `
+      <nav class="production-jumps" aria-label="Jump to production section">
+        <button type="button" data-production-jump="exports">Exports</button>
+        <button type="button" data-production-jump="smelter">Smelter</button>
+        <button type="button" data-production-jump="support">Base</button>
+        <button type="button" data-production-jump="planning">Planning</button>
+      </nav>
       <div class="production-filter-row">
         <div class="production-filter-segments" role="group" aria-label="Filter production recipes by input coverage">
           <button type="button" class="active" data-production-filter="all" aria-pressed="true">All <span class="production-filter-badge">–</span></button>
@@ -346,6 +354,15 @@ function ensureProductionModuleTools() {
   if (toolbar.dataset.bound !== 'true') {
     toolbar.dataset.bound = 'true';
     toolbar.addEventListener('click', event => {
+      const dest = event.target.closest('[data-production-jump]')?.dataset.productionJump;
+      if (dest) {
+        const heading = document.getElementById(dest === 'planning' ? 'recyclingTitle' : 'production-group-' + dest);
+        if (!heading) return;
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+        return;
+      }
       const button = event.target.closest('[data-production-filter]');
       if (!button) return;
       productionModuleFilter = button.dataset.productionFilter || 'all';
@@ -447,6 +464,8 @@ function renderProductionModules() {
       : '';
     const source = analysis.bottleneck && typeof purchaseSourceTarget === 'function'
       ? [analysis.bottleneck, ...otherGaps].find(item => purchaseSourceTarget(item.name)) : null;
+    const load = stockAvailable && !module.planned && analysis.bottleneck && shortage && analysis.cardState !== 'ok'
+      ? app.delivery?.taskImpact(analysis) : null;
     const batchSummary = analysis.cardState !== 'ok' && shortage ? `<div class="production-batch-target">
       <span class="production-batch-label">${nextBatchLabel}</span>
       <strong class="production-shortage">${shortage}</strong>
@@ -498,6 +517,8 @@ function renderProductionModules() {
                 </div>
               </div>
               ${batchSummary}
+              ${load ? `<button type="button" class="production-load" data-load-plan="${escapeHTML(analysis.bottleneck.name)}" data-load-goal="${escapeHTML(recipe.product)}">
+                <span>Plan 5k load</span><strong>${escapeHTML(load.note)}</strong><span aria-hidden="true">›</span></button>` : ''}
               <div class="production-input-summary">
                 <table class="production-input-table" aria-label="Materials for one batch of ${productName}">
                   <thead><tr><th scope="col">Material</th><th scope="col">Stock</th><th scope="col">Per batch</th></tr></thead>

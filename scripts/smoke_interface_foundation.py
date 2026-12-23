@@ -883,9 +883,12 @@ def main():
           allBases=source;renderMaterialsScan();
           const restored=toggle().getAttribute('aria-expanded')==='true';
           const independent=!document.querySelector('#materialsScanGrid [data-market-commodity="niobium"]').classList.contains('mobile-market-expanded');
-          const search=document.getElementById('commandGlobalSearch');search.value='Gold';search.focus();renderSupplier();
+          const search=document.getElementById('commandGlobalSearch');
+          const collapsed=!search.getClientRects().length&&yardCommands.getAttribute('aria-expanded')==='false';
+          yardCommands.click();
+          search.value='Gold';search.focus();renderSupplier();
           const searchFocus=document.activeElement===search&&search.value==='Gold';
-          search.value='';return {refresh,sorted,bestPrice,associated,fewer,restored,independent,searchFocus};
+          search.value='';return {refresh,sorted,bestPrice,associated,fewer,restored,independent,collapsed,searchFocus};
         })()""")
         assert all(disclosure.values()), disclosure
         # Search results must remain readable across the full toolbar width even
@@ -974,6 +977,34 @@ def main():
         assert price_winners['count'] == price_winners['distinct'] == PRICE_ROW_COUNT, price_winners
         assert 0 < price_winners['sources'] == price_winners['stations'] < PRICE_SOURCE_COUNT, price_winners
         assert price_winners['targetOnlyWinner'] == price_winners['winner'] and price_winners['targetOnly'], price_winners
+        # Match the four counts and the displayed rows against the actual hourly quotes.
+        price_bands = base.ev(cdp, """(()=>{
+          const picker=key=>priceCheckStatusGrid.querySelector(`[data-rate-filter="${key}"]`);
+          const target=value=>priceCheckTarget.querySelector(`input[value="${value}"]`).click();
+          const keys=['target','below','loss','unknown'], failures=[];
+          const total=priceCheckRows.rows.length, initial=priceCheckSort.value;
+          for(const key of keys){
+            picker(key).focus();picker(key).click();
+            if(document.activeElement!==picker(key)||picker(key).getAttribute('aria-pressed')!=='true'||priceCheckSort.value!=='best') failures.push('active '+key);
+            for(const threshold of [500000,1000000,750000]){
+              target(threshold);
+              const rows=RHWV4.pricecheck.rows;
+              const rates=new Map(rows.map(row=>[row.itemKey,row.estimate?.quote?.currentRate]));
+              const classify=r=>!Number.isFinite(r)?'unknown':r<0?'loss':r>=threshold?'target':'below';
+              const actual=[...priceCheckRows.rows].map(tr=>tr.dataset.commodityKey);
+              const wanted=rows.filter(row=>classify(rates.get(row.itemKey))===key);
+              if(actual.length!==wanted.length||!wanted.every(row=>actual.includes(row.itemKey))) failures.push('rows '+key);
+              if(actual.some((id,i)=>i>0&&rates.get(id)>rates.get(actual[i-1]))) failures.push('order '+key);
+              if(Number(picker(key).querySelector('strong').textContent)!==wanted.length ||
+                keys.reduce((sum,k)=>sum+Number(picker(k).querySelector('strong').textContent),0)!==total) failures.push('counts '+key);
+            }
+            picker(key).click();
+            if(priceCheckSort.value!==initial||priceCheckRows.rows.length!==total||picker(key).getAttribute('aria-pressed')!=='false') failures.push('restore '+key);
+          }
+          return failures;
+        })()""")
+        assert price_bands == [], price_bands
+
 
         cdp.call('Emulation.setDeviceMetricsOverride', {'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
         filters = base.ev(cdp, """(()=>{
@@ -1052,7 +1083,7 @@ def main():
         })()""")
         assert hourly_target['before'] == 750000 and hourly_target['initial'] < hourly_target['above'] < hourly_target['highest'] < hourly_target['smaller'], hourly_target
         assert hourly_target['presets'] == [500000, 750000, 1000000], hourly_target
-        assert hourly_target['sameRate'] and 'Advanced Train' in hourly_target['label'] and '1,000 units' in hourly_target['label'], hourly_target
+        assert hourly_target['sameRate'] and 'Advanced Train' in hourly_target['label'] and '1.000 units' in hourly_target['label'], hourly_target
         assert hourly_target['width'] <= hourly_target['viewport'] + 1 and hourly_target['original'] == '+$20', hourly_target
         # Updated NPC quotes must handle zero, losses and large amounts without
         # introducing editable controls or clipping a phone card.
@@ -1070,7 +1101,7 @@ def main():
           return {states,
             liveResult:row.querySelector('.pricecheck-difference strong').textContent};
         })()""")
-        for state, (value, tone) in zip(price_edit['states'], (('+$100', 'positive'), ('$0', 'neutral'), ('-$25', 'negative'), ('-$9,999,899', 'negative'))):
+        for state, (value, tone) in zip(price_edit['states'], (('+$100', 'positive'), ('$0', 'neutral'), ('-$25', 'negative'), ('-$9.999.899', 'negative'))):
             assert state['text'] == value and tone in state['tone'], state
             assert state['readOnly'] and not state['clipped'], state
         assert price_edit['liveResult'] == '+$20', price_edit

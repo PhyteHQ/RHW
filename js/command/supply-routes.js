@@ -48,7 +48,7 @@
       receivedAt: typeof lastLoaded !== 'undefined' && lastLoaded ? lastLoaded.getTime() : 0,
       stale: typeof dataIsStale !== 'undefined' && dataIsStale };
   }
-  async function open(name, trigger = document.activeElement, mode, { surplus = false, quantity = null, purpose = '' } = {}) {
+  async function open(name, trigger = document.activeElement, mode, { surplus = false, quantity = null, hold = null, purpose = '' } = {}) {
     try {
       modulePromise ||= import(new URL('./js/supply/ui.mjs', document.baseURI).href).catch(error => { modulePromise = null; throw error; });
       const module = await modulePromise;
@@ -65,7 +65,7 @@
       module.open({ commodity: name, commodities: names, surplusCommodity: surplus ? name : null,
         exportCommodities: names.filter(item => outputKeys.has(keyFromName(item))),
         importCommodities: names.filter(item => inputKeys.has(keyFromName(item))), mode, telemetry, trigger,
-        quantity: Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null, purpose });
+        quantity: Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null, hold, purpose });
     } catch (error) { app.notify(`TRADE DESK // ${error.message}`, 'warn'); }
   }
   document.addEventListener('click', event => {

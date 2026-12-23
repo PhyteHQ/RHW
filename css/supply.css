@@ -230,3 +230,37 @@ html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-card .remote-facilit
   .market-material-card .market-route { grid-column:2;flex-direction:row;align-items:center; }
   [data-command-panel=logistics] .rhw-logistics-offers-heading { padding-inline:9px; }
 }
+
+/* The itinerary, restrictions and actual cargo lead both directions of trade. */
+.supply-heading { align-items:center;gap:8px;padding:12px 18px; }
+.supply-heading>div { flex:1;min-width:0; }
+#supplyEdit { color:var(--gold); }
+.rhw-supply-dialog .supply-access-jump {
+  display:flex;justify-content:space-between;align-items:center;width:calc(100% - 32px);margin:10px 16px 0;
+  text-align:left;font:500 14px/1.35 var(--font-main);text-transform:none;letter-spacing:0;color:var(--good);
+}
+.supply-access-jump span { margin-left:6px; }
+.rhw-supply-dialog .supply-access-jump[data-conditional=true] { color:var(--gold);border-left:2px solid currentColor; }
+.supply-result .delivery-route-impact { padding:10px 12px;background:var(--surface-input);border-left:2px solid var(--gold);font:600 15px/1.4 var(--font-main); }
+.supply-result .supply-metrics>div:last-child strong { font-size:clamp(17px,2vw,24px); }
+.supply-result:focus-visible { outline:2px solid var(--gold);outline-offset:-2px; }
+.market-card .market-seller { display:block;color:var(--text);font:500 14px/1.4 var(--font-main);overflow-wrap:anywhere;letter-spacing:0;text-transform:none; }
+.market-card .rhw-local-offer { border-top:1px dashed var(--rhw-control-border);background:var(--surface-input); }
+.market-card .rhw-local-offer .supplier-progress-wrap { display:none; }
+.market-card .rhw-local-offer .supplier-commodity-name small { color:var(--gold); }
+@media(max-width:760px) {
+  .supply-heading { padding:8px 10px; }
+  .supply-heading small { display:none; }
+  .supply-heading h2 { font-size:22px;margin:0; }
+  .rhw-supply-dialog .supply-heading button { padding:6px 9px;min-height:44px; }
+  .supply-result>header { padding:10px 12px;gap:5px; }
+  .supply-result .supply-itinerary { margin:10px 12px;gap:5px;font-size:14px; }
+  .supply-result .supply-metrics>div { padding:7px; }
+  .supply-result .supply-metrics strong { margin:2px 0;font-size:19px; }
+  .supply-result .supply-access-jump { margin:8px 12px 0;width:calc(100% - 24px);min-height:44px;padding:6px 9px; }
+  .supply-result .supply-metrics span { font-size:13px;line-height:1.28; }
+  [data-command-panel=logistics] .rhw-supply-launcher { margin-top:0; }
+  #deliveryPlanner summary span { display:inline;margin-left:5px;font-size:13px; }
+  #deliveryPlanner .delivery-impact { gap:5px; }
+  #deliveryPlanner #deliveryRoute { min-height:44px;color:var(--palette-canvas);background:var(--gold);font-weight:600; }
+}

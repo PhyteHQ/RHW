@@ -95,3 +95,28 @@ html.rhw-focus-pass #workspaceOperations #opsRecipeSearch { width: 100%;padding-
   #workspaceOperations .ops-quote-summary { position: sticky;top: var(--rhw-sticky-nav-offset,62px);z-index: 5;order: 2;border-top: 1px solid var(--line);background: var(--palette-canvas);box-shadow: 0 3px 8px #0005; }
   #workspaceOperations [data-material-price] { scroll-margin-top: 64px; }
 }
+
+#workspaceOperations .ops-setup-panel>.ops-panel-head { position:relative;isolation:isolate; }
+#workspaceOperations .ops-setup-panel>.ops-panel-head::after {
+  content:"";position:absolute;inset:0 0 0 auto;width:min(56%,230px);z-index:-1;
+  background:url("../assets/production-module-art.webp") 0 66.667% / 200% 400% no-repeat;
+  mask-image:linear-gradient(90deg,transparent 4%,#000a);pointer-events:none;
+}
+
+/* Keep the import and its provenance together at the point of selection. */
+#workspaceOperations .ops-setup-panel .ops-rhw-prices {
+  display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:9px 12px 0;
+  background:var(--surface-input);border:1px solid var(--line);border-radius:var(--rhw-surface-radius);
+}
+#opsRhwPriceStatus { flex:1 1 124px; }
+#workspaceOperations .ops-setup-panel #opsLoadRhwPrices { min-height:44px;font:600 14px/1.3 var(--font-main); }
+.ops-rhw-prices details { width:100%; }
+.ops-rhw-prices summary { cursor:pointer;align-content:center;min-height:44px;color:var(--muted);font:500 14px/1.4 var(--font-main); }
+.ops-single-output { margin:8px 16px 14px;color:var(--text);font:500 15px/1.3 var(--font-main); }
+.ops-recipe-meta[hidden] { display:none; }
+@media(max-width:760px) {
+  body:is([data-workspace=operations],[data-workspace=pricecheck],[data-workspace=comms]) #rhwPageHeading :is(small,p) { display:none; }
+  body:is([data-workspace=operations],[data-workspace=pricecheck],[data-workspace=comms]) #rhwPageHeading { padding-block:8px; }
+  #workspaceOperations .ops-setup-panel .ops-rhw-prices { margin:8px 12px; }
+  #workspaceOperations .ops-setup-panel #opsLoadRhwPrices { padding-inline:9px; }
+}

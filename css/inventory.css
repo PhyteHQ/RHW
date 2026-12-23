@@ -1318,3 +1318,14 @@ html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel .summary-grid :is(#reser
   .daily-coverage dl { display:grid;grid-template-columns:1fr 1fr;gap:0 14px; }
   .daily-coverage dl div { display:grid; }
 }
+
+html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel #exportList .overview-stock-detail.export-reserve {
+  font:600 15px/1.25 var(--font-main);color:var(--text);
+}
+html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel #exportList li:is(.alert-low,.alert-warn,.alert-critical) .export-reserve { color:var(--gold); }
+@media(max-width:760px) {
+  html.rhw-focus-pass.rhw-workbench #inventoryStatusPanel #exportList .overview-stock-detail.export-reserve { font-size:13px;max-width:calc(100% - 85px); }
+  #inventoryHistoryPanel .stock-history-period { grid-template-columns:repeat(4,minmax(0,1fr));gap:4px; }
+  #inventoryHistoryPanel .stock-history-period button { padding-inline:1px;font-size:12px; }
+  #inventoryHistoryPanel .stock-history-period button:last-child { grid-column:span 2; }
+}

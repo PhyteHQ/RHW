@@ -80,7 +80,7 @@ async function models() {
   const mount = node(); nodes.set('operationsCalculatorMount', mount);
   app.operations.renderCalculator();
   const rendered = id => mount.innerHTML.match(new RegExp(`id="${id}"[^>]*>([^<]*)<`))?.[1];
-  assert.equal(rendered('opsUnitCost'), '$2,500,000');
+  assert.equal(rendered('opsUnitCost'), '$2.500.000');
   assert.equal(rendered('opsMobileUnitCost'), rendered('opsUnitCost'));
   assert.equal(rendered('opsMobileSellUnit'), rendered('opsSellUnit'));
   assert.match(mount.innerHTML, /ACTUAL OUTPUT<\/small><strong>1\.000<\/strong>/);
@@ -90,7 +90,7 @@ async function models() {
   app.operations.renderCalculator();
   nodes.get('opsMargin').listeners.input({ target: { value: '20' } });
   assert.equal(nodes.get('opsMobileUnitCost').textContent, nodes.get('opsUnitCost').textContent);
-  assert.equal(nodes.get('opsMobileSellUnit').textContent, '$3,125,000');
+  assert.equal(nodes.get('opsMobileSellUnit').textContent, '$3.125.000');
   assert.equal(nodes.get('opsMobileProfit').textContent, nodes.get('opsProfitUnit').textContent);
   const miners = app.operations.matchingRecipes('Archon');
   assert.equal(miners.length, 2);

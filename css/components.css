@@ -906,3 +906,39 @@ html.rhw-pricecheck-enabled .app-tabs [data-workspace="pricecheck"] span { font-
 .recipe-stock-option>strong { font: inherit;font-variant-numeric: tabular-nums;color: inherit;white-space: nowrap; }
 .production-stock-note { color: var(--muted);font: 12px/1.5 var(--font-main); }
 .production-card.waiting .module-state,.pill.other { color: var(--muted);border-color: var(--line); }
+
+/* Keep interaction cues on the control. Artwork stays still. */
+@media (prefers-reduced-motion:no-preference) {
+  :is(.production-jumps,.price-bands) button,.production-load,.draft-transfer-jump,.supply-access-jump {
+    transition:border-color .15s ease,background-color .15s ease,color .15s ease;
+  }
+}
+:is(.production-jumps,.price-bands) button:focus-visible,
+:is(.production-load,.draft-transfer-jump,.supply-access-jump):focus-visible {
+  outline:2px solid var(--gold);outline-offset:1px;
+}
+
+/* Price Check counts use the selected hourly target and the current search. */
+#priceCheckStatusGrid {
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px 16px;padding:9px 12px;
+  color:var(--muted);font:500 13px/1.4 var(--font-main);
+}
+#priceCheckStatusGrid>span strong { color:var(--text);font:17px/1.2 var(--font-tech); }
+.price-bands { flex:1 1 540px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
+.price-bands button {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:4px;
+  font:500 14px/1.2 var(--font-main);text-transform:none;letter-spacing:0;color:var(--text);
+  background:var(--surface-input);border:1px solid var(--line);border-radius:4px;cursor:pointer;
+}
+.price-bands button strong { font:21px/1 var(--font-tech);color:var(--muted); }
+.price-bands [data-rate-filter="target"] strong { color:var(--good); }
+.price-bands [data-rate-filter="below"] strong { color:var(--warn); }
+.price-bands [data-rate-filter="loss"] strong { color:var(--danger); }
+.price-bands button:is(:hover,[aria-pressed=true]) { border-color:var(--gold);background:var(--rhw-selected-fill); }
+.price-bands button[aria-pressed=true] { box-shadow:inset 0 -2px var(--gold); }
+@media(max-width:600px) {
+  #priceCheckStatusGrid { padding:6px;gap:4px 12px; }
+  .price-bands { grid-template-columns:repeat(2,minmax(0,1fr));gap:4px; }
+  .price-bands button { justify-content:flex-start;padding-inline:8px;font-size:13px; }
+  .price-bands button strong { min-width:1.3em; }
+}

@@ -17,7 +17,7 @@ const train = registry.find(ship => ship.nickname === 'dsy_advanced_train');
 const ids = identityRegistry(idData.tractors, idData.cards).filter(id => [BMM_ID, SPA].includes(id.id));
 const scopes = ids.map(identity => ({ identity, accessReady: true, blocked: [], unverifiedDocks: [], approvalDocks: [] }));
 const category = haulerCategory(train);
-assert.equal(category.label, '5,000 Cargo Transport · 350 m/s');
+assert.equal(category.label, '5.000 Cargo Transport · 350 m/s');
 const gallicAdvanced = registry.find(ship => ship.nickname === 'dsy_gallic_train_adv');
 assert.equal(haulerCategory(gallicAdvanced).id, category.id, 'Different hull classes can share a presentation category while retaining their own checks');
 assert.notEqual(haulerCategory({ ...train, dock: 'large' }).id, category.id);

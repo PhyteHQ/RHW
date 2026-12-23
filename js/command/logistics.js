@@ -118,6 +118,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
   let totalOffers = 0;
   const cards = targets.map(targetName => {
     const key = keyFromName(targetName);
+    let localOffer = null;
     const priced = [];
     const unlisted = [];
 
@@ -145,6 +146,8 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
         feedstock: feedstocks[key] ? marketFeedstock(base, feedstocks[key]) : null
       };
 
+      // Keep local stock for reference, outside the external purchase ranking.
+      if (offer.local) { localOffer = offer; continue; }
       if (offer.price === null) unlisted.push(offer);
       else {
         priced.push(offer);
@@ -174,7 +177,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const visibleUnlisted = unlisted.slice(0, remainingSlots);
     let allVisible = [...visiblePriced, ...visibleUnlisted];
 
-    const localOffer = [...priced, ...unlisted].find(offer => offer.local);
+
     if (localOffer && !allVisible.includes(localOffer)) {
       if (allVisible.length < 6) allVisible.push(localOffer);
       else {
@@ -189,15 +192,15 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const compareOffers = sort === 'stock'
       ? ((a, b) => (b.q - a.q) || ((a.price ?? Infinity) - (b.price ?? Infinity)) || a.name.localeCompare(b.name))
       : ((a, b) => ((a.price ?? Infinity) - (b.price ?? Infinity)) || (b.q - a.q) || a.name.localeCompare(b.name));
-    allVisible.sort(compareOffers);
-    const maxQ = Math.max(0, ...allVisible.map(offer => offer.q));
+    allVisible.sort((a, b) => Number(a.local) - Number(b.local) || compareOffers(a, b));
+    const maxQ = Math.max(0, ...allVisible.filter(offer => !offer.local).map(offer => offer.q));
 
     return { targetName, priced, unlisted, bestPrice, allVisible, maxQ };
   });
 
   if (meta) {
     const cachePrefix = dataIsStale ? 'CACHE ONLY · ' : '';
-    meta.textContent = `${cachePrefix}${sellerKeys.size} BASES · ${totalOffers} PRICED OFFERS`;
+    meta.textContent = `${cachePrefix}${sellerKeys.size} BASE${sellerKeys.size === 1 ? '' : 'S'} · ${totalOffers} PRICED OFFER${totalOffers === 1 ? '' : 'S'}`;
   }
 
   grid.innerHTML = cards.map(card => {
@@ -206,8 +209,8 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const state = dataIsStale ? 'stale' : (card.priced.length ? 'ok' : (card.unlisted.length ? 'low' : 'empty'));
     const rows = card.allVisible.map(offer => {
       const isUnlisted = offer.price === null;
-      const isBest = !isUnlisted && card.bestPrice !== null && offer.price === card.bestPrice;
-      const fillPct = card.maxQ > 0 ? Math.max(3, Math.min(100, (offer.q / card.maxQ) * 100)) : 0;
+      const isBest = !offer.local && !isUnlisted && card.bestPrice !== null && offer.price === card.bestPrice;
+      const fillPct = !offer.local && card.maxQ > 0 ? Math.max(3, Math.min(100, (offer.q / card.maxQ) * 100)) : 0;
       const rowClass = dataIsStale ? 'stale' : (isUnlisted ? 'unlisted' : 'info');
       const localLabel = offer.local ? 'RHW LOCAL / OWN FACILITY · ' : '';
       const note = `${localLabel}${offer.system.toUpperCase()}${isBest ? ' · BEST PRICE' : ''}${isUnlisted ? ' · STOCK DETECTED / NOT LISTED' : ''}`;
@@ -225,11 +228,11 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
             <small class="${rowClass}">${escapeHTML(note)}</small>
           </div>
           <div class="supplier-commodity-metric stock">
-            <small>For Sale</small>
+            <small>${offer.local ? 'Above reserve' : 'For Sale'}</small>
             <strong class="scramble-market" data-val="${number(offer.q)}"></strong>
           </div>
           <div class="supplier-commodity-metric price">
-            <small>Unit Price</small>
+            <small>${offer.local ? 'RHW sells' : 'Unit Price'}</small>
             <strong class="scramble-market${isUnlisted ? ' unlisted' : ''}" data-val="${escapeHTML(priceText)}"></strong>
           </div>
           ${inputStock}
@@ -242,6 +245,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const empty = '<div class="supplier-commodity-row market-empty-row"><div class="supplier-commodity-name"><strong>NO SELLERS FOUND</strong><small>NO BASE ABOVE ITS MINIMUM RESERVE</small></div></div>';
     const pricedCount = card.priced.length;
     const unlistedCount = card.unlisted.length;
+    const winner = card.bestPrice === null ? null : card.priced.find(offer => offer.price === card.bestPrice);
     const bestPrice = card.bestPrice === null ? '—' : formatCurrency(card.bestPrice);
     const local = station?.shop_items?.find(item => commodityKey(item) === keyFromName(card.targetName));
     const here = firstFiniteApiStockValue(local, ['quantity','amount','stock']);
@@ -263,8 +267,9 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
             </div>
             <div class="supplier-title">${escapeHTML(title)}</div>
             <div class="market-best-price rhw-key-metric">
-              <small class="rhw-key-metric-label">Best unit price</small>
+              <small class="rhw-key-metric-label">Best external price</small>
               <strong class="rhw-key-metric-value">${escapeHTML(bestPrice)}</strong>
+              <span class="market-seller">${winner ? `${escapeHTML(winner.name)} · ${number(winner.q)} available` : unlistedCount ? 'No listed external price' : 'No external seller'}</span>
             </div>
             <div class="remote-facility-subline">${escapeHTML(localNote)}</div>
           </div>

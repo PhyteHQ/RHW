@@ -127,6 +127,7 @@ function renderShipyardControl() {
             <div class="yard-stage-slot"></div>
             <section class="yard-desk" aria-label="Ship project"></section>
             <div class="yard-register"></div>
+            <div class="yard-stock-source"></div>
           </div>
           <div class="shipyard-decision-strip" role="group"></div>
           <div class="yard-transport"></div>
@@ -153,6 +154,8 @@ function renderShipyardControl() {
     if (selector === '.yard-register') revealShipyardCard(mount);
   };
   update('.yard-register', register);
+  update('.yard-stock-source', decision ? `<strong>${snapshot.available ? snapshot.stale ? 'Saved stock' : 'Live stock' : 'Stock unavailable'}</strong>
+    <span>Station inventory · excludes simulated deliveries</span>` : '');
   update('.shipyard-decision-strip', decision);
   update('.yard-transport', cargoNote);
   update('#shipyardRequirements', requirements);

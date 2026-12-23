@@ -95,12 +95,14 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
         data-export-preview="${escapeHTML(recipeId)}" data-export-name="${escapeHTML(name)}"
         aria-label="Show next batch for ${escapeHTML(name)}" title="Preview material needs">
         <span aria-hidden="true" class="batch-badge"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" width="16" height="16"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>Batch</span></button>` : '';
+  let reserveBadge = '';
   if (role === 'export' && quantityValue !== null) {
     const min = apiStockBoundary(item).min;
+    if (min > 0) reserveBadge = ' export-reserve';
     if (min !== null) detail = quantityValue < min ? `${number(min - quantityValue)} below reserve` : `${number(quantityValue - min)} above reserve`;
   }
   const rate = daily > 0 ? `<span class="upkeep-rate">${number(daily)} / day</span>` : '';
-  const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}${rate}</small>` : '';
+  const safeDetail = detail ? `<small class="overview-stock-detail${reserveBadge}"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}${rate}</small>` : '';
   const referenceMarkup = reference ? `<span class="overview-stock-reference"><span aria-hidden="true">/</span> ${number(reference.value)} <small>${escapeHTML(reference.label)}</small></span>` : '';
   return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" data-stock-name="${escapeHTML(keyFromName(name))}" ${navigation}>
             ${preview}<span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
