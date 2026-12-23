@@ -110,6 +110,7 @@
     "./js/supply/core/vendor/LP-SOLVER-LICENSE.txt",
     "./assets/navigation.json.gz",
     "./assets/navigation-last-verified.json.gz",
-    "./assets/production-module-art.webp"
+    "./assets/production-module-art.webp",
+    "./assets/hydro-bay.webp"
   ]
 }

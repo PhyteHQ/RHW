@@ -109,6 +109,7 @@ def main():
             &&waste.querySelector('.stock-capacity-max-label').textContent==='Max 100.000';})()""")
         assert base.ev(cdp, r"""(()=>{const row=baseProductionList.children[2];
           return row.classList.contains('overview-hydro-card') && row.classList.contains('alert-ok')
+            && getComputedStyle(row,'::before').backgroundImage.includes('hydro-bay.webp')
             && row.querySelector('.inventory-production-link').textContent==='Food Rations'
             && row.querySelector('.overview-row-qty').textContent==='33.277'
             && row.querySelector(':scope>.stock-capacity .stock-capacity-max-label').textContent==='Max 100.000'
@@ -120,6 +121,7 @@ def main():
         assert base.ev(cdp, """(()=>{const panel=document.getElementById('rhwRecycling');
           return !!panel && productionGrid.nextElementSibling===panel
             && !!productionGrid.querySelector('.production-card')
+            && getComputedStyle(productionGrid.querySelector('[data-production-product="food rations"] .foundry-art'),'::before').backgroundImage.includes('hydro-bay.webp')
             && panel.querySelector('#recyclingSummary').textContent.includes('Weekly purchase savings')
             && [...panel.querySelectorAll('.daily-coverage .daily-ratio strong')].map(e=>e.textContent).join('|')==='100%|84,6%|65,2%'
             && panel.querySelectorAll('.daily-coverage dl div').length===12

@@ -1,4 +1,4 @@
-# Resolution Heavy Works Web App - V4.2.0
+# Resolution Heavy Works Web App - V4.2.1
 
 ## What changed in 4.2
 
