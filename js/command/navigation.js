@@ -126,6 +126,7 @@
         ? `${app.util.number(constrained.possibleCycles)} ${constrained.possibleCycles === 1 ? 'batch' : 'batches'} covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
         : `+${app.util.number(constrained.nextCycleGap)} for the next ${constrained.recipe.product} batch`,
       effect: `${constrained.recipe.product}: batch ${constrained.possibleCycles + 1}`,
+      impact: app.delivery?.taskImpact(constrained),
       supply: constrained.bottleneck.name, quantity: Math.ceil(constrained.nextCycleGap)
     }));
 
@@ -160,7 +161,11 @@
   function priorityMarkup(action) {
     const esc = app.util.escape;
     const effects = action.effects?.length > 1 ? `<small class="priority-effects">Affects: ${esc(action.effects.join(' · '))}</small>` : '';
-    return `<div class="command-priority-entry state-${action.state}"><button type="button" class="command-priority-item state-${action.state}" data-priority-jump="${action.node}" data-priority-nodes="${esc((action.nodes || [action.node]).join(' '))}" data-priority-target="${esc(action.target || '')}" data-priority-action="${action.action || 'stock'}"><span class="priority-state">${esc(action.label || action.state)}</span><span><strong>${esc(action.title)}</strong><small>${esc(action.meta)}</small>${effects}</span><b>Open ↗</b></button>${action.supply && Number.isSafeInteger(action.quantity) && action.quantity > 0 ? `<button type="button" class="priority-supply-button" data-supply-commodity="${esc(action.supply)}" data-supply-quantity="${action.quantity}" data-supply-purpose="${esc(action.effects?.join(' · ') || action.title)}" aria-label="Find ${app.util.number(action.quantity)} ${esc(action.supply)}">Find +${app.util.number(action.quantity)}</button>` : ''}</div>`;
+    const impact = action.impact ? `<span class="priority-impact"><small>One 5k hold · ${app.util.number(action.impact.qty)} units</small>${esc(action.impact.note)}</span>` : '';
+    const preview = action.node === 'production' && action.supply && action.target
+      ? `${impact}<button type="button" class="priority-supply-button" data-load-plan="${esc(action.supply)}" data-load-goal="${esc(action.target)}">Plan 5k load</button>` : '';
+    const find = action.supply && Number.isSafeInteger(action.quantity) && action.quantity > 0 ? `<button type="button" class="priority-supply-button" data-supply-commodity="${esc(action.supply)}" data-supply-quantity="${action.quantity}" data-supply-purpose="${esc(action.effects?.join(' · ') || action.title)}" aria-label="Find ${app.util.number(action.quantity)} ${esc(action.supply)}">Find +${app.util.number(action.quantity)}</button>` : '';
+    return `<div class="command-priority-entry state-${action.state}"><button type="button" class="command-priority-item state-${action.state}" data-priority-jump="${action.node}" data-priority-nodes="${esc((action.nodes || [action.node]).join(' '))}" data-priority-target="${esc(action.target || '')}" data-priority-action="${action.action || 'stock'}"><span class="priority-state">${esc(action.label || action.state)}</span><span><strong>${esc(action.title)}</strong><small>${esc(action.meta)}</small>${effects}</span><b>Open ↗</b></button>${preview || find}</div>`;
   }
 
   function renderPriorities() {

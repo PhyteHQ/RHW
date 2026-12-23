@@ -35,17 +35,22 @@ The header, export tiles and Production cards crop the same local artwork
 from `assets/production-module-art.webp`. The app uses navy panels and brass
 accents. The forum letter and exported BBCode retain their own styling.
 
-The status board starts with live facility supplies. Details expands the
+The status board starts with exports, available hulls and facility supplies.
+The Full view pairs current burn rates with remaining days. Details expands the
 capacity meters, limits and reference forecasts. Population still exposes
 the headcount source and local fallback form. The task shortcut beside Stock
-history moves focus to the full task queue. The page shows one priority on
-phones and up to three on desktop before expansion.
+history opens and focuses the task queue after the last stock section. The
+queue shows one priority on phones and up to three on desktop before expansion.
+Quick view starts with the first task open.
 
 The three export cards have separate actions. The picture selects a next
 batch preview, the name opens the recipe and the route icon opens Trade
 Desk. The preview uses the same pooled inputs, next uncovered batch and
 limiting material as Production. Missing data stays unknown. Selection
-persists across a stock refresh but does not write to device storage.
+persists across a stock refresh but does not write to device storage. A second
+press closes the preview. Plan delivery opens Logistics with that recipe and
+material. Show the post-delivery stock separately from potential output and
+the reserve. Each Trade Desk route uses its actual modeled delivery.
 
 Above 1100 px the sidebar sticks to the left as the masthead scrolls away.
 On smaller screens the four Command destinations and Tools share one

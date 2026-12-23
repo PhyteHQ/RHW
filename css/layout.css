@@ -276,16 +276,12 @@ html.rhw-focus-pass #inventoryStatusPanel .alert-list { padding-inline: 14px; }
 .shipyard-division-count { margin-top:auto;font:10px/1.4 var(--font-tech);letter-spacing:.12em;color:var(--gold); }
 .shipyard-registry-heading { display:flex;justify-content:space-between;gap:12px;margin-bottom:12px;color:var(--muted);font:13px/1.5 var(--font-main); }
 .shipyard-registry-heading small { font:10px/1.5 var(--font-tech);letter-spacing:.08em; }
-.shipyard-silhouette { position:absolute;right:20px;top:30px;width:150px;max-width:44%;height:55px;fill:var(--palette-gold-muted);opacity:.12;pointer-events:none; }
-.shipyard-silhouette.shipyard-silhouette--asteroid-miner { width:96px;height:88px;top:4px; }
-.shipyard-hull-card[aria-pressed="true"] .shipyard-silhouette { opacity:.22; }
 
 @media (max-width:760px) {
   .shipyard-divisions { gap:6px; }
   #shipyardControl .shipyard-divisions button { min-height:74px;align-items:center;justify-content:center;padding:10px 4px;gap:6px; }
   .shipyard-division-title,.shipyard-divisions small { display:none; }
   .shipyard-division-short { display:block;font:21px/1.1 var(--font-title);letter-spacing:.03em; }
-  .shipyard-silhouette { right:6px;top:20px;max-width:75%;opacity:.09; }
   #shipyardControl .shipyard-hull-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 /* Shipyard: one visual hierarchy for selection, coverage and material rows. */
@@ -872,4 +868,44 @@ html.rhw-focus-pass.rhw-workbench .comms-frame { container:communications / inli
  .rhw-page-heading h2 { font-size:1.85rem; }
  .rhw-page-heading p { font-size:13px; }
  html.rhw-focus-pass.rhw-workbench #shipyardControl .shipyard-control-head { padding:10px 12px; }
+}
+
+/* Registry plates use the same local hull outlines on the overview and in the yard. */
+.hull-drawing {
+  position:relative;display:grid;place-items:center;min-width:0;width:100%;height:78px;
+  color:#90c4e5;overflow:hidden;border-block:1px solid #81b9d745;
+  background:linear-gradient(90deg,#74b6d012 1px,transparent 1px) center/16px 16px,
+    linear-gradient(#74b6d012 1px,transparent 1px) center/16px 16px,
+    radial-gradient(ellipse,#22415b99,#09192a99);
+}
+.hull-drawing::before,.hull-drawing::after {
+  content:"";position:absolute;inset:auto 0 0;height:5px;opacity:.5;
+  background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 16px);
+}
+.hull-drawing::after { top:0;bottom:auto; }
+button .hull-drawing .shipyard-silhouette {
+  pointer-events:none;width:90%;max-width:245px;height:80%;fill:currentColor;fill-opacity:.27;
+  opacity:1;stroke:currentColor;stroke-linejoin:round;filter:drop-shadow(0 1px 5px #68bff533);
+}
+.hull-drawing path { vector-effect:non-scaling-stroke;stroke-width:1.15; }
+button:is([aria-pressed=true],:hover,:focus-visible) .hull-drawing { color:var(--gold);border-color:#e6c28673; }
+#shipyardControl .shipyard-hull-name { grid-row:1; }
+#shipyardControl .shipyard-hull-type { grid-row:2;margin:0 0 3px; }
+#shipyardControl .shipyard-hull-card { align-content:start; }
+.shipyard-hull-card .hull-drawing { grid-area:3/1/4/-1;margin-block:3px 6px; }
+#shipStockList .hull-drawing { grid-area:1/2;height:68px; }
+.shipyard-hull-card :is(.shipyard-hull-stock-label,.shipyard-hull-price-label) { grid-row:4; }
+.shipyard-hull-card :is(.shipyard-hull-stock,.shipyard-hull-price) { grid-row:5; }
+#shipyardControl .shipyard-next-ship strong { font:600 16px/1.45 var(--font-main);overflow-wrap:anywhere; }
+#shipyardControl .shipyard-next-ship strong span { color:var(--gold);font:inherit; }
+.yard-track { margin:5px 0 0 auto;display:block;width:min(78px,100%);height:4px;background:linear-gradient(90deg,var(--good) var(--ready),#73859a45 var(--ready)); }
+.yard-cargo { padding:0 16px;background:#0a1828;border-block:1px solid var(--line); }
+.yard-cargo summary { padding:12px 0;cursor:pointer;color:var(--gold);font:600 15px/1.4 var(--font-main); }
+.yard-cargo ol { margin:0;padding:0 0 0 22px;line-height:1.7; }
+.yard-cargo p { font:500 14px/1.5 var(--font-main);color:var(--muted); }
+@media(max-width:760px) {
+  .shipyard-hull-card .hull-drawing { order:-1;height:52px; }
+  #shipStockList .hull-drawing { height:48px; }
+  .yard-track { display:none; }
+  #shipyardControl .shipyard-hull-card { min-width:0; }
 }

@@ -60,6 +60,8 @@
       app.lifecycle.on('command:ready', 'quick-view', 98, syncQuick);
       syncQuick();
       heading.querySelector('#overviewQueueShortcut').addEventListener('click', () => {
+        const plan = document.getElementById('overviewPlan');
+        if (plan) plan.open = true;
         const queue = document.getElementById('overviewNextTitle');
         queue?.focus({ preventScroll: true });
         queue?.scrollIntoView({ block: 'start' });

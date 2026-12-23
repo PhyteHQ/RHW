@@ -74,7 +74,11 @@ def main() -> int:
               };
               const briefing=document.getElementById('commandBriefing');
               const briefingBeforeControls=rect(briefing).top<rect(document.getElementById('commandControlDeck')).top;
-              const inlineTasksVisible=visible(document.getElementById('overviewNextActions'));
+              const plan=document.getElementById('overviewPlan');
+              const deferred=!plan.open && rect(plan).top>=rect(document.getElementById('reserveList')).bottom;
+              document.getElementById('overviewQueueShortcut').click();
+              const inlineTasksVisible=deferred && plan.open && document.activeElement===document.getElementById('overviewNextTitle')
+                && visible(document.getElementById('overviewNextActions'));
               const tasksFirst=rect(document.getElementById('overviewNextActions')).top<rect(document.getElementById('overviewOperations')).top;
               const initialTasks=document.querySelectorAll('#overviewNextActions .command-priority-entry').length;
               const more=document.getElementById('overviewMoreTasks');
@@ -152,7 +156,7 @@ def main() -> int:
             if not initial.get("commandSingleRow") or not initial.get("commandLabelsFit") or initial.get("toolbarHeight", 9999) > 600:
                 raise RuntimeError(f"Mobile Command navigation/toolbar is not compact: {result}")
             if not initial.get("briefingBeforeControls") or not initial.get("inlineTasksVisible"):
-                raise RuntimeError(f"Daily briefing and tasks must precede detailed controls: {result}")
+                raise RuntimeError(f"Tasks should open from the top shortcut below all stock sections: {result}")
             if not initial.get("tasksFirst") or initial.get("initialTasks") != 1 or initial.get("expandedTasks", 0) <= 1:
                 raise RuntimeError(f"Mobile overview must show a first task with the rest readily available: {result}")
             if initial.get("selfFailures"):
@@ -242,7 +246,7 @@ def main() -> int:
                 })()""")
                 if geometry['overflow']>2 or geometry['scrollDeck']>2 or len(geometry['cards'])!=6 or not geometry['labelsFit'] or geometry['contentOverflow']:
                     layout_failures.append(f'Inventory overflow at {width}px: {geometry}')
-                if geometry['rows']!=['maintenanceList','exportList','smelterList','baseProductionList','reserveList','shipStockList']:
+                if geometry['rows']!=['exportList','shipStockList','maintenanceList','smelterList','baseProductionList','reserveList']:
                     layout_failures.append(f'Inventory reading order at {width}px: {geometry}')
                 cards=geometry['cards']
                 if width>=1201:
@@ -256,9 +260,9 @@ def main() -> int:
                         layout_failures.append(f'Telemetry must fit the branded desktop masthead at {width}px: {geometry}')
                 if width>=1200:
                     for idx,(parent,child) in enumerate(zip(cards,cards[1:])):
-                        # Queue, module status and manifest toolbar follow the export cards.
+                        # The manifest toolbar follows facility supplies.
                         gap = child['top'] - parent['bottom']
-                        if gap<=0 or (idx!=1 and gap>17) or abs(child['left']-parent['left'])>2 or abs(child['width']-parent['width'])>2:
+                        if gap<=0 or (idx!=2 and gap>17) or abs(child['left']-parent['left'])>2 or abs(child['width']-parent['width'])>2:
                             layout_failures.append(f'Inventory sections must have one aligned reading order at {width}px: {geometry}')
                     if cards[0]['top']>740 or geometry['quantity']<19 or geometry['kpi']<20:
                         layout_failures.append(f'Desktop HUD density at {width}px: {geometry}')

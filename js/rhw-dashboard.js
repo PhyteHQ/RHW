@@ -1875,6 +1875,12 @@ function shipyardSilhouette(hull) {
   return `<svg class="shipyard-silhouette${hull.key === 'asteroid-miner' ? ' shipyard-silhouette--asteroid-miner' : ''}" viewBox="${views[hull.key] || '0 0 200 72'}" aria-hidden="true" focusable="false"><path${transform}${fillRule} d="${paths[hull.key] || paths.halberd}"/></svg>`;
 }
 
+// The registry already has schematic silhouettes. Keep these visibly distinct
+// from an in-game photograph, both in the yard and in available stock.
+function hullDrawing(hull) {
+  return `<span class="hull-drawing" aria-hidden="true">${shipyardSilhouette(hull)}</span>`;
+}
+
 function renderShipyardControl() {
   const mount = els.shipyardControl;
   if (!mount) return;
@@ -1896,7 +1902,7 @@ function renderShipyardControl() {
     const stockText = record.stock !== null && boundary?.valid ? `${stock} / ${number(boundary.max)}` : stock;
     return `<button type="button" class="shipyard-hull-card" data-shipyard-select="${hull.key}"
       aria-pressed="${selected?.key === hull.key}" aria-controls="shipyardRequirements" aria-label="${escapeHTML(hull.name)} build requirements">
-      ${shipyardSilhouette(hull)}<span class="shipyard-hull-name">${escapeHTML(hull.label)}</span>
+      ${hullDrawing(hull)}<span class="shipyard-hull-name">${escapeHTML(hull.label)}</span>
       <span class="shipyard-hull-type">${escapeHTML(hull.subtitle)}</span>
       <span class="shipyard-hull-indicator" aria-hidden="true"></span>
       <span class="shipyard-hull-stock-label">${record.stock === null ? 'STOCK UNKNOWN' : boundary?.valid ? 'STOCK / MAX' : 'IN STOCK'}</span>
@@ -1910,13 +1916,18 @@ function renderShipyardControl() {
   let details = `<div class="shipyard-data-note">${snapshot.available ? 'RECIPE DATA UNAVAILABLE' : 'AWAITING VERIFIED INVENTORY'}<small>Stock and material coverage will appear when the data is available.</small></div>`;
   if (analysis?.recipeReady) {
     const { hull, buildable, nextHull, bottleneck, materials, prerequisites } = analysis;
+    const shortages = materials.filter(row => row.gap > 0);
+    const cargo = nextHull === null ? null : window.RHWV4?.deliveryModel?.packing(shortages, 5000, window.RHW_PRODUCTION_VOLUMES);
+    const cargoNote = cargo ? `<details class="yard-cargo"><summary>5k transport · ${number(cargo.count)} ${cargo.count === 1 ? 'load' : 'loads'} · ${number(cargo.volume)} cargo</summary>
+      <ol>${cargo.trips.map(parts => `<li>${parts.map(p => `${number(p.qty)} ${escapeHTML(p.name)}`).join(' + ')}</li>`).join('')}</ol>
+      <p>Standard volumes with mixed loads. Check actual ship volumes, seller availability and station limits in Trade Desk.</p></details>` : '';
     const state = buildable === null ? 'unknown' : shipyardTrafficState(buildable);
     const stock = yard.stockRecord(hull, snapshot).stock;
     const purpose = nextHull === null ? hull.label : `${hull.label} #${nextHull}`;
     const unknown = materials.filter(row => row.stock === null);
     const rows = materials.map(row => `<tr class="shipyard-material-row ${row.state}${row.id === bottleneck?.id ? ' bottleneck' : ''}" data-shipyard-material="${escapeHTML(row.id)}">
       <th scope="row"><div class="shipyard-material-name">${typeof supplyRouteButton === 'function' ? `<button type="button" class="rhw-supply-name" data-supply-commodity="${escapeHTML(row.name)}"${row.gap > 0 ? ` data-supply-quantity="${Math.ceil(row.gap)}" data-supply-purpose="${escapeHTML(purpose)}"` : ''} aria-label="Plan import route for ${escapeHTML(row.name)}">${escapeHTML(row.name)}</button>` : `<span>${escapeHTML(row.name)}</span>`}${row.gap > 0 && typeof purchaseSourceButton === 'function' ? purchaseSourceButton(row.name, row.gap, purpose) : ''}</div></th>
-      <td data-label="PER SHIP">${number(row.required)}</td><td data-label="STOCK">${row.stock === null ? '—' : number(row.stock)}</td>
+      <td data-label="PER SHIP">${number(row.required)}</td><td data-label="STOCK">${row.stock === null ? '—' : `${number(row.stock)}<span class="yard-track" aria-hidden="true" style="--ready:${Math.min(100,100*row.stock/(row.required*(nextHull||1)))}%"></span>`}</td>
       <td data-label="MISSING" class="shipyard-material-gap">${row.gap > 0 ? `<span class="shipyard-shortage">+${number(row.gap)}</span>` : '—'}</td>
     </tr>`).join('');
     const prerequisiteRows = prerequisites.map(row => `<li class="shipyard-prerequisite ${row.state}">
@@ -1926,8 +1937,8 @@ function renderShipyardControl() {
     decision = `<div class="shipyard-decision-strip" aria-label="${escapeHTML(hull.label)} stock and material coverage">
         <div class="shipyard-decision-metric"><small>${escapeHTML(hull.label.toUpperCase())} IN STOCK</small><strong>${stock === null ? 'UNKNOWN' : number(stock)}</strong></div>
         <div class="shipyard-decision-metric shipyard-coverage state-${state}"><small>MATERIAL FOR</small><strong>${buildable === null ? 'UNKNOWN' : `${number(buildable)} <span>MORE</span>`}</strong></div>
-        <div class="shipyard-decision-metric shipyard-next-ship"><small>${nextHull === null ? 'NEXT SHIP' : `NEXT SHIP #${number(nextHull)}`}</small><strong>${bottleneck ? `+${number(bottleneck.gap)} <span>${escapeHTML(bottleneck.name)}</span>` : 'AWAITING STOCK'}</strong></div>
-      </div>`;
+        <div class="shipyard-decision-metric shipyard-next-ship"><small>${nextHull === null ? 'NEXT SHIP' : `MISSING FOR SHIP #${number(nextHull)}`}</small><strong>${bottleneck ? shortages.map(row=>`<span>+${number(row.gap)} ${escapeHTML(row.name)}</span>`).join(' · ') : 'AWAITING STOCK'}</strong></div>
+      </div>${cargoNote}`;
     details = `${unknown.length ? `<p class="shipyard-data-note">Stock not reported: ${unknown.map(row => escapeHTML(row.name)).join(', ')}. Coverage remains unknown.</p>` : ''}
       <div class="shipyard-requirement-body">
         <div class="shipyard-materials">
@@ -1966,8 +1977,12 @@ function renderShipyardControl() {
     const focusSelector = mount.contains(active) ? active?.dataset?.shipyardSelect
       ? `[data-shipyard-select="${active.dataset.shipyardSelect}"]`
       : active?.dataset?.shipyardDivision ? `[data-shipyard-division="${active.dataset.shipyardDivision}"]`
-      : active?.hasAttribute('data-shipyard-calculate') ? '[data-shipyard-calculate]' : null : null;
+      : active?.hasAttribute('data-shipyard-calculate') ? '[data-shipyard-calculate]'
+      : active?.matches('.yard-cargo summary') ? '.yard-cargo summary' : null : null;
+    const cargoOpen = mount.querySelector('.yard-cargo')?.open && mount.dataset.activeHull === selected?.key;
     mount.innerHTML = markup;
+    mount.dataset.activeHull = selected?.key || '';
+    if (cargoOpen && mount.querySelector('.yard-cargo')) mount.querySelector('.yard-cargo').open = true;
     mount._shipyardMarkup = markup;
     if (focusSelector) mount.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
@@ -2094,6 +2109,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
   }
 
   const sellerKeys = new Set();
+  const station = allBases.find(marketBaseIsLocal);
   let totalOffers = 0;
   const cards = targets.map(targetName => {
     const key = keyFromName(targetName);
@@ -2198,7 +2214,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
             <strong>${input.quantity === null ? 'NOT REPORTED' : number(input.quantity)}</strong>
           </div>` : '';
       return `
-        <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}">
+        <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}${isBest ? ' best-quote' : ''}">
           <div class="supplier-commodity-name">
             <strong>${escapeHTML(offer.name)}</strong>
             <small class="${rowClass}">${escapeHTML(note)}</small>
@@ -2222,6 +2238,11 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const pricedCount = card.priced.length;
     const unlistedCount = card.unlisted.length;
     const bestPrice = card.bestPrice === null ? '—' : formatCurrency(card.bestPrice);
+    const local = station?.shop_items?.find(item => commodityKey(item) === keyFromName(card.targetName));
+    const here = firstFiniteApiStockValue(local, ['quantity','amount','stock']);
+    const payout = firstFiniteApiStockValue(local, ['price_to_sell_to_base','sell_price','price_sell']);
+    const localNote = `RHW stock · ${here === null ? 'Unknown' : number(here)}${payout > 0 ? ` · Pays ${formatCurrency(payout)} / unit` : ''}`;
+    const route = typeof supplyRouteButton === 'function' ? supplyRouteButton(title) : '';
     const linkClass = dataIsStale ? 'stale' : (pricedCount ? 'online' : (unlistedCount ? 'degraded' : 'idle'));
     const linkText = dataIsStale ? 'STALE DATA' : (pricedCount ? 'SCAN LIVE' : (unlistedCount ? 'UNLISTED STOCK' : 'NO SUPPLY'));
 
@@ -2240,9 +2261,9 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
               <small class="rhw-key-metric-label">Best unit price</small>
               <strong class="rhw-key-metric-value">${escapeHTML(bestPrice)}</strong>
             </div>
-            <div class="remote-facility-subline">${sort === 'price' ? 'SORTED BY BEST PRICE' : 'SORTED BY AVAILABLE STOCK'} // TOP ${Math.min(6, card.allVisible.length)} RESULTS</div>
+            <div class="remote-facility-subline">${escapeHTML(localNote)}</div>
           </div>
-          <span class="remote-link-pill ${linkClass}">${linkText}</span>
+          <div class="market-route"><span class="remote-link-pill ${linkClass}">${linkText}</span>${route}</div>
         </div>
         <div class="supplier-commodity-list">${rows || empty}</div>
       </div>`;
@@ -2375,7 +2396,7 @@ function stockChange(item, stock, baseline) {
   return `<small class="stock-change" data-change="${delta > 0 ? 'up' : 'down'}" title="${label}" aria-label="${label}">${value}</small>`;
 }
 
-function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '', trend = '', change = '' }) {
+function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '', trend = '', change = '', daily = null }) {
   const reference = overviewStockReference(item, role);
   const modules = globalThis.RHWV4?.production?.modules?.() || DASHBOARD_CONFIG.productionModules;
   const recipeId = !pooledStock && modules.find(module => keyFromName(module.product) === keyFromName(name))?.recipeId;
@@ -2388,9 +2409,14 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
         data-export-preview="${escapeHTML(recipeId)}" data-export-name="${escapeHTML(name)}"
         aria-label="Show next batch for ${escapeHTML(name)}" title="Preview material needs">
         <span aria-hidden="true" class="batch-badge"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" width="16" height="16"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>Batch</span></button>` : '';
-  const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}</small>` : '';
+  if (role === 'export' && quantityValue !== null) {
+    const min = apiStockBoundary(item).min;
+    if (min !== null) detail = quantityValue < min ? `${number(min - quantityValue)} below reserve` : `${number(quantityValue - min)} above reserve`;
+  }
+  const rate = daily > 0 ? `<span class="upkeep-rate">${number(daily)} / day</span>` : '';
+  const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}${rate}</small>` : '';
   const referenceMarkup = reference ? `<span class="overview-stock-reference"><span aria-hidden="true">/</span> ${number(reference.value)} <small>${escapeHTML(reference.label)}</small></span>` : '';
-  return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" ${navigation}>
+  return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" data-stock-name="${escapeHTML(keyFromName(name))}" ${navigation}>
             ${preview}<span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
             ${statusPill(state, role)}
             <div class="overview-row-meta">
@@ -2470,7 +2496,7 @@ function maintenanceRunway(item, stock, population) {
   if (daily === 0) return { detail: 'No upkeep', detailTitle: population?.source ?? '' };
   return {
     detail: formatStockRunway(stock, daily),
-    hours: stock / daily * 24,
+    daily, hours: stock / daily * 24,
     detailTitle: reference !== undefined ? `Estimated upkeep ${number(reference)} per day`
       : `${number(daily)} per day for ${number(population.total)} people · ${population.source}`
   };
@@ -2539,9 +2565,21 @@ function inventoryInputRow(name, recipeId, { showCapacity = false } = {}) {
 function renderShipStock() {
   const rows = window.RHWV4.inventoryModel.ships();
   const available = rows.filter(row => row.stock > 0), other = rows.filter(row => !(row.stock > 0));
-  const markup = row => `<li class="inventory-ship-row"><button type="button" data-inventory-hull="${escapeHTML(row.hull.key)}"><span>${escapeHTML(row.hull.label)}</span><strong>${number(row.stock)}</strong></button>${row.stock === null ? '<small>NOT REPORTED</small>' : ''}</li>`;
-  els.shipStockList.innerHTML = (available.length ? available.map(markup).join('') : '<li class="inventory-ship-empty">NO REPORTED SHIPS IN STOCK</li>')
-    + `<li class="inventory-other-ships"><details><summary>OTHER HULLS · ${other.length}</summary><ul>${other.map(markup).join('')}</ul></details></li>`;
+  const markup = ({hull,stock}) => `<li class="inventory-ship-row"><button type="button" data-inventory-hull="${escapeHTML(hull.key)}">
+    ${stock > 0 ? hullDrawing(hull) : ''}
+    <span>${escapeHTML(hull.label)}${stock > 0 ? `<small>${escapeHTML(hull.subtitle)}</small>` : ''}</span>
+    <strong>${stock === null ? 'Not reported' : number(stock)}${stock > 0 ? '<small>In stock</small>' : ''}</strong></button></li>`;
+  const html = (available.length ? available.map(markup).join('') : '<li class="inventory-ship-empty">No ships reported in stock</li>')
+    + (other.length ? `<li class="inventory-other-ships"><details><summary>Other hulls · ${other.length}</summary><ul>${other.map(markup).join('')}</ul></details></li>` : '');
+  const list = els.shipStockList;
+  if (list._stockMarkup !== html) {
+    const opened = list.querySelector('details')?.open;
+    const key = list.contains(document.activeElement) && document.activeElement?.dataset.inventoryHull;
+    list.innerHTML = html;
+    list._stockMarkup = html;
+    if (opened && list.querySelector('details')) list.querySelector('details').open = true;
+    if (key) list.querySelector(`[data-inventory-hull="${key}"]`)?.focus({ preventScroll:true });
+  }
   els.shipStockCount.textContent = rows.some(row => row.stock !== null) ? `${number(available.reduce((total, row) => total + row.stock, 0))} HULLS` : '—';
 }
 

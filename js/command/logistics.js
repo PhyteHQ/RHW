@@ -114,6 +114,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
   }
 
   const sellerKeys = new Set();
+  const station = allBases.find(marketBaseIsLocal);
   let totalOffers = 0;
   const cards = targets.map(targetName => {
     const key = keyFromName(targetName);
@@ -218,7 +219,7 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
             <strong>${input.quantity === null ? 'NOT REPORTED' : number(input.quantity)}</strong>
           </div>` : '';
       return `
-        <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}">
+        <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}${isBest ? ' best-quote' : ''}">
           <div class="supplier-commodity-name">
             <strong>${escapeHTML(offer.name)}</strong>
             <small class="${rowClass}">${escapeHTML(note)}</small>
@@ -242,6 +243,11 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
     const pricedCount = card.priced.length;
     const unlistedCount = card.unlisted.length;
     const bestPrice = card.bestPrice === null ? '—' : formatCurrency(card.bestPrice);
+    const local = station?.shop_items?.find(item => commodityKey(item) === keyFromName(card.targetName));
+    const here = firstFiniteApiStockValue(local, ['quantity','amount','stock']);
+    const payout = firstFiniteApiStockValue(local, ['price_to_sell_to_base','sell_price','price_sell']);
+    const localNote = `RHW stock · ${here === null ? 'Unknown' : number(here)}${payout > 0 ? ` · Pays ${formatCurrency(payout)} / unit` : ''}`;
+    const route = typeof supplyRouteButton === 'function' ? supplyRouteButton(title) : '';
     const linkClass = dataIsStale ? 'stale' : (pricedCount ? 'online' : (unlistedCount ? 'degraded' : 'idle'));
     const linkText = dataIsStale ? 'STALE DATA' : (pricedCount ? 'SCAN LIVE' : (unlistedCount ? 'UNLISTED STOCK' : 'NO SUPPLY'));
 
@@ -260,9 +266,9 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
               <small class="rhw-key-metric-label">Best unit price</small>
               <strong class="rhw-key-metric-value">${escapeHTML(bestPrice)}</strong>
             </div>
-            <div class="remote-facility-subline">${sort === 'price' ? 'SORTED BY BEST PRICE' : 'SORTED BY AVAILABLE STOCK'} // TOP ${Math.min(6, card.allVisible.length)} RESULTS</div>
+            <div class="remote-facility-subline">${escapeHTML(localNote)}</div>
           </div>
-          <span class="remote-link-pill ${linkClass}">${linkText}</span>
+          <div class="market-route"><span class="remote-link-pill ${linkClass}">${linkText}</span>${route}</div>
         </div>
         <div class="supplier-commodity-list">${rows || empty}</div>
       </div>`;

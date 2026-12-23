@@ -154,8 +154,8 @@
     panel = document.createElement('section');
     panel.id='rhwRecycling';panel.className='rhw-recycling';
     panel.setAttribute('aria-labelledby','recyclingTitle');
-    panel.innerHTML = '<header class="recycling-head"><div><small>INDUSTRIAL RECYCLING · PLANNING</small><h3 id="recyclingTitle">Closed-loop production</h3></div><a href="https://docs.google.com/spreadsheets/d/1vdCeuqa1ZtsVWxbXKwt9GVq3pA_ycykT0Wy59WNPtbw/edit#gid=202612056" target="_blank" rel="noopener noreferrer">LEDGER ↗</a></header>'+
-      '<div id="recyclingLiveStock" class="recycling-live"></div><div id="recyclingSummary" aria-live="polite"></div>'+
+    panel.innerHTML = '<header class="recycling-head"><div><small>PLANNING · DAILY AVERAGES</small><h3 id="recyclingTitle">How much can RHW supply?</h3></div><a href="https://docs.google.com/spreadsheets/d/1vdCeuqa1ZtsVWxbXKwt9GVq3pA_ycykT0Wy59WNPtbw/edit#gid=202612056" target="_blank" rel="noopener noreferrer">LEDGER ↗</a></header>'+
+      '<div id="recyclingSummary" aria-live="polite"></div><div id="recyclingLiveStock" class="recycling-live"></div>'+
       '<details class="recycling-settings"><summary>Scenario settings &amp; prices</summary><div class="recycling-controls">'+
       select('scrapRecipe','Scrap recipe',[['basic','Basic'],['advanced','Advanced']])+select('moxRecipe','MOX recipe',[['basic','Basic'],['advanced','Advanced']])+
       select('mode','Scrap strategy',[['continuous','Continuous'],['upkeep','Upkeep only'],['recycled','Recycled only']])+
@@ -189,6 +189,35 @@
   const pair=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
   const metric=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
   function update(target,markup){if(target&&target.innerHTML!==markup)target.innerHTML=markup;}
+  function coverageCard(name, source, basis, need, made, coverage, buy, surplus, note) {
+    const fraction = Number.isFinite(coverage) ? Math.min(1,coverage) : null;
+    const label = need === 0 ? 'No demand' : pc(fraction);
+    return `<article class="daily-coverage"><small>${esc(source)}</small><h4>${esc(name)}</h4>
+      <div class="daily-ratio"><strong>${label}</strong>${esc(basis)}</div>
+      <div class="daily-meter" aria-hidden="true"><i style="width:${100*(fraction ?? 0)}%"></i></div>
+      <dl>${pair('Demand / day',q(need))}${pair('Produced / day',q(made))}${pair('Buy / day',q(buy))}${pair('Surplus / day',q(surplus))}</dl>
+      <small>${esc(note)}</small></article>`;
+  }
+
+  function dailyComparison(result,snapshot) {
+    const hydro = app.production.hydroEstimate({ population:app.inventoryModel.population(snapshot),
+      fertilizerPrice:snapshot.available ? priceSell(findCommodity('Fertilizers')) : null,
+      foodPrice:snapshot.available ? priceSell(findCommodity('Food Rations')) : null });
+    const foodSavings = Number.isFinite(hydro?.savingsPerDay) ? money(7*hydro.savingsPerDay) : 'Unknown';
+    const surplus = Number.isFinite(hydro?.foodToBuyPerDay) ? Math.max(0,hydro.foodPerDay-hydro.foodDemandPerDay) : null;
+    const hydroMode = app.production.hydroRecipes.find(recipe => recipe.recipeId === hydro?.recipeId)?.label;
+    return `<div class="daily-comparison">
+      ${coverageCard('Basic Alloy',`Scrap Smelter · ${result.scrapRecipe}`,'Station upkeep',result.demandBA,result.baOutput,
+        result.baCoverage,result.baBuy,result.baSurplus,`${q(result.scrapInternal)} Scrap recycled / day`)}
+      ${coverageCard('Food Rations','Hydro Bay · planned',`Food for ${q(hydro?.populationTotal)} people`,hydro?.foodDemandPerDay,
+        hydro?.foodPerDay,hydro?.coveragePercent / 100,hydro?.foodToBuyPerDay,surplus,`Continuous · ${hydroMode || 'Recipe unavailable'}`)}
+      ${coverageCard('MOX',`MOX Plant · ${result.moxRecipe}`,'Production fuel',result.fuelDemand,result.moxOutput,
+        result.coverage,result.fuelBuy,result.moxSurplus,`${q(result.wasteInternal)} Toxic Waste recycled / day`)}
+    </div><div class="daily-savings">${metric('Weekly purchase savings · Alloy + MOX',money(result.weekly))}
+      ${metric('Hydro Bay estimate / week · separate',foodSavings)}</div>
+    <p class="daily-assumptions">MOX demand follows planned uptime · Chambers ${scenario.chamber}% · Reactors ${scenario.reactor}% · Refinery ${scenario.refinery}% · Scrap Smelter up to ${scenario.scrap}%. Consumer Goods still require deliveries.</p>`;
+  }
+
   function render() {
     const panel=mount();
     if (!panel) return;
@@ -204,12 +233,7 @@
     }
     const data=recipeData(), result=calculate(scenario,prices,data);
     if(!result){update(panel.querySelector('#recyclingSummary'),'<p>Recipe data or cycle time unavailable.</p>');update(panel.querySelector('#recyclingBreakdown'),'');return;}
-    const summary='<div class="recycling-kpis">'+metric('Weekly purchase savings',money(result.weekly))+
-      metric('MOX demand covered',pc(result.coverage))+metric('Scrap recycled / day',q(result.scrapInternal))+
-      metric('Toxic Waste recycled / day',q(result.wasteInternal))+'</div>'+
-      '<div class="recycling-flow">'+metric('BA produced / day',q(result.baOutput))+metric('BA surplus / day',q(result.baSurplus))+
-      metric('MOX produced / day',q(result.moxOutput))+metric('MOX to buy / day',q(result.fuelBuy))+'</div>';
-    update(panel.querySelector('#recyclingSummary'),summary);
+    update(panel.querySelector('#recyclingSummary'),dailyComparison(result,snapshot));
     const material='<dl class="recycling-detail-list">'+[
       ['Chambers → free Scrap',q(result.chamberScrap)],['Chambers → free TW',q(result.chamberWaste)],
       ['Scrap Smelter → free TW',q(result.scrapWaste)],['Refinery → free TW',q(result.refineryWaste)],

@@ -82,7 +82,7 @@ function stockChange(item, stock, baseline) {
   return `<small class="stock-change" data-change="${delta > 0 ? 'up' : 'down'}" title="${label}" aria-label="${label}">${value}</small>`;
 }
 
-function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '', trend = '', change = '' }) {
+function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '', trend = '', change = '', daily = null }) {
   const reference = overviewStockReference(item, role);
   const modules = globalThis.RHWV4?.production?.modules?.() || DASHBOARD_CONFIG.productionModules;
   const recipeId = !pooledStock && modules.find(module => keyFromName(module.product) === keyFromName(name))?.recipeId;
@@ -95,9 +95,14 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
         data-export-preview="${escapeHTML(recipeId)}" data-export-name="${escapeHTML(name)}"
         aria-label="Show next batch for ${escapeHTML(name)}" title="Preview material needs">
         <span aria-hidden="true" class="batch-badge"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" width="16" height="16"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>Batch</span></button>` : '';
-  const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}</small>` : '';
+  if (role === 'export' && quantityValue !== null) {
+    const min = apiStockBoundary(item).min;
+    if (min !== null) detail = quantityValue < min ? `${number(min - quantityValue)} below reserve` : `${number(quantityValue - min)} above reserve`;
+  }
+  const rate = daily > 0 ? `<span class="upkeep-rate">${number(daily)} / day</span>` : '';
+  const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}${rate}</small>` : '';
   const referenceMarkup = reference ? `<span class="overview-stock-reference"><span aria-hidden="true">/</span> ${number(reference.value)} <small>${escapeHTML(reference.label)}</small></span>` : '';
-  return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" ${navigation}>
+  return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" data-stock-name="${escapeHTML(keyFromName(name))}" ${navigation}>
             ${preview}<span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
             ${statusPill(state, role)}
             <div class="overview-row-meta">
@@ -177,7 +182,7 @@ function maintenanceRunway(item, stock, population) {
   if (daily === 0) return { detail: 'No upkeep', detailTitle: population?.source ?? '' };
   return {
     detail: formatStockRunway(stock, daily),
-    hours: stock / daily * 24,
+    daily, hours: stock / daily * 24,
     detailTitle: reference !== undefined ? `Estimated upkeep ${number(reference)} per day`
       : `${number(daily)} per day for ${number(population.total)} people · ${population.source}`
   };
@@ -246,9 +251,21 @@ function inventoryInputRow(name, recipeId, { showCapacity = false } = {}) {
 function renderShipStock() {
   const rows = window.RHWV4.inventoryModel.ships();
   const available = rows.filter(row => row.stock > 0), other = rows.filter(row => !(row.stock > 0));
-  const markup = row => `<li class="inventory-ship-row"><button type="button" data-inventory-hull="${escapeHTML(row.hull.key)}"><span>${escapeHTML(row.hull.label)}</span><strong>${number(row.stock)}</strong></button>${row.stock === null ? '<small>NOT REPORTED</small>' : ''}</li>`;
-  els.shipStockList.innerHTML = (available.length ? available.map(markup).join('') : '<li class="inventory-ship-empty">NO REPORTED SHIPS IN STOCK</li>')
-    + `<li class="inventory-other-ships"><details><summary>OTHER HULLS · ${other.length}</summary><ul>${other.map(markup).join('')}</ul></details></li>`;
+  const markup = ({hull,stock}) => `<li class="inventory-ship-row"><button type="button" data-inventory-hull="${escapeHTML(hull.key)}">
+    ${stock > 0 ? hullDrawing(hull) : ''}
+    <span>${escapeHTML(hull.label)}${stock > 0 ? `<small>${escapeHTML(hull.subtitle)}</small>` : ''}</span>
+    <strong>${stock === null ? 'Not reported' : number(stock)}${stock > 0 ? '<small>In stock</small>' : ''}</strong></button></li>`;
+  const html = (available.length ? available.map(markup).join('') : '<li class="inventory-ship-empty">No ships reported in stock</li>')
+    + (other.length ? `<li class="inventory-other-ships"><details><summary>Other hulls · ${other.length}</summary><ul>${other.map(markup).join('')}</ul></details></li>` : '');
+  const list = els.shipStockList;
+  if (list._stockMarkup !== html) {
+    const opened = list.querySelector('details')?.open;
+    const key = list.contains(document.activeElement) && document.activeElement?.dataset.inventoryHull;
+    list.innerHTML = html;
+    list._stockMarkup = html;
+    if (opened && list.querySelector('details')) list.querySelector('details').open = true;
+    if (key) list.querySelector(`[data-inventory-hull="${key}"]`)?.focus({ preventScroll:true });
+  }
   els.shipStockCount.textContent = rows.some(row => row.stock !== null) ? `${number(available.reduce((total, row) => total + row.stock, 0))} HULLS` : '—';
 }
 
