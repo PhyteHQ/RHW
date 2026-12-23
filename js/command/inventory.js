@@ -53,7 +53,10 @@ function telemetryPlaceholderRow() {
 function renderOverviewTelemetryState(message, state = 'low') {
   [els.maintenanceList, els.exportList, els.reserveList, els.shipStockList,
     document.getElementById('smelterList'), document.getElementById('baseProductionList')].forEach(target => {
-    if (target) target.innerHTML = telemetryPlaceholderRow(message, state);
+    if (target) {
+      target._stockMarkup = null;
+      target.innerHTML = telemetryPlaceholderRow(message, state);
+    }
   });
   window.RHWV4?.pobOverview?.showExport();
   [els.maintenanceCount, els.exportCount, els.reserveCount, els.shipStockCount].forEach(target => {
@@ -61,7 +64,25 @@ function renderOverviewTelemetryState(message, state = 'low') {
   });
 }
 
-function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '' }) {
+function stockComparison() {
+  if (typeof previousStock === 'undefined' || !previousStock || telemetrySnapshot().stale) return null;
+  const { amounts, date } = previousStock;
+  const options = { hour: '2-digit', minute: '2-digit' };
+  if (date.toDateString() !== lastLoaded.toDateString()) Object.assign(options, { day: 'numeric', month: 'short' });
+  return { amounts, since: date.toLocaleString('en-GB', options) };
+}
+
+function stockChange(item, stock, baseline) {
+  if (!baseline || !item || stock === null) return '';
+  const before = baseline.amounts.get(commodityKey(item));
+  if (!Number.isFinite(before) || before === stock) return '';
+  const delta = stock - before;
+  const value = (delta > 0 ? '+' : '') + number(delta);
+  const label = `${value} since the last successful sync at ${baseline.since}`;
+  return `<small class="stock-change" data-change="${delta > 0 ? 'up' : 'down'}" title="${label}" aria-label="${label}">${value}</small>`;
+}
+
+function renderOverviewRow({ state, role, name, item = null, capacityItem = item, detail = '', detailTitle = '', quantityValue = 0, extraClass = '', pooledStock = false, breakdown = '', input = '', actions = '', forecast = '', trend = '', change = '' }) {
   const reference = overviewStockReference(item, role);
   const modules = globalThis.RHWV4?.production?.modules?.() || DASHBOARD_CONFIG.productionModules;
   const recipeId = !pooledStock && modules.find(module => keyFromName(module.product) === keyFromName(name))?.recipeId;
@@ -72,18 +93,19 @@ function renderOverviewRow({ state, role, name, item = null, capacityItem = item
   const preview = role === 'export' && recipeId
     ? `<button type="button" class="foundry-art" aria-pressed="false" aria-controls="exportNext"
         data-export-preview="${escapeHTML(recipeId)}" data-export-name="${escapeHTML(name)}"
-        aria-label="Show next batch for ${escapeHTML(name)}"></button>` : '';
+        aria-label="Show next batch for ${escapeHTML(name)}" title="Preview material needs">
+        <span aria-hidden="true" class="batch-badge"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" width="16" height="16"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>Batch</span></button>` : '';
   const safeDetail = detail ? `<small class="overview-stock-detail"${detailTitle ? ` title="${escapeHTML(detailTitle)}"` : ''}>${escapeHTML(detail)}</small>` : '';
   const referenceMarkup = reference ? `<span class="overview-stock-reference"><span aria-hidden="true">/</span> ${number(reference.value)} <small>${escapeHTML(reference.label)}</small></span>` : '';
   return `<li class="overview-stock-row alert-${state}${extraClass ? ` ${extraClass}` : ''}" ${navigation}>
             ${preview}<span class="overview-item-copy"><span class="rhw-supply-material">${title}${trade}${actions}</span></span>
             ${statusPill(state, role)}
             <div class="overview-row-meta">
-              <div class="overview-stock-value"><strong class="overview-row-qty">${number(quantityValue)}</strong>${pooledStock ? '<small class="overview-stock-total">Total</small>' : ''}${referenceMarkup}</div>
+              <div class="overview-stock-value"><strong class="overview-row-qty">${number(quantityValue)}</strong>${change}${pooledStock ? '<small class="overview-stock-total">Total</small>' : ''}${referenceMarkup}</div>
               ${safeDetail}
             </div>
             ${breakdown}
-            ${renderStockCapacity(capacityItem, state)}
+            ${trend}${renderStockCapacity(capacityItem, state)}
             ${forecast}
             ${role === 'reserve' && input ? `<div class="inventory-reserve-inputs">${input}</div>` : input}
           </li>`;
@@ -137,16 +159,25 @@ function overviewDetail(item, state, role) {
 
 const runwayDays = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
+function formatStockRunway(stock, daily) {
+  if (stock === 0) return 'Empty';
+  const hours = stock / daily * 24;
+  if (hours < 1) return '<1 hour';
+  if (hours < 48) return `~${Math.floor(hours)} ${hours < 2 ? 'hour' : 'hours'}`;
+  return `~${runwayDays.format(stock / daily)} days`;
+}
+
 function maintenanceRunway(item, stock, population) {
   const key = commodityKey(item);
   const reference = DASHBOARD_CONFIG.maintenanceDailyReference[key];
   const populationSupply = key === 'food rations' || key === 'consumer goods';
   if (reference === undefined && !populationSupply) return null;
   const daily = reference ?? population?.unitsPerDay;
-  if (daily === undefined) return { detail: 'Set population for coverage' };
+  if (daily === undefined) return { detail: 'No estimate', detailTitle: 'Set population to estimate supply coverage' };
   if (daily === 0) return { detail: 'No upkeep', detailTitle: population?.source ?? '' };
   return {
-    detail: `~${runwayDays.format(stock / daily)} days`,
+    detail: formatStockRunway(stock, daily),
+    hours: stock / daily * 24,
     detailTitle: reference !== undefined ? `Estimated upkeep ${number(reference)} per day`
       : `${number(daily)} per day for ${number(population.total)} people · ${population.source}`
   };
@@ -169,13 +200,14 @@ function supplyForecastMarkup(forecast) {
     </div>`;
 }
 
-function renderList(target, list, emptyText, roleOverride = null, population = null) {
+function renderList(target, list, emptyText, roleOverride = null, population = null, baseline = null) {
   if (!target) return;
   if (!list.length) {
+    target._stockMarkup = null;
     target.innerHTML = renderOverviewEmptyRow(emptyText);
     return;
   }
-  target.innerHTML = list.map(item => {
+  const markup = list.map(item => {
     const role = roleOverride || assetRole(item);
     const stock = item.missing ? null : firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
     const state = stock === null ? 'waiting' : stateForRole(item, role);
@@ -184,10 +216,18 @@ function renderList(target, list, emptyText, roleOverride = null, population = n
     return renderOverviewRow({
       state, role, name: displayName(item), item, quantityValue: stock,
       detail: overviewDetail(item, state, role), ...coverage,
-      ...(forecast && coverage && stock !== null && forecast.stockDays !== null ? { detail: `${coverage.detail} stock` } : {}),
+      ...(coverage?.hours > 0 ? { detail: `${coverage.detail} stock` } : {}),
+      change: stockChange(item, stock, baseline),
+      trend: window.RHWV4?.stockTrends?.button(displayName(item)) || '',
       forecast: supplyForecastMarkup(forecast)
     });
   }).join('');
+  // Keep the focused control and the selected preview intact across equal polls.
+  if (target._stockMarkup === markup) return;
+  const focused = target.contains(document.activeElement) ? [...target.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  target.innerHTML = markup;
+  target._stockMarkup = markup;
+  if (focused >= 0) target.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
 }
 
 function inventoryInputRow(name, recipeId, { showCapacity = false } = {}) {
@@ -301,8 +341,15 @@ function renderOverview() {
   scrambleText(els.maintenanceCount, maintenance.length);
   scrambleText(els.exportCount, exports.length);
   scrambleText(els.reserveCount, delivered.length);
-  renderList(els.maintenanceList, maintenance, 'FACILITY RESERVES STABLE', 'maintenance', population);
-  renderList(els.exportList, exports, 'NO EXPORT ASSETS DETECTED', 'export');
+  const comparison = stockComparison();
+  renderList(els.maintenanceList, maintenance, 'FACILITY RESERVES STABLE', 'maintenance', population, comparison);
+  renderList(els.exportList, exports, 'NO EXPORT ASSETS DETECTED', 'export', null, comparison);
+  const legend = document.getElementById('stockChangeLegend');
+  if (legend) {
+    legend.hidden = !comparison || !document.querySelector('#commandBriefing .stock-change');
+    legend.textContent = legend.hidden ? '' : `± since ${comparison.since}`;
+  }
+  window.RHWV4?.stockTrends?.schedule();
   window.RHWV4?.pobOverview?.showExport();
   els.reserveList.innerHTML = delivered.map(renderReserveCard).join('');
   const smelter = document.getElementById('smelterList');
@@ -379,14 +426,17 @@ function renderManifest() {
 
   updateSortArrows();
 
+  const comparison = stockComparison();
   els.itemsBody.innerHTML = visible.map(item => {
     const role = assetRole(item);
     const state = manifestState(item);
     const routeAction = hasAssetRole(item, 'export') && typeof exportRouteButton === 'function' ? exportRouteButton(displayName(item))
       : typeof supplyRouteButton === 'function' ? supplyRouteButton(displayName(item)) : '';
     const stock = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
-    return `<tr><td class="asset-cell"><span class="rhw-supply-material"><strong>${escapeHTML(displayName(item))}</strong>${routeAction}</span></td><td>${rolePillsFor(item)}</td><td>${statusPill(state, role)}</td><td class="numeric-cell manifest-stock">${number(stock)}${renderStockCapacity(item, state)}</td><td class="numeric-cell price-cell sell-price">${formatCurrency(priceSell(item))}</td><td class="numeric-cell price-cell buy-price">${formatCurrency(priceBuy(item))}</td></tr>`;
+    const trend = window.RHWV4?.stockTrends?.button(displayName(item)) || '';
+    return `<tr><td class="asset-cell"><span class="rhw-supply-material"><strong>${escapeHTML(displayName(item))}</strong>${routeAction}</span>${trend}</td><td>${rolePillsFor(item)}</td><td>${statusPill(state, role)}</td><td class="numeric-cell manifest-stock">${number(stock)}${stockChange(item, stock, comparison)}${renderStockCapacity(item, state)}</td><td class="numeric-cell price-cell sell-price">${formatCurrency(priceSell(item))}</td><td class="numeric-cell price-cell buy-price">${formatCurrency(priceBuy(item))}</td></tr>`;
   }).join('');
+  window.RHWV4?.stockTrends?.schedule();
 }
 
 function renderAll() {

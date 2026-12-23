@@ -170,7 +170,9 @@ def main():
             return write.call(this, key, value);
           };
           window.fetch = (input, options) => {
-            if (String(input?.url || input).endsWith('/stock-history/months/price-check.json')) {
+            // Keep the first render independent from the public archive. The
+            // dated archive fixture is installed after the first stock sync.
+            if (String(input?.url || input).includes('/stock-history/')) {
               return Promise.resolve(new Response(null, {status: 404}));
             }
             if (String(input?.url || input).includes('darkstat.dd84ai.com/api/pobs')) {
@@ -331,6 +333,55 @@ def main():
             assert history['imports'] == ['all', 'compare', 'niobium ore'] and history['exports'] == ['all', 'compare', 'reactor systems'], (width, history)
             assert history['allCount'] == 10, (width, history)
             assert all(history[key] for key in ('active','chart','fits','retained','shortcutVisible','shortcutOpened','returned','halfYear','year','exportAll','searchWorks','openWorks','comparison','removable','personnel','shipyard','reserves','byproducts')), (width, history)
+        cdp.call('Emulation.setDeviceMetricsOverride', {'width': 360, 'height': 800, 'deviceScaleFactor': 1, 'mobile': True})
+        briefing = base.ev(cdp, """(async()=>{
+          const byId=id=>document.getElementById(id);
+          const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          await frame();
+          const trend=document.querySelector('#maintenanceList [data-trend="food rations"]');
+          const samples=!!trend?.querySelector('svg path')&&trend.dataset.direction==='down';
+          const requests=window.__rhwHistoryRequests.length;
+          trend.click();
+          await frame();
+          const week=!byId('inventoryHistoryPanel').hidden&&document.querySelector('[data-history-item]').value==='food rations'
+            &&document.querySelector('[data-history-days="7"]').getAttribute('aria-pressed')==='true'
+            &&window.__rhwHistoryRequests.length===requests;
+          byId('inventoryStatusTab').click();
+          window.__rhwBeforeComparison=allBases;
+          const next=structuredClone(allBases);
+          const stock=next.find(base=>base.name===rhwBase.name).shop_items;
+          stock.find(item=>commodityKey(item)==='food rations').quantity-=27;
+          stock.find(item=>commodityKey(item)==='basic alloy').quantity+=12;
+          acceptTelemetry(next,new Date().toISOString());
+          renderAll();renderAll();
+          const changes=[...byId('maintenanceList').querySelectorAll('.stock-change')].map(e=>e.textContent.trim());
+          const compared=changes.length===2&&changes.includes('-27')&&changes.includes('+12')&&!byId('stockChangeLegend').hidden;
+          const toggle=byId('overviewQuickToggle');
+          toggle.click();
+          await frame();
+          window.scrollTo({top:0,behavior:'instant'});
+          const compact=toggle.getAttribute('aria-pressed')==='true'&&byId('quickPriceCheck').getBoundingClientRect().height>=44
+            &&byId('quickPopulation').getBoundingClientRect().height>=44&&byId('overviewNextActions').children.length===1
+            &&byId('overviewNextActions').getBoundingClientRect().bottom<=byId('rhwAppNav').getBoundingClientRect().top
+            &&byId('exportList').querySelectorAll('.overview-row-qty').length===3
+            &&!byId('maintenanceList').querySelector('.stock-trend').getBoundingClientRect().height;
+          return {samples,week,compared,compact};
+        })()""")
+        capture(cdp, '360-quick-view')
+        assert all(briefing.values()), briefing
+        assert base.ev(cdp, """(()=>{
+          document.getElementById('quickPopulation').click();
+          const population=document.getElementById('rhwPopulation');
+          const editing=population.open&&population.contains(document.activeElement);
+          population.open=false;
+          document.getElementById('overviewQuickToggle').click();
+          const restored=window.__rhwBeforeComparison;
+          delete window.__rhwBeforeComparison;
+          acceptTelemetry(restored,new Date().toISOString(),true);renderAll();
+          const suppressed=!document.querySelector('#commandBriefing .stock-change');
+          acceptTelemetry(restored,new Date().toISOString());renderAll();
+          return editing&&suppressed&&!document.getElementById('inventoryStatusPanel').classList.contains('is-quick');
+        })()""")
         report = []
         for width in WIDTHS:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 940 if width > 760 else 844, 'deviceScaleFactor': 1, 'mobile': width <= 760})

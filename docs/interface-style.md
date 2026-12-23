@@ -19,6 +19,16 @@ sources and regenerate assets with `python3 scripts/build_app_assets.py`.
 
 ## Crown and Foundry
 
+The small seven-day graphs open the selected commodity in Stock History.
+Keep the last-sync quantity change beside the stock figure so it has a
+separate time reference. Show a gap when the commodity is absent or two
+observations are more than eight hours apart. The light movement on stock
+updates and button feedback follows the system setting for reduced motion.
+
+On phones and tablets, Quick view uses the same inventory and task controls
+as the full briefing. Preserve the 44 px touch targets, the connection state
+and access to Price Check when adjusting its layout.
+
 The masthead pairs the RHW crest with a serif wordmark, New London and
 Bretonia. On narrow screens the crest sits to the left of the wordmark.
 The header, export tiles and Production cards crop the same local artwork

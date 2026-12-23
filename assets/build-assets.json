@@ -1,17 +1,17 @@
 {
   "css/rhw-app.css": {
     "sources": 12,
-    "bytes": 484804,
-    "sha256": "4b87bc6a9e624cbccd95759b9404395d0eae8a3ce65cb60f03e50bd678a13590"
+    "bytes": 497388,
+    "sha256": "7f8f66746d79e1d4a58f29edf1c137abe666cd8330e12a61380da1e5949a393c"
   },
   "js/rhw-dashboard.js": {
     "sources": 15,
-    "bytes": 151739,
-    "sha256": "15c9cc457e3173ce784d350633ff915e9ceba5c4c37a187af3975dbbddf34830"
+    "bytes": 155398,
+    "sha256": "387f914db22ee14338205e17695a2ad3d589acc59aac0719f2a0e2c546d1e0fd"
   },
   "js/rhw-workspaces.js": {
-    "sources": 47,
-    "bytes": 578516,
-    "sha256": "b3465757dbdb2c95b6abc52b26129f84827e4c2693c4729053a844fa47c562e9"
+    "sources": 48,
+    "bytes": 590611,
+    "sha256": "58d12ecaf0aaaa5369c80bdd3a5e2ea302d42ee99e8eddce5483f377458133df"
   }
 }

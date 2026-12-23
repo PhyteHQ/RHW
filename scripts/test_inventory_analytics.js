@@ -19,6 +19,18 @@ assert.equal(s.first.amount,100);assert.equal(s.last.amount,0);assert.equal(s.de
 assert.equal(s.points[1].amount,null);assert.equal(s.measured.length,2);
 const missing=h.summarize(data,'food rations',now+1,now+2);
 assert.equal(missing.last,null);assert.equal(missing.delta,null);
+vm.runInContext(fs.readFileSync('js/command/stock-trends.js','utf8'),context);
+const trace=context.window.RHWV4.stockTrends.trace;
+const start=h.periodStart(now,'7');
+assert.equal(trace(missing,start,now),'');
+const path=trace(s,start,now);
+assert.equal(path.match(/M/g).length,2,'Preserve isolated observations including a reported zero');
+assert.doesNotMatch(path,/L|NaN|Infinity/,'Missing measurements break the line');
+const points=[0,1,2,3,14].map((n,i)=>({time:start+n*3600000,amount:i===1?null:0}));
+const flat=trace({points,measured:points.filter(p=>p.amount!==null)},start,now);
+assert.equal(flat.match(/M/g).length,3,'Never bridge a missing stock value or an archive gap over eight hours');
+assert.equal(flat.match(/L/g).length,1);
+assert.doesNotMatch(flat,/NaN|Infinity/);
 assert.equal(h.choicesFor(data,'exports',-Infinity,now).length,1);
 assert.equal(h.choicesFor(data,'shipyard',-Infinity,now)[0][0],'bretonia battleship');
 assert.equal(h.choicesFor(data,'all',-Infinity,now).length,5);

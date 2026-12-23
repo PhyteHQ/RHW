@@ -433,7 +433,7 @@ html.rhw-focus-pass.rhw-workbench .app-navigation-cluster { border:0;min-width:0
 html.rhw-focus-pass.rhw-workbench .app-tabs { display:flex;flex-direction:column;gap:3px;border:0;background:none;min-height:0; }
 html.rhw-focus-pass.rhw-workbench .app-tabs>[data-workspace],
 html.rhw-focus-pass.rhw-workbench #rhwFocusToolsBtn {
-  display:flex;justify-content:center;align-items:center;width:100%;min-height:44px;
+  display:flex;justify-content:center;align-items:center;gap:9px;width:100%;min-height:44px;
   padding:8px 4px;border:0;border-radius:0;text-align:center;background:transparent;
   box-shadow:none;color:var(--palette-text-soft);
 }
@@ -517,10 +517,6 @@ html.rhw-focus-pass.rhw-workbench .rhw-mobile-workspaces { display:none; }
   html.rhw-focus-pass.rhw-workbench #rhwFocusToolsBtn {
     height:50px;min-height:50px;padding:3px 1px;gap:4px;flex-direction:column;
   }
-  html.rhw-focus-pass.rhw-workbench #rhwFocusToolsBtn::before {
-    content:"";display:block;width:17px;height:17px;
-    background:radial-gradient(circle,currentColor 1.85px,transparent 2.2px) center / 6px 6px;
-  }
   html.rhw-focus-pass.rhw-workbench .app-nav-inner .app-nav-brand { padding:0; }
   html.rhw-focus-pass.rhw-workbench #rhwAppNav #commandNodeNav button strong,
   html.rhw-focus-pass.rhw-workbench #rhwFocusToolsBtn span { font-size:clamp(11px,3.2vw,14px);letter-spacing:0; }
@@ -529,7 +525,15 @@ html.rhw-focus-pass.rhw-workbench .rhw-mobile-workspaces { display:none; }
     background:linear-gradient(180deg,#32343a,#182438);box-shadow:inset 0 2px var(--rhw-brass);color:var(--gold);
   }
   html.rhw-focus-pass.rhw-workbench .rhw-mobile-workspaces { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:14px 16px;border-bottom:1px solid var(--line); }
-  html.rhw-focus-pass.rhw-workbench .rhw-mobile-workspaces button { min-height:48px;padding:8px;border:1px solid var(--line);color:var(--gold);background:var(--surface-input);font:12px/1.4 var(--font-main); }
+  html.rhw-focus-pass.rhw-workbench .rhw-mobile-workspaces button { display:flex;align-items:center;flex-direction:column;justify-content:center;gap:7px;min-height:62px;padding:8px 2px;border:1px solid var(--line);color:var(--gold);background:var(--surface-input);font:600 12px/1.4 var(--font-main); }
+}
+html.rhw-focus-pass.rhw-workbench .rhw-focus-tool-card { grid-template-columns:22px minmax(0,1fr) auto;grid-template-areas:"symbol copy arrow"; }
+.rhw-focus-tool-card .tool-symbol { grid-area:symbol;color:var(--gold); }
+.tool-symbol { flex:none; }
+@media(min-width:1101px) {
+  html.rhw-focus-pass.rhw-workbench #rhwAppNav :is(.app-tabs>button[data-workspace]:not([data-workspace="command"]),#rhwFocusToolsBtn) {
+    flex-direction:row;justify-content:flex-start;padding-inline:clamp(16px,2.1vw,36px);
+  }
 }
 
 /* Crown masthead. The local artwork is a two-column, four-row sheet.
@@ -819,6 +823,27 @@ html.rhw-focus-pass.rhw-workbench .rhw-page-heading:has(.overview-history-shortc
 .overview-history-shortcut { flex:none;min-height:44px;padding:8px 13px;border:1px solid var(--rhw-control-border);border-radius:var(--rhw-surface-radius);background:var(--rhw-action-fill);color:var(--gold);clip-path:none;box-shadow:none;font:600 14px/1.4 var(--font-main);letter-spacing:0; }
 .overview-history-shortcut:is(:hover,:focus-visible) { border-color:var(--gold);background:var(--rhw-selected-fill);box-shadow:none; }
 .overview-history-shortcut:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
+#overviewHistoryShortcut { text-transform:capitalize; }
+#overviewQuickToggle { display:none; }
+#overviewQueueShortcut.urgent { border-color:var(--danger);color:var(--danger);background:color-mix(in srgb,var(--danger) 11%,var(--surface-input)); }
+@media(max-width:1100px) {
+  #overviewQuickToggle:not([hidden]) { display:inline-flex;align-items:center;justify-content:center;gap:6px; }
+  body[data-workspace="command"][data-command-node="inventory"][data-inventory-view="status"]:has(#inventoryStatusPanel.is-quick) .command-brand {
+    --seal:40px;--brand-type:18px;padding-block:4px;
+  }
+  body:has(#overviewQuickToggle[aria-pressed=true]:not([hidden])) .command-brand .brand-location { display:none; }
+  #overviewQuickToggle[aria-pressed=true] { color:var(--palette-canvas);background:var(--gold); }
+}
+@media(max-width:510px) {
+  html.rhw-focus-pass.rhw-workbench #rhwPageHeading:has(#overviewQuickToggle:not([hidden])) { gap:5px;padding-block:6px; }
+  #rhwPageHeading .overview-history-shortcut { padding:5px 8px;font-size:13px;letter-spacing:0; }
+  #overviewHistoryShortcut span { display:none; }
+  #overviewQuickToggle svg { display:none; }
+}
+@media(max-width:374px) {
+  #rhwPageHeading:has(#overviewQuickToggle:not([hidden])) #rhwPageTitle { font-size:23px; }
+  #rhwPageHeading .overview-history-shortcut { padding-inline:5px;font-size:12px; }
+}
 html.rhw-focus-pass.rhw-workbench :is(.operations-workspace,.comms-workspace,.pricecheck-workspace) { padding:0 var(--layout-gutter) 40px;background:transparent; }
 html.rhw-focus-pass.rhw-workbench .workspace-heading { display:none; }
 html.rhw-focus-pass.rhw-workbench #productionPanel>.panel-head { min-height:0;padding:12px 16px;background:var(--surface-raised); }

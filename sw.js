@@ -1,8 +1,8 @@
-/* GENERATED release revision: sha256-6ba4d537437420aff14f */
-/* RHW V4.0.2 · unified workspace service worker
+/* GENERATED release revision: sha256-2e2d0ead649549f72d52 */
+/* RHW V4.1.0 · unified workspace service worker
    App assets are available offline. Live telemetry remains network-only. */
 importScripts('./js/build-info.js', './js/app-shell.js');
-const CACHE_PREFIX = 'rhw-v4.0.2-pwa-';
+const CACHE_PREFIX = 'rhw-v4-pwa-';
 const CACHE_NAME = `${CACHE_PREFIX}${self.RHW_BUILD.revision}`;
 const APP_SHELL = [...self.RHW_APP_SHELL, './js/app-shell.js'];
 
@@ -19,7 +19,8 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)));
+    await Promise.all(keys.filter(key => key !== CACHE_NAME &&
+      (key.startsWith(CACHE_PREFIX) || key.startsWith('rhw-v4.0.2-pwa-'))).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });

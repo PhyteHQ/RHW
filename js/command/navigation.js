@@ -86,6 +86,7 @@
     }
     if (snapshot.stale) actions.push({ state: 'low', label: 'Saved data', rank: -1, node: 'inventory', action: 'connection', title: 'Refresh saved stock', meta: snapshot.detail });
 
+    const population = app.inventoryModel?.population?.(snapshot);
     safeOperationalItems().forEach(item => {
       const severity = roleSeverity(item);
       if (!['critical', 'low'].includes(severity.state)) return;
@@ -101,6 +102,11 @@
         effect: severity.role === 'export' ? 'Export reserve low' : severity.role === 'reserve' ? 'Production reserve low' : '' };
       const reserve = severity.role === 'reserve' ? app.inventoryModel?.reserve(window.commodityKey(item)) : null;
       const stock = reserve ? reserve.stock : window.firstFiniteApiStockValue?.(item, ['quantity', 'amount', 'stock']);
+      const runway = urgent && stock != null && window.maintenanceRunway?.(item, stock, population);
+      if (Number.isFinite(runway?.hours)) {
+        action.hours = runway.hours;
+        action.label += ` · ${runway.detail}${stock > 0 ? ' left' : ''}`;
+      }
       const warning = DASHBOARD_CONFIG.alerts[window.commodityKey(item)];
       const desired = reserve?.required > 0 ? reserve.required * 2 : warning?.type === 'min' ? warning.yellow : null;
       if (stock !== null && desired > stock && ['maintenance', 'reserve'].includes(severity.role)) {
@@ -117,7 +123,7 @@
       target: constrained.recipe.product,
       title: constrained.bottleneck.displayName || constrained.bottleneck.name,
       meta: constrained.possibleCycles > 0
-        ? `${app.util.number(constrained.possibleCycles)} batches covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
+        ? `${app.util.number(constrained.possibleCycles)} ${constrained.possibleCycles === 1 ? 'batch' : 'batches'} covered · +${app.util.number(constrained.nextCycleGap)} for batch ${constrained.possibleCycles + 1}`
         : `+${app.util.number(constrained.nextCycleGap)} for the next ${constrained.recipe.product} batch`,
       effect: `${constrained.recipe.product}: batch ${constrained.possibleCycles + 1}`,
       supply: constrained.bottleneck.name, quantity: Math.ceil(constrained.nextCycleGap)
@@ -137,7 +143,7 @@
     // A material shared by several goals is one task. These are independent
     // coverage targets, so their deficits must never be added together.
     const grouped = new Map();
-    actions.sort((a, b) => a.rank - b.rank).forEach(action => {
+    actions.sort((a, b) => a.rank - b.rank || (a.hours ?? Infinity) - (b.hours ?? Infinity)).forEach(action => {
       const key = action.action === 'connection' ? 'connection' : app.util.normalize(action.supply || action.target || action.title);
       const current = grouped.get(key);
       if (!current) { grouped.set(key, { ...action, effects: action.effect ? [action.effect] : [], nodes: [action.node] }); return; }

@@ -1,6 +1,14 @@
-# Resolution Heavy Works Web App - V4.0.2
+# Resolution Heavy Works Web App - V4.1.0
 
-V4.0.2 is the current RHW web app release.
+## What changed in 4.1
+
+- **Overview** estimates how long the current supplies will last. It uses hours below two days. When several supplies have the same warning level, Next steps lists the shortest known time first. Missing headcounts leave population-based estimates open.
+- **Stock changes** show the difference from the previous successful inventory sync. When starting from saved stock, the first live comparison uses the original time of the saved reading. Failed requests, unknown quantities and repeated renders cannot create changes.
+- Tap a **7d** graph in Overview or Full Manifest to open that commodity in Stock History. The charts use the published inventory archive. A gap means there was no continuous observation. These measurements can be older than the live quantities.
+- Select **Batch** on an export to see how many complete batches the available materials cover and which inputs the next batch needs. Each estimate assumes the recipe can use those materials independently.
+- **Quick view** in Overview keeps the main supplies, export quantities, first task and Price Check together on phones and tablets up to 1100 CSS pixels wide. Use **Set population** if the station does not report headcounts. **Full view** restores charts and production details. This preference stays in the current browser.
+
+## Workspaces
 
 **Canonical repository:** `PhyteHQ/RHW`  
 **Canonical web app:** `https://phytehq.github.io/RHW/`
