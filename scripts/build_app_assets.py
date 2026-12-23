@@ -31,6 +31,14 @@ def route_source(root):
             '  globalThis.RHW_ROUTES = Object.freeze(model);\n})();\n')
 
 
+def on_demand(root):
+    # These are part of the revision and the deployment, but never block PWA install.
+    refs = json.loads((root / 'scripts/runtime-assets.json').read_text()).get('onDemand', [])
+    if not all(re.fullmatch(r'\./assets/shipyard/[a-z0-9-]+\.json\.gz', ref) for ref in refs):
+        raise ValueError('Unexpected on-demand asset')
+    return {ref[2:] for ref in refs}
+
+
 def build(root=ROOT):
     assets = json.loads((root / 'scripts/runtime-assets.json').read_text())
     generated = {'js/core/routes.js': route_source(root)}
@@ -64,6 +72,7 @@ def build(root=ROOT):
     worker = REVISION_MARKER.sub('', (root / 'sw.js').read_text())
     inputs = {ref.removeprefix('./'): (root / ref).read_bytes()
               for ref in shell if ref not in {'./', './index.html', './js/build-info.js'} and ref.removeprefix('./') not in generated}
+    inputs.update({path: (root / path).read_bytes() for path in on_demand(root)})
     inputs.update({path: text.encode() for path, text in generated.items()})
     inputs.update({'index.html': index.encode(), 'sw.js': worker.encode()})
     digest = hashlib.sha256()
@@ -81,6 +90,7 @@ def build(root=ROOT):
 def package_dist(generated, shell, root=ROOT):
     target = root / 'dist'
     files = {ref.removeprefix('./') for ref in shell if ref != './'}
+    files.update(on_demand(root))
     files.update({'sw.js', 'js/app-shell.js', 'assets/build-assets.json'})
     files.update(str(p.relative_to(root)) for p in (root / 'assets/fonts').glob('*-OFL.txt'))
     unexpected = {str(p.relative_to(target)) for p in target.rglob('*') if p.is_file()} - files - {'.nojekyll'}

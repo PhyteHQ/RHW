@@ -22,6 +22,7 @@ def main():
         for name in ['js/core/app.js', 'css/theme.css', 'js/00-bootstrap.js', 'manifest.webmanifest',
                      'assets/recipes/catalog-v1-part-01.js', 'assets/discovery-status.json',
                      'assets/pwa-icon-512.png', 'assets/rhw-forum-logo.png', 'assets/rhw-forum-footer.png', 'assets/production-module-art.webp', 'assets/hydro-bay.webp',
+                     'js/shipyard/viewer.mjs', 'assets/shipyard/dunkirk.webp', 'assets/shipyard/archon.json.gz',
                      'sw.js', 'index.html', 'js/supply/planner.mjs', 'assets/navigation.json.gz']:
             path = root / name
             original = path.read_bytes()
@@ -40,7 +41,15 @@ def main():
         assert 'assets/production-module-art.webp' in files
         assert 'assets/hydro-bay.webp' in files
         assert (root / 'dist/assets/hydro-bay.webp').stat().st_size <= 48 * 1024
-        assert len(files - {'assets/hydro-bay.webp'}) <= 60
+        yard = {name for name in files if name.startswith('assets/shipyard/')}
+        models = {name for name in yard if name.endswith('.json.gz')}
+        renders = {name.removesuffix('.json.gz') + '.webp' for name in models}
+        assert len(models) == 9 and yard == models | renders
+        assert not models & expected, '3D payloads must not be fetched during install'
+        assert renders | {'js/shipyard/viewer.mjs'} <= expected
+        assert sum((root / 'dist' / name).stat().st_size for name in renders) < 260 * 1024
+        assert sum((root / 'dist' / name).stat().st_size for name in models) < 3584 * 1024
+        assert len(files - yard - {'assets/hydro-bay.webp', 'js/shipyard/viewer.mjs'}) <= 60
         routes_path = root / 'scripts/app-routes.json'
         routes = json.loads(routes_path.read_text())
         routes['legacyRedirects']['command/overview'] = 'command/missing'

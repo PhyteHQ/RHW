@@ -1,4 +1,10 @@
-# Resolution Heavy Works Web App - V4.2.1
+# Resolution Heavy Works Web App - V4.3.0
+
+## What changed in 4.3
+
+- **Shipyard** lets you inspect each of the nine ships. Drag to rotate, scroll or pinch to zoom, then use two fingers, Shift-drag or the right mouse button to pan. Double-click to reset. With the canvas focused, use the arrows, +/− and Home. The angle buttons switch views and **Hull only** removes surface textures.
+- The arrows cycle through every division. Each selection drives stock, costs, components, prerequisites and the 5k load list. Inventory refreshes keep the current camera and expanded view. Hulls are scaled individually to fit.
+- **Overview** uses local renders. The PWA caches these and the viewer code on install. Shipyard requests one compressed model when you select a ship, which the service worker caches for later use. A still render is available without WebGL 2 or when a model cannot be loaded.
 
 ## What changed in 4.2
 
