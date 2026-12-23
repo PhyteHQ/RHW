@@ -11,7 +11,8 @@
     "./css/recipes.css",
     "./css/supply.css",
     "./css/production-cards.css",
-    "./css/inventory.css"
+    "./css/inventory.css",
+    "./css/shipyard.css"
   ],
   "dashboard": [
     "./js/core/refresh.js",
@@ -22,6 +23,7 @@
     "./js/data/telemetry-cache.js",
     "./js/data/telemetry.js",
     "./js/command/production.js",
+    "./js/command/shipyard-stage.js",
     "./js/command/shipyard.js",
     "./js/command/logistics.js",
     "./js/command/inventory.js",
@@ -111,6 +113,27 @@
     "./assets/navigation.json.gz",
     "./assets/navigation-last-verified.json.gz",
     "./assets/production-module-art.webp",
-    "./assets/hydro-bay.webp"
+    "./assets/hydro-bay.webp",
+    "./js/shipyard/viewer.mjs",
+    "./assets/shipyard/archon.webp",
+    "./assets/shipyard/asteroid-miner.webp",
+    "./assets/shipyard/barge.webp",
+    "./assets/shipyard/bustard.webp",
+    "./assets/shipyard/civilian-cruiser.webp",
+    "./assets/shipyard/dunkirk.webp",
+    "./assets/shipyard/halberd.webp",
+    "./assets/shipyard/invincible.webp",
+    "./assets/shipyard/starfliers-explorer.webp"
+  ],
+  "onDemand": [
+    "./assets/shipyard/archon.json.gz",
+    "./assets/shipyard/asteroid-miner.json.gz",
+    "./assets/shipyard/barge.json.gz",
+    "./assets/shipyard/bustard.json.gz",
+    "./assets/shipyard/civilian-cruiser.json.gz",
+    "./assets/shipyard/dunkirk.json.gz",
+    "./assets/shipyard/halberd.json.gz",
+    "./assets/shipyard/invincible.json.gz",
+    "./assets/shipyard/starfliers-explorer.json.gz"
   ]
 }

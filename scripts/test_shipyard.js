@@ -6,6 +6,31 @@ const path = require('node:path');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
 const root = path.join(__dirname, '..');
+
+function checkHullAssets(key) {
+  const asset = path.join(root, 'assets', 'shipyard', key);
+  const payload = fs.readFileSync(asset + '.json.gz');
+  assert.ok(payload.length < 700 * 1024, key);
+  const model = JSON.parse(zlib.gunzipSync(payload));
+  assert.equal(model.key, key);
+  assert.equal(model.schema, 1);
+  const vertices = Buffer.from(model.vertices, 'base64'), indices = Buffer.from(model.indices, 'base64');
+  assert.ok(vertices.length > 0 && vertices.length % 20 === 0);
+  assert.ok(indices.length > 0 && indices.length % 6 === 0);
+  for (let i = 0; i < indices.length; i += 2) assert.ok(indices.readUInt16LE(i) < vertices.length / 20);
+  for (const image of [fs.readFileSync(asset + '.webp'), ...model.textures.map(t => Buffer.from(t, 'base64'))]) {
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP');
+  }
+  let end = 0;
+  for (const group of model.groups) {
+    assert.equal(group.start, end);
+    assert.ok(group.count > 0 && group.count % 3 === 0);
+    assert.ok(model.textures[group.base]);
+    assert.ok(group.light === -1 || model.textures[group.light]);
+    end += group.count;
+  }
+  assert.equal(end * 2, indices.length);
+}
 const memory = new Map();
 const snapshot = { available: true, stale: false };
 let calculator;
@@ -86,6 +111,7 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   assert.ok(hulls.some(hull => hull.recipeId === 'ship_assembly_cv_cruiser'), 'The restored Civilian Cruiser recipe is available in Shipyard');
   assert.deepEqual(['naval', 'mining', 'civilian'].map(key => hulls.filter(h=>h.division===key).length), [2, 2, 5]);
   for (const { key } of hulls) {
+    checkHullAssets(key);
     assert.ok(yard.selectHull(key));
     const current = yard.selectedHull(), needs = yard.requirements();
     const plan = core.buildPlan({ productId: current.productId, recipeId: current.recipeId,

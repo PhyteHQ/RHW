@@ -261,8 +261,23 @@ def main():
         assert base.ev(cdp, "!document.querySelector('[data-production-plan],[data-production-hull-plan],#productionPlanSummary') && !RHWV4.productionPlan && !RHWV4.productionScenario")
         assert base.ev(cdp, "rhwItemDetails.querySelector('#rhwItemDetailTitle').textContent==='Food Rations' && RHWV4.productionPricing.findRecipeForLabel('Food Rations').id==='recipe_fow_advanced'")
         # A stock click opens the matching ship preview without any plan controls.
+        assert base.ev(cdp, """!performance.getEntriesByType('resource').some(r =>
+          r.name.includes('/assets/shipyard/') && r.name.endsWith('.json.gz'))"""), 'Overview loaded 3D geometry'
         base.ev(cdp, '(()=>{RHWV4.itemDetails.close();RHWV4.navigate(\'command\',\'inventory\');shipStockList.querySelector(\'[data-inventory-hull="barge"]\').click();return true;})()')
         wait(cdp, "document.body.dataset.commandNode==='shipyard' && RHWV4.shipyard.selectedHull().key==='barge'")
+        assert base.ev(cdp, """(()=>{
+          const stage=shipyardControl.querySelector('.yard-stage'), canvas=stage.querySelector('canvas');
+          if (stage.dataset.hull!=='barge' || !stage.querySelector('img').src.endsWith('/barge.webp')) return false;
+          stage.querySelector('[data-yard-action=expand]').click();
+          stage.querySelector('[data-yard-action=next]').click();
+          renderAll();
+          const ok=stage.closest('dialog')?.open && stage.dataset.hull==='starfliers-explorer'
+            && RHWV4.shipyard.selectedHull().key===stage.dataset.hull
+            && shipyardControl.querySelector('canvas')===canvas;
+          stage.querySelector('[data-yard-action=prev]').click();
+          stage.querySelector('[data-yard-action=close]').click();
+          return ok && RHWV4.shipyard.selectedHull().key==='barge';
+        })()"""), 'Ship inspection and planning must share a persistent live selection'
         assert base.ev(cdp, "!shipyardControl.querySelector('[data-production-hull-plan],.production-pinned-hull')")
         # An unreported PC stock is displayed as unknown, never an invented zero.
         base.ev(cdp, "(()=>{items.find(n=>n.name==='Prototype Components').quantity=null;RHWV4.itemDetails.close();RHWV4.navigate('command','inventory');renderOverview();return true;})()")
@@ -338,7 +353,9 @@ def main():
           const loads=shipyardControl.querySelector('.yard-cargo');
           return loads?.querySelectorAll('li').length===2 && loads.textContent.includes('9.900 cargo')
             && loads.textContent.includes('69 Avionics Systems + 95 Propulsion Systems')
-            && shipyardControl.querySelectorAll('.shipyard-next-ship strong span').length===2;
+            && shipyardControl.querySelectorAll('.shipyard-next-ship strong span').length===2
+            && shipyardControl.querySelector('.shipyard-next-ship [data-purchase-source="Avionics Systems"]').dataset.purchaseQuantity==='235'
+            && shipyardControl.querySelector('.shipyard-next-ship [data-purchase-source="Propulsion Systems"]').dataset.purchaseQuantity==='95';
         })()"""), base.ev(cdp,"shipyardControl.innerText")
         print('Inventory browser passed with export and freight planning, Trade Desk handoff, mixed ship loads, daily coverage, pooled Gold, unknown stock and responsive layouts.')
     finally:
