@@ -122,7 +122,7 @@ def main() -> int:
               total:opsTotalCost?.textContent||'',unit:opsUnitCost?.textContent||'',
               warning:opsPricingWarning?.textContent||''
             }))()""")
-            if "core upgrade" not in fee_ui.get("recipe", "").lower() or "$2,500,000" not in fee_ui.get("fee", "") or "$2,500,000" not in fee_ui.get("total", "") or "FEE INCLUDED" not in fee_ui.get("warning", ""):
+            if "core upgrade" not in fee_ui.get("recipe", "").lower() or "$2.500.000" not in fee_ui.get("fee", "") or "$2.500.000" not in fee_ui.get("total", "") or "FEE INCLUDED" not in fee_ui.get("warning", ""):
                 raise RuntimeError(f"Core Upgrade fixed recipe fee UI failed: {fee_ui}")
 
             print("V4 interaction smoke passed: deprecated recipes + IFF outputs + Core Upgrade fee")

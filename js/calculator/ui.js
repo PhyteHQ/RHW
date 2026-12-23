@@ -40,7 +40,7 @@
   function clampMargin(value) { return Math.max(0, Math.min(95, num(value, 20))); }
   function money(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
-    return `$${Math.round(Number(value)).toLocaleString('en-US')}`;
+    return `$${Math.round(Number(value)).toLocaleString('de-DE')}`;
   }
 
   function currentState() {
@@ -197,7 +197,7 @@
 
   const comparisonLabel = recipe => app.calculatorPresentation?.recipeLabel(recipe) || recipeLabel(recipe);
   const preciseMoney = value => value === null || value === undefined ? '—'
-    : `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    : `$${Number(value).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   function comparisonResultsMarkup(comparison, calc) {
     const available = comparison.entries.filter(entry => entry.authorized);
@@ -276,7 +276,7 @@
 
   function rhwPriceControlsMarkup() {
     const snapshot = core.rhwPriceSnapshot();
-    return `<div class="ops-rhw-prices"><button type="button" id="opsLoadRhwPrices"${snapshot.available ? '' : ' disabled'}>${snapshot.stale ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES'}</button><p>Uses RHW’s sale prices for Reactor Systems and Superstructure Systems, and BASE BUYS for other materials. Fills empty prices and refreshes earlier RHW imports; entered prices stay.</p><small id="opsRhwPriceStatus" role="status"></small></div>`;
+    return `<div class="ops-rhw-prices"><button type="button" id="opsLoadRhwPrices"${snapshot.available ? '' : ' disabled'}>${snapshot.stale ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES'}</button><small id="opsRhwPriceStatus" role="status"></small><details><summary>Which prices are used?</summary><p>RHW sale prices for Reactor Systems and Superstructure Systems. RHW purchase prices for other inputs. Updates earlier imports and fills blanks. Manual entries stay unchanged.</p></details></div>`;
   }
 
   function updateRhwPriceControls() {
@@ -288,7 +288,7 @@
     button.textContent = cached ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES';
     const status = document.getElementById('opsRhwPriceStatus');
     if (status) status.textContent = !snapshot.available ? 'NO VERIFIED RHW INVENTORY AVAILABLE'
-      : `${cached ? 'CACHED' : 'LIVE'} RHW QUOTATIONS · ${snapshot.fetchedAt ? new Date(snapshot.fetchedAt).toLocaleString('en-GB') : 'TIME UNKNOWN'}`;
+      : `${cached ? 'CACHED' : 'LIVE'} RHW QUOTATIONS · ${snapshot.fetchedAt ? new Date(snapshot.fetchedAt).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : 'TIME UNKNOWN'}`;
     const calc = currentState();
     document.querySelectorAll('[data-material-price-source]').forEach(node => {
       node.textContent = priceSourceLabel(calc, node.dataset.materialPriceSource);
@@ -477,14 +477,17 @@
           <label class="comms-field"><span>OUTPUT QUANTITY</span><div class="ops-quantity-control"><button type="button" data-ops-quantity="-1" aria-label="Decrease output quantity">−</button><input id="opsQuantity" aria-label="Output quantity" type="number" inputmode="numeric" min="1" step="1" value="${calc.quantity}"><button type="button" data-ops-quantity="1" aria-label="Increase output quantity">+</button></div></label>
           <label class="comms-field"><span>AFFILIATION / IFF</span><select id="opsAffiliation">${iff.map(entry => `<option value="${esc(entry.id)}"${entry.id === calc.affiliationId ? ' selected' : ''}>${esc(entry.name)}</option>`).join('')}</select><small>${esc(iffHint)}</small></label>
         </div>
-        <div class="ops-recipe-meta"><div><small>OUTPUT / CYCLE</small><strong>${fmt(outputPerCycle)}</strong></div><div><small>CYCLES</small><strong>${fmt(plan.cycles)}</strong></div><div><small>ACTUAL OUTPUT</small><strong>${fmt(plan.actualOutput)}</strong></div></div>
+        ${rhwPriceControlsMarkup()}
+        ${outputPerCycle === 1 && plan.cycles === 1 && plan.actualOutput === 1
+          ? '<p class="ops-single-output">1 unit in 1 production cycle</p>' : ''}
+        <div class="ops-recipe-meta"${outputPerCycle === 1 && plan.cycles === 1 && plan.actualOutput === 1 ? ' hidden' : ''}><div><small>OUTPUT / CYCLE</small><strong>${fmt(outputPerCycle)}</strong></div><div><small>CYCLES</small><strong>${fmt(plan.cycles)}</strong></div><div><small>ACTUAL OUTPUT</small><strong>${fmt(plan.actualOutput)}</strong></div></div>
         ${comparison.entries.length > 1 ? `<button type="button" id="opsCompareToggle" aria-expanded="${calc.comparisonOpen}"${calc.comparisonOpen ? ' aria-controls="opsComparisonPanel"' : ''}>${calc.comparisonOpen ? 'CLOSE COMPARISON' : `COMPARE ${comparison.entries.length} VARIANTS`}</button>` : ''}
 
         <nav class="ops-mobile-jumps" aria-label="Calculator sections"><button type="button" data-ops-jump="opsMaterialPanel">ENTER MATERIAL PRICES</button><button type="button" data-ops-jump="opsQuotePanel">VIEW FULL QUOTE</button></nav>
       </section>
       <section class="ops-panel ops-cost-panel" id="opsMaterialPanel"><div class="ops-panel-head"><div><span>02</span><strong>MATERIAL COST</strong></div><small>ENTER YOUR UNIT PRICES</small></div>
         <div class="ops-quote-summary" role="group" aria-label="Prices per produced unit"><div><small>Cost / unit</small><strong id="opsMobileUnitCost">${money(pricing.unitCost)}</strong></div><div><small>Sale / unit</small><strong id="opsMobileSellUnit">${money(pricing.sellPerUnit)}</strong></div><div><small>Profit / unit</small><strong id="opsMobileProfit">${money(pricing.profitUnit)}</strong></div></div>
-        ${rhwPriceControlsMarkup()}${materialsMarkup(rows, calc)}${plan.recipeFeeTotal ? `<div class="ops-recipe-fee"><div><small>FIXED RECIPE FEE · INCLUDED IN QUOTE</small><strong>${money(plan.recipeFeePerCycle)} / CYCLE × ${fmt(plan.cycles)}</strong></div><b>${money(plan.recipeFeeTotal)}</b></div>` : ''}<div class="ops-price-memory">Prices apply to this calculation. Save a price profile to reuse them.</div>${notesMarkup(plan)}<button class="ops-mobile-quote-jump" type="button" data-ops-jump="opsQuotePanel">VIEW UPDATED QUOTE</button></section>
+        ${materialsMarkup(rows, calc)}${plan.recipeFeeTotal ? `<div class="ops-recipe-fee"><div><small>FIXED RECIPE FEE · INCLUDED IN QUOTE</small><strong>${money(plan.recipeFeePerCycle)} / CYCLE × ${fmt(plan.cycles)}</strong></div><b>${money(plan.recipeFeeTotal)}</b></div>` : ''}<div class="ops-price-memory">Prices apply to this calculation. Save a price profile to reuse them.</div>${notesMarkup(plan)}<button class="ops-mobile-quote-jump" type="button" data-ops-jump="opsQuotePanel">VIEW UPDATED QUOTE</button></section>
       <section class="ops-panel ops-quote-panel" id="opsQuotePanel"><div class="ops-panel-head"><div><span>03</span><strong>PRICE CALCULATION</strong></div><small>COST → MARGIN → SELL PRICE</small></div>${quoteMarkup(pricing, calc, rows, plan.actualOutput)}</section>
       ${comparisonMarkup(comparison, calc, rows)}
     </div>`;

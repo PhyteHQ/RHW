@@ -146,11 +146,11 @@ export function identityShipCheck(identity, ship) {
   if (identity?.playerAvailable === false || rules?.playerRestricted) return { state: 'blocked', reason: 'This is not a normally obtainable player ID', family, tech };
   if (!exception && rules?.forbiddenClasses?.includes(ship.shipClass)) return { state: 'blocked', reason: 'This exact ship class is prohibited by the ID', family, tech };
   if (!exception && rules?.cargoLimit != null && ship.cargo > rules.cargoLimit)
-    return { state: 'blocked', reason: 'Hull exceeds this ID’s ' + rules.cargoLimit.toLocaleString('en-GB') + ' cargo limit', family, tech };
+    return { state: 'blocked', reason: 'Hull exceeds this ID’s ' + rules.cargoLimit.toLocaleString('de-DE') + ' cargo limit', family, tech };
   if (rules && rules.state !== 'unknown' && family && !rules.permitted?.includes(family))
     return { state: 'blocked', reason: 'This ship class is not permitted by the ID', family, tech };
   if (!exception && family === 'transports' && rules?.transportLimit != null && ship.cargo > rules.transportLimit)
-    return { state: 'blocked', reason: `Hull exceeds this ID’s ${rules.transportLimit.toLocaleString('en-GB')} transport cargo limit`, family, tech };
+    return { state: 'blocked', reason: `Hull exceeds this ID’s ${rules.transportLimit.toLocaleString('de-DE')} transport cargo limit`, family, tech };
   if (ship.playerShip === false) return { state: 'blocked', reason: 'No player ship package is reported for this hull', family, tech };
   // A reported technical mismatch is known, not an unverified policy. Never
   // offer it through the optional unknown-rules/owner-approval quote paths.

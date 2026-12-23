@@ -76,6 +76,7 @@
               </div>
               <div class="comms-actions comms-copy-write comms-wide"><button class="comms-primary" type="button" id="copyBbcodeBtn">Copy BBCode</button></div>
               <label class="comms-field comms-wide"><span>DRAFT NAME</span><input id="commsDraftName" type="text" maxlength="100" placeholder="e.g. BAF Dunkirk Offer" /></label>
+              <div class="comms-actions draft-save-action comms-wide"><button type="button" id="saveDraftBtn"><span>SAVE NAMED DRAFT</span></button></div>
             </div>
             <details class="comms-advanced"><summary>TRANSMISSION SETTINGS <span id="v40DocumentControlSummary"></span></summary>
             <section class="comms-document-control">
@@ -94,7 +95,6 @@
               </div>
             </details>
             <div class="comms-actions">
-              <button type="button" id="saveDraftBtn"><span>SAVE NAMED DRAFT</span></button>
               <button type="button" id="saveSenderBtn" hidden><span>SAVE SENDER PROFILE</span></button>
               <button type="button" id="newTransmissionBtn"><span>NEW TRANSMISSION</span></button>
               <button type="button" class="comms-next-action" data-comms-surface="preview"><span>REVIEW TRANSMISSION →</span></button>
@@ -124,14 +124,15 @@
       <section class="comms-panel drafts-panel">
         <div class="comms-panel-head"><div><span>DR</span><strong>Saved drafts</strong></div><small>LOCAL + CROSS-DEVICE</small></div>
         <div class="comms-archive-summary"><div><small>NAMED DRAFTS</small><strong id="commsDraftCount">0</strong></div><div><small>CURRENT WORK</small><strong>IN COMPOSER</strong></div><div><small>LATEST NAMED SAVE</small><strong id="commsDraftLatest">—</strong></div></div>
-        <section id="rhwTransferCenter" class="rhw-transfer-center" aria-labelledby="rhwTransferTitle">
-          <div class="rhw-transfer-intro"><span>DEVICE TRANSFER</span><strong id="rhwTransferTitle">MOVE YOUR RHW WORK SAFELY</strong><p>CREATE ONE PRIVATE BACKUP FILE FOR ANOTHER PHONE OR BROWSER. RHW NEVER UPLOADS THIS FILE TO A SERVER.</p></div>
-          <div class="rhw-transfer-contents" aria-label="Backup contents"><span>DRAFTS</span><span>SENDERS</span><span>NEWSWIRE</span><span>PLANS</span><span>ORDERS</span><span>SETTINGS</span></div>
+        <button type="button" class="draft-transfer-jump" aria-controls="rhwTransferCenter">Backup &amp; device transfer <span aria-hidden="true">↓</span></button>
+        <div id="commsDraftList" class="comms-draft-list"></div>
+        <section tabindex="-1" id="rhwTransferCenter" class="rhw-transfer-center" aria-labelledby="rhwTransferTitle">
+          <div class="rhw-transfer-intro"><span>DEVICE TRANSFER</span><strong id="rhwTransferTitle">MOVE YOUR RHW WORK SAFELY</strong><p>Choose what to restore on your other device. Your tracked ship, cargo hold and simulated loads travel with the project. Changed stock or recipes reset the simulation. Manual session prices stay here.</p></div>
+          <div class="rhw-transfer-contents" aria-label="Backup contents"><span>DRAFTS</span><span>SENDERS</span><span>PRICE PROFILES</span><span>SHIPYARD PROJECT</span><span>SETTINGS</span><span>ARCHIVED DATA</span></div>
           <div class="comms-actions comms-cache-tools rhw-transfer-actions"><button class="comms-primary" type="button" id="shareCommsCacheBtn"><span>SHARE PRIVATE BACKUP</span></button><button type="button" id="exportCommsCacheBtn"><span>DOWNLOAD BACKUP</span></button><button type="button" id="importCommsCacheBtn"><span>IMPORT BACKUP</span></button><input type="file" id="importCommsCacheInput" accept="application/json,.json" hidden /></div>
-          <div class="rhw-transfer-privacy"><strong>PRIVATE FILE</strong><span>THE BACKUP CAN CONTAIN MESSAGE TEXT, SENDER IDENTITIES AND UNPUBLISHED NEWSWIRE WORK. SHARE IT ONLY WITH A DEVICE YOU TRUST.</span></div>
+          <div class="rhw-transfer-privacy"><strong>PRIVATE FILE</strong><span>Includes private messages, sender profiles and any archived plans, orders or Newswire drafts. Share only with a trusted device.</span></div>
           <div id="rhwTransferStatus" class="rhw-transfer-status" role="status" aria-live="polite">READY // NOTHING LEAVES THIS DEVICE UNTIL YOU CHOOSE SHARE OR DOWNLOAD</div>
         </section>
-        <div id="commsDraftList" class="comms-draft-list"></div>
       </section>
     </section>`;
   }
@@ -140,7 +141,7 @@
     return `<section class="comms-node-panel" data-comms-panel="senders" hidden>
       <section class="comms-panel v40-tool-panel">
         <div class="comms-panel-head"><div><span>ID</span><strong>Sender profiles</strong></div><small>BUILT-IN + LOCAL PROFILES</small></div>
-        <div class="sender-registry-intro">SENDER PROFILES OWN NAME, ROLE, LOCATION AND DEFAULT CIPHER IDENTITY. THE FORUM COMPOSER USES THEM FOR SIGNATURES.</div>
+        <div class="sender-registry-intro">Choose the identity and signature for your next transmission.</div>
         <div id="v40SenderRegistry" class="sender-registry"></div>
         <form id="v40SenderEditor" class="sender-editor" hidden>
           <div class="sender-editor-head"><div><small>LOCAL IDENTITY EDITOR</small><strong id="v40SenderEditorTitle">NEW SENDER PROFILE</strong></div><button type="button" id="v40SenderEditorCancel">CANCEL</button></div>
@@ -401,7 +402,7 @@ ${body}
       const compact = missing.length ? `Missing: ${missing.join(', ')}` : 'Ready for the forum';
       target.innerHTML = `<div class="comms-readiness-compact">${compact}</div><div class="comms-workflow-score"><small>TRANSMISSION READINESS</small><strong>${checks.length - missing.length} / ${checks.length} READY</strong></div>${checks.map(([label, ok]) => `<span data-ready="${ok ? 'true' : 'false'}"><i aria-hidden="true"></i>${label}</span>`).join('')}`;
     }
-    if (count) count.textContent = `${String(state.message || '').length.toLocaleString('en-US')} CHARACTERS`;
+    if (count) count.textContent = `${String(state.message || '').length.toLocaleString('de-DE')} CHARACTERS`;
   }
 
   function renderDocumentSummary() {
@@ -581,7 +582,7 @@ ${body}
     const activeKey = app.state.comms?.senderKey;
     target.innerHTML = profiles.map(sender => {
       const active = sender.key === activeKey;
-      return `<article class="sender-registry-card${active ? ' active' : ''}"><div class="sender-registry-head"><div><small>${sender.source}</small><strong>${app.util.escape(sender.name)}</strong></div><span>${active ? 'ACTIVE PROFILE' : sender.source === 'LOCAL' ? 'LOCAL CACHE' : 'RHW REGISTRY'}</span></div><dl><div><dt>ROLE</dt><dd>${app.util.escape(sender.title || '—')}</dd></div><div><dt>ORGANISATION</dt><dd>${app.util.escape(sender.organisation || '—')}</dd></div><div><dt>LOCATION</dt><dd>${app.util.escape(sender.location || '—')}</dd></div><div><dt>DEFAULT CIPHER</dt><dd>${app.util.escape(sender.encryption || '—')}</dd></div></dl><div class="sender-registry-actions"><button type="button" data-use-sender="${app.util.escape(sender.key)}"${active ? ' disabled' : ''}>${active ? 'ACTIVE IN COMPOSER' : 'USE IN COMPOSER'}</button>${sender.source === 'LOCAL' ? `<button type="button" data-edit-sender="${app.util.escape(sender.key)}">EDIT</button><button type="button" class="danger" data-remove-sender="${app.util.escape(sender.key)}">REMOVE</button>` : ''}</div></article>`;
+      return `<article class="sender-registry-card${active ? ' active' : ''}"><div class="sender-registry-head"><div><small>${sender.source}</small><strong>${app.util.escape(sender.name)}</strong></div><span>${active ? 'ACTIVE PROFILE' : sender.source === 'LOCAL' ? 'LOCAL CACHE' : 'RHW REGISTRY'}</span></div><dl><div><dt>ROLE</dt><dd>${app.util.escape(sender.title || '—')}</dd></div></dl><details class="sender-details"><summary>Organisation, location &amp; cipher</summary><dl><div><dt>ORGANISATION</dt><dd>${app.util.escape(sender.organisation || '—')}</dd></div><div><dt>LOCATION</dt><dd>${app.util.escape(sender.location || '—')}</dd></div><div><dt>DEFAULT CIPHER</dt><dd>${app.util.escape(sender.encryption || '—')}</dd></div></dl></details><div class="sender-registry-actions"><button type="button" data-use-sender="${app.util.escape(sender.key)}"${active ? ' disabled' : ''}>${active ? 'ACTIVE IN COMPOSER' : 'USE IN COMPOSER'}</button>${sender.source === 'LOCAL' ? `<button type="button" data-edit-sender="${app.util.escape(sender.key)}">EDIT</button><button type="button" class="danger" data-remove-sender="${app.util.escape(sender.key)}">REMOVE</button>` : ''}</div></article>`;
     }).join('');
   }
 
@@ -726,6 +727,11 @@ ${body}
   }
 
   function bindDrafts() {
+    document.querySelector('.draft-transfer-jump')?.addEventListener('click', () => {
+      const transfer = document.getElementById('rhwTransferCenter');
+      transfer.focus({ preventScroll: true });
+      transfer.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
     document.getElementById('commsDraftList')?.addEventListener('click', event => {
       const load = event.target.closest('[data-load-draft]');
       const remove = event.target.closest('[data-delete-draft]');

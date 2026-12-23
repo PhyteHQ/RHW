@@ -101,7 +101,7 @@ def main() -> int:
             text:document.getElementById('opsTotalCost').textContent,
             persisted:RHWV4.store.get(RHWV4.config.storageKeys.calculatorState)};
         })()""")
-        if quote['prices'].get('commodity_industrial') != 0 or quote['prices'].get('commodity_mox_fuel') != 5 or quote['total'] != 2000 or quote['text'] != '$2,000' or 'RHW BUYS' not in quote['source'] or quote['industrial'] != 'ENTERED PRICE' or 'materialPrices' in quote['persisted'] or 'materialPriceSources' in quote['persisted']:
+        if quote['prices'].get('commodity_industrial') != 0 or quote['prices'].get('commodity_mox_fuel') != 5 or quote['total'] != 2000 or quote['text'] != '$2.000' or 'RHW BUYS' not in quote['source'] or quote['industrial'] != 'ENTERED PRICE' or 'materialPrices' in quote['persisted'] or 'materialPriceSources' in quote['persisted']:
             raise RuntimeError(f"Explicit RHW purchase quotation failed: {quote}")
 
         for width, height in [(360, 800), (390, 844), (1440, 1000)]:

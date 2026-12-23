@@ -136,6 +136,21 @@ for (const grid of [ctx.els.marketScanGrid, ctx.els.materialsScanGrid]) {
   assert.doesNotMatch(grid.innerHTML, /SCAN LIVE/);
 }
 ctx.dataIsStale = false;
+ctx.allBases = [pob('Resolution Heavy Works', [good('Gold', 200, 0, 50)]), pob('External', [good('Gold', 60, 0, 80)])];
+for (const order of ['stock','price']) {
+  ctx.materialsSort = order;
+  ctx.renderSupplier();
+  const gold = cards(ctx.els.materialsScanGrid).gold;
+  assert.equal(ctx.els.materialsScanMeta.textContent, '1 BASE · 1 PRICED OFFER');
+  assert.deepEqual(rowNames(gold), ['External','Resolution Heavy Works']);
+  assert.match(gold, /External<\/strong>[\s\S]*?BEST PRICE/);
+  assert.doesNotMatch(gold, /RHW LOCAL[^<]*BEST PRICE/);
+}
+ctx.allBases.pop();
+ctx.renderSupplier();
+assert.equal(ctx.els.materialsScanMeta.textContent, '0 BASES · 0 PRICED OFFERS');
+assert.doesNotMatch(cards(ctx.els.materialsScanGrid).gold, /BEST PRICE/);
+assert.match(cards(ctx.els.materialsScanGrid).gold, /RHW LOCAL/);
 ctx.allBases = [pob('Empty base', [])];
 ctx.renderSupplier();
 assert.equal(ctx.link.label, 'SCANS COMPLETE · NO PRICED OFFERS');

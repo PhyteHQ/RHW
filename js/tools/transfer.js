@@ -15,6 +15,7 @@
     Object.freeze({ key: 'priceCheckOverrides', label: 'ARCHIVED PRICE CHECK', detail: 'Old manual prices; not used for NPC comparisons', mode: 'MERGE', selected: false }),
     Object.freeze({ key: 'productionOrders', label: 'LEGACY DATA', detail: 'Archived order data from earlier versions', mode: 'MERGE', selected: false }),
     Object.freeze({ key: 'current', label: 'CURRENT MESSAGE', detail: 'Autosaved Forum composer', mode: 'REPLACE', selected: false }),
+    Object.freeze({ key: 'shipyardProject', label: 'SHIPYARD PROJECT', detail: 'Tracked hull, hold and simulated loads. Loads reset if stock or recipes change.', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'shipyardPlanner', label: 'ARCHIVED SHIPYARD PLAN', detail: 'Saved planner data from earlier versions', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'newswireDraft', label: 'NEWSWIRE WORK', detail: 'Unpublished working copy', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'preferences', label: 'APP SETTINGS', detail: 'Last views and workspace', mode: 'REPLACE', selected: false })
@@ -146,7 +147,8 @@
     meta.innerHTML = `<div><small>FILE</small><strong>${app.util.escape(state.fileName || 'RHW BACKUP')}</strong></div><div><small>SOURCE</small><strong>${app.util.escape(info.appVersion)} // FORMAT V${info.version}</strong></div><div><small>EXPORTED</small><strong>${app.util.escape(formatExportTime(info.exportedAt))}</strong></div>`;
     list.innerHTML = sectionDefinitions.filter(definition => info.availableSections.includes(definition.key)).map(definition => {
       const count = info.sections[definition.key];
-      return `<label class="rhw-transfer-section" data-mode="${definition.mode.toLowerCase()}"><input type="checkbox" value="${definition.key}"${definition.selected ? ' checked' : ''}><span class="rhw-transfer-check" aria-hidden="true"></span><span class="rhw-transfer-section-copy"><strong>${definition.label}</strong><small>${definition.detail} // ${count} ${count === 1 ? 'ENTRY' : 'ENTRIES'}</small></span><b>${definition.mode}</b></label>`;
+      const selected = definition.selected || (definition.key === 'shipyardProject' && !app.store.get(app.config.storageKeys.shipyardProject, null));
+      return `<label class="rhw-transfer-section" data-mode="${definition.mode.toLowerCase()}"><input type="checkbox" value="${definition.key}"${selected ? ' checked' : ''}><span class="rhw-transfer-check" aria-hidden="true"></span><span class="rhw-transfer-section-copy"><strong>${definition.label}</strong><small>${definition.detail} // ${count} ${count === 1 ? 'ENTRY' : 'ENTRIES'}</small></span><b>${definition.mode}</b></label>`;
     }).join('');
     warning.textContent = info.containsPrivateContent
       ? 'PRIVACY CHECK // THIS FILE CONTAINS PRIVATE WORK. REVIEW EVERY SELECTED SECTION BEFORE IMPORTING.'

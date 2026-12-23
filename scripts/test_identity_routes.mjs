@@ -249,7 +249,7 @@ const bmmBarge = await searchIdentities(realData, realNav, realShips, realScopes
 assert.ok(bmmBarge.results.length && bmmBarge.results.every(route => route.legs.at(-1).source === 'br01_08_base'));
 assert.ok(bmmBarge.results.every(route => route.compatibleIdentities.every(row => row.identity.id !== 'dsy_license_neutral')));
 assert.deepEqual(bmmBarge.results[0].preferredIdentities.map(row => row.shipCheck.state), ['checked', 'blocked', 'checked'], 'BMM and normal Spa can use the Trafalgar Barge route; normal Junkers cannot use its hull');
-assert.match(bmmBarge.results[0].preferredIdentities[1].shipCheck.reason, /4,300/);
+assert.match(bmmBarge.results[0].preferredIdentities[1].shipCheck.reason, /4\.300/);
 const junkerDelivery = await searchIdentities(realData, realNav, realShips, realScopes, {
   commodity: 'Wildcat Gold', shipId: liner.id, identityId: JUNKERS, extraPercent: 0 });
 assert.equal(junkerDelivery.results[0].legs.at(-1).source, 'br05_05_base');

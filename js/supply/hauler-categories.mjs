@@ -9,7 +9,7 @@ export function haulerCategory(ship) {
     : /transport|train/i.test(ship.type || '') ? 'Transport'
     : /freighter/i.test(ship.type || '') ? 'Freighter' : 'Hauler';
   if (role === 'Transport' && !flight.tradeLanes) role = 'Bulk Hauler';
-  const title = `${ship.cargo.toLocaleString('en-GB')} Cargo ${role}`;
+  const title = `${ship.cargo.toLocaleString('de-DE')} Cargo ${role}`;
   return { id: 'hauler:' + [role.toLowerCase().replace(/ /g, '-'), ship.cargo, ship.cruise, ship.dock,
     Number(flight.tradeLanes), flight.cruiseCharge].join(':'),
     title, label: `${title} · ${ship.cruise} m/s`, role,

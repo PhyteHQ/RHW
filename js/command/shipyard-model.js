@@ -122,8 +122,12 @@
 
   app.shipyard = { selectedHull, selectedDivision, selectDivision, restoreSelection, requirements, stockRecord, analyze, selectHull, openCalculator };
   window.addEventListener?.('rhw:transfer-imported', event => {
-    if (!event.detail?.sections?.includes('preferences')) return;
-    restoreSelection();
+    const sections = event.detail?.sections || [];
+    if (!sections.includes('preferences') && !sections.includes('shipyardProject')) return;
+    if (sections.includes('preferences')) restoreSelection();
+    if (sections.includes('shipyardProject') && app.shipyardProject?.tracked) {
+      app.state.shipyardHull = app.shipyardProject.tracked.key;
+    }
     window.renderAll?.();
     app.requestUiUpdate?.();
   });

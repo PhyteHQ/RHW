@@ -440,3 +440,12 @@ body:has(.yard-sheet[open]) { overflow:hidden; }
   position:absolute;z-index:2;inset:4px 8px auto;padding:10px 12px;border:1px solid #718a9f;
   border-radius:4px;color:#fff;background:#1f354b;pointer-events:none;text-align:center;
 }
+
+.yard-stock-source:empty { display:none; }
+.yard-stock-source:not(:empty) {
+  grid-column:1/-1;
+  display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;
+  padding:0 0 7px;font:500 13px/1.35 var(--font-main);color:var(--muted);
+}
+.yard-stock-source strong { color:var(--text);font:600 19px/1.2 var(--font-title);text-transform:uppercase; }
+.shipyard-control.stale .yard-stock-source strong { color:var(--warn); }

@@ -8,7 +8,7 @@ const keys = {
   activeWorkspace: 'workspace', commandNode: 'command-node', inventoryView: 'inventory-view',
   operationsNode: 'operations-node', commsNode: 'comms-node', tickerComposer: 'ticker', shipyardSelection: 'shipyard-selection',
   commsMobileView: 'comms-mobile-view', calculatorPriceProfiles: 'price-profiles', shipyardDivisions: 'shipyard-divisions',
-  productionOrders: 'production-orders', shipyardPlanner: 'shipyard-planner',
+  productionOrders: 'production-orders', shipyardPlanner: 'shipyard-planner', shipyardProject: 'yard-project',
   commsCurrent: 'comms-current', commsDrafts: 'comms-drafts', localSenders: 'local-senders',
   newswireManagerDraft: 'newswire-draft'
 };
@@ -121,6 +121,34 @@ assert.equal(app.storage.exportPayload().preferences.personnelPlan, undefined);
 assert.throws(() => app.storage.inspectPayload({ format: 'rhw-webapp-local-cache', version: 99 }), /UNSUPPORTED CACHE FILE/);
 
 console.log('Transfer Center tests passed: V4 inspection, selective import, safe merge and explicit replacement.');
+
+// The project is optional, independent of preferences and validated before any writes.
+global.CAPITAL_SHIPYARD = { hulls: [{ key: 'archon' }, { key: 'halberd' }] };
+app.shipyard = {};
+app.operationsCore = {};
+require(path.join(__dirname, '..', 'js', 'command', 'shipyard-project.js'));
+const plan = { pinned: 'archon', hold: 10000, runs: { archon: { basis: '[["material",45,2,7]]', holds: [5000,10000] } } };
+memory.set(keys.shipyardProject, clone(plan));
+const backup = app.storage.exportPayload();
+assert.deepEqual(backup.shipyardProject, plan);
+assert.ok(app.storage.inspectPayload(backup).availableSections.includes('shipyardProject'));
+backup.shipyardProject.runs.archon.holds.pop();
+assert.deepEqual(memory.get(keys.shipyardProject), plan);
+app.shipyardProject.pin('halberd');
+app.storage.importPayload(backup, { sections: ['drafts'] });
+assert.equal(app.shipyardProject.tracked.key, 'halberd');
+app.storage.importPayload(backup, { sections: ['shipyardProject'] });
+assert.equal(app.shipyardProject.tracked.key, 'archon');
+assert.deepEqual(memory.get(keys.shipyardProject), backup.shipyardProject);
+app.storage.importPayload(exported, { sections: ['shipyardProject'] });
+assert.deepEqual(memory.get(keys.shipyardProject), backup.shipyardProject);
+const rejected = clone(backup);
+rejected.current.subject = 'MUST NEVER BE APPLIED';
+rejected.shipyardProject.runs.archon.holds.push(5001);
+const beforeInvalid = JSON.stringify([app.state, [...memory]]);
+assert.throws(() => app.storage.importPayload(rejected), /INVALID SIMULATED DELIVERY/);
+assert.equal(JSON.stringify([app.state, [...memory]]), beforeInvalid);
+assert.throws(() => app.shipyardProject.normalizeProject({ ...plan, pinned: 'missing' }, true), /INVALID SHIPYARD PROJECT/);
 
 // An order-capacity rejection must happen before other selected sections mutate.
 const beforeRejectedImport = JSON.stringify({ state: app.state, memory: [...memory] });

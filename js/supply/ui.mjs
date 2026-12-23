@@ -12,7 +12,7 @@ import { normalizeNpcMarket } from './npc-market.mjs';
 
 const FIVE_MINUTES = 300000, SIX_HOURS = 21600000, DAY = 86400000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const count = value => Math.round(value).toLocaleString('en-GB');
+const count = value => Math.round(value).toLocaleString('de-DE');
 const money = value => `${value < 0 ? '-' : ''}$${count(Math.abs(value))}`;
 const duration = seconds => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 const date = value => new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -20,6 +20,18 @@ const mapDate = value => new Date(value).toLocaleString('en-GB', { day: '2-digit
 let dialog, context, worker, abort, request = 0, prepared = null, result = null, busy = false;
 mapUpdates.addEventListener('change', () => { if (dialog?.open) mapStatus(); });
 const selectedByMode = { supply: '', export: '' };
+let plannedHold = null;
+// A load passed to Trade Desk applies only to its own route. Keep the user's
+// previous fleet selection unless they explicitly choose a new one.
+function restoreFleet() {
+  if (!plannedHold) return;
+  const { hauler, ship } = plannedHold;
+  plannedHold = null;
+  haulerOptions();
+  if ([...$('supplyHauler').options].some(o => o.value === hauler && !o.disabled)) $('supplyHauler').value = hauler;
+  shipOptions();
+  if ([...$('supplyShip').options].some(o => o.value === ship && !o.disabled)) $('supplyShip').value = ship;
+}
 const $ = id => dialog.querySelector('#' + id);
 const exporting = () => $('supplyMode').value === 'export';
 
@@ -228,7 +240,7 @@ function haulerOptions() {
     COMPARISON_FLEET.findIndex(slot => slot.id === a.models[0].fleetId) - COMPARISON_FLEET.findIndex(slot => slot.id === b.models[0].fleetId));
   selector.innerHTML = '<option value="auto">AUTO · Compare four profiles</option>' + categories.map(category => {
       const blocked = ids.length && category.models.every(ship => ids.every(id => identityShipCheck(id, ship).state === 'blocked'));
-      return '<option value="' + esc(category.id) + '"' + (blocked ? ' disabled' : '') + '>' + esc(category.label)
+      return '<option data-hold="' + category.cargo + '" value="' + esc(category.id) + '"' + (blocked ? ' disabled' : '') + '>' + esc(category.label)
         + ' · ' + category.dockLabel + (category.tradeLanes ? '' : ' · NO TRADE LANES')
         + (blocked ? ' · NO COMPATIBLE ID' : '') + '</option>';
     }).join('');
@@ -258,6 +270,14 @@ function timePath(leg) {
     systems.push(`${from} → ${to}`);
   }
   return systems.length ? systems.join(' · ') : 'Within one system';
+}
+function accessSummary(route, warnings) {
+  const verified = route.compatibleIdentities?.filter(item => item.shipCheck.state === 'checked') || [];
+  const names = verified.slice(0, 3).map(item => item.identity.name.replace(/ ID$/i, ''));
+  const rest = verified.length > names.length ? ` +${verified.length - names.length}` : '';
+  const conditional = !names.length || warnings.length;
+  const summary = names.length ? names.join(' · ') + rest : 'Verify ID access';
+  return `<button type="button" class="supply-access-jump" data-conditional="${Boolean(conditional)}">${conditional ? 'Check permissions · ' : 'IDs · '}${esc(summary)} <span aria-hidden="true">⌄</span></button>`;
 }
 function identityMarkup(route) {
   const compatible = route.compatibleIdentities || (route.identity ? [{ identity: route.identity, shipCheck: route.shipCheck }] : []);
@@ -302,18 +322,19 @@ function renderResults() {
       ? `<p class="supply-recommendation-reason"><strong>WHY THIS ROUTE</strong>${money(comparison.hourlyProfitDelta)} more per hour than fast standard import, for ${timing} and ${delivery}.${comparison.profitDelta > 0 ? ` ${money(comparison.profitDelta)} more per run.` : ''}</p>` : '';
     const label = route.recommendation && (result.stats.timedOut || result.stats.pruned) ? route.label.replace(/^RECOMMENDED/, 'BEST FOUND') : route.label;
     return `<article data-hauler-category="${esc(category.id)}" data-reference-ship="${esc(route.ship.id)}" class="supply-result${route.recommendation ? ' supply-recommended' : express ? ' supply-express' : ''}"><header><div><small>${esc(label)}</small><h3>${esc(category.title)}</h3></div><span>${category.cruise} M/S · ${category.dockLabel} DOCK</span></header>
-      ${identityMarkup(route)}
-      ${modelMarkup(route)}
       ${expressNote}
+      ${accessSummary(route, warnings)}
       <div class="supply-itinerary">${route.legs.map((leg, i) => `${i === 0 ? '<span>RHW</span>' : ''}<b aria-hidden="true">→</b><span>${esc(leg.target === result.origin ? 'RHW' : leg.to)}</span>`).join('')}</div>
-      <div class="supply-metrics"><div><small>DELIVER TO RHW</small><strong>${count(route.delivered)}</strong><span>${esc(result.commodity.name)}</span></div><div><small>EST. ROUND TRIP</small><strong>${duration(route.seconds)}</strong><span>${esc(extra)}</span></div><div><small>SUPPLY / HOUR</small><strong>${count(route.unitsPerHour)}</strong><span>units per hour</span></div><div><small>HAULER PROFIT</small><strong class="${route.profit < 0 ? 'supply-loss' : ''}">${money(route.profit)}</strong><span>${money(route.hourlyProfit)} / hour</span></div></div>
-      ${reason}
+      <div class="supply-metrics"><div><small>DELIVER TO RHW</small><strong>${count(route.delivered)}</strong><span>${esc(result.commodity.name)}</span></div><div><small>EST. ROUND TRIP</small><strong>${duration(route.seconds)}</strong><span>${esc(extra)}</span></div><div><small>SUPPLY / HOUR</small><strong>${count(route.unitsPerHour)}</strong><span>units per hour</span></div><div><small>HAULER PROFIT / HOUR</small><strong class="${route.profit < 0 ? 'supply-loss' : ''}">${money(route.hourlyProfit)}</strong><span>${money(route.profit)} per trip</span></div></div>
       ${globalThis.RHWV4?.delivery?.routeNote(result.commodity.name, route.delivered) || ''}
+      ${reason}
       ${economics ? `<p class="supply-target-price">MATERIAL PURCHASE ${money(economics.cost)} · ${money(economics.buyPerUnit)} / UNIT · RHW PAYS ${money(economics.rhwPerUnit)} / UNIT</p>` : ''}
       <p class="supply-ship-note">${route.ship.dockLabel} DOCK · ${shipFlightRules(route.ship).tradeLanes ? 'TRADE LANES' : 'NO TRADE LANES'} · ${shipFlightRules(route.ship).cruiseCharge} S CRUISE CHARGE · ${volume} cargo volume / unit · Start capital ${money(route.capitalNeeded)} · RHW pays ${money(route.rhwPayout)}</p>
       ${warnings.length ? '<p class="supply-access-note">Private POB owner exceptions and personal reputation may apply at ' + warnings.map(id => esc(prepared.dataset.bases.find(base => base.id === id)?.name || id)).join(', ') + '.</p>' : ''}
+      ${identityMarkup(route)}
+      ${modelMarkup(route)}
       <details class="supply-details"><summary>FLIGHT + TRADE STEPS</summary>${route.legs.map((leg, i) => `<section><h4>${i + 1}. ${esc(leg.from)} → ${esc(leg.to)}</h4><p>${leg.good ? `BUY ${count(route.quantities[i])} ${esc(leg.name)} · ${money(leg.buy)} each<br>SELL ${leg.target === result.origin ? 'TO RHW' : 'AT DESTINATION'} · ${money(leg.sell)} each · ${money(route.quantities[i] * leg.margin)} profit` : 'EMPTY APPROACH'}</p><small>${esc(leg.fromSystem || '')} → ${esc(leg.toSystem || '')} · ${duration(leg.flight.seconds)} flight · ${leg.flight.jumps} jumps</small><p class="supply-path">${esc(timePath(leg))}</p></section>`).join('')}
-      <p>Estimates use trade lanes at 2,500 m/s only when this hull can use them, this ship's cruise speed and charge time, 15 s per jump and 30 s per docking operation. Interruptions and manual loading time may vary. Hauler profit includes buying from and selling to RHW. Company manufacturing profit is separate.</p></details></article>`;
+      <p>Estimates use trade lanes at 2.500 m/s only when this hull can use them, this ship's cruise speed and charge time, 15 s per jump and 30 s per docking operation. Interruptions and manual loading time may vary. Hauler profit includes buying from and selling to RHW. Company manufacturing profit is separate.</p></details></article>`;
   }).join('');
   const { stats } = result;
   $('supplyStatus').textContent = `${stats.identities || 1} ID POLICIES · ${stats.ships} SHIPS · ${stats.sources} SOURCE COMPARISONS · ${stats.checked} QUOTES · MAX 1 EXTRA STOP / ${stats.extraPercent}% EXTRA TIME${stats.expressOnly ? ' · NO LOSS-FREE DELIVERY FOUND; EXPRESS OPTIONS SHOWN' : ' · TIME LIMIT BASED ON STANDARD IMPORTS'}${stats.pruned || stats.timedOut ? ' · BEST FOUND WITHIN SEARCH LIMIT' : ''}`;
@@ -340,24 +361,32 @@ function renderExports() {
     const backMarkup = back ? `<section class="supply-return-cargo"><small>RETURN CARGO</small><h4>${count(back.quantity)} ${esc(back.name)} <span>+${money(back.profit)}</span></h4><p>${esc(back.from)} → ${esc(back.to)} · BUY ${money(back.buy)} / UNIT · SELL ${money(back.sell)} / UNIT</p><p>EXPORT MARGIN ${money(route.outboundProfit)} + RETURN MARGIN ${money(back.profit)} = ${money(route.profit)} PER RUN</p><p>${duration(Math.max(0, route.extraSeconds))} extra vs empty return · ${money(route.hourlyProfit - route.emptyReturn.hourlyProfit)} / hour more · Return load limited by ${esc(back.limiting.join(' / '))}</p></section>`
       : `<p class="supply-ship-note supply-return-note">EMPTY RETURN · ${emptyNote}</p>`;
     return `<article data-hauler-category="${esc(category.id)}" data-reference-ship="${esc(route.ship.id)}" class="supply-result${route.recommendation ? ' supply-recommended' : exportLoss || route.profit <= 0 ? ' supply-express' : ''}"><header><div><small>${esc(label)}</small><h3>${esc(buyer.name)}</h3></div><span>${esc(category.title)}<br>${category.cruise} M/S · ${category.dockLabel} DOCK</span></header>
-      ${identityMarkup(route)}
-      ${modelMarkup(route)}
       ${exportLoss || route.profit <= 0 ? '<p class="supply-express-note"><strong>NO PROFITABLE HAULER EXPORT</strong>This buyer pays at or below RHW’s sale price. The export margin is shown separately from any return trade; this is not a profitable export recommendation.</p>' : ''}
+      ${accessSummary(route, warnings)}
       <div class="supply-itinerary"><span>RHW</span>${route.legs.map(leg => `<b aria-hidden="true">→</b><span>${esc(leg.target === result.origin ? 'RHW' : leg.to)}${!leg.good ? ' · empty' : ''}</span>`).join('')}</div>
-      <div class="supply-metrics"><div><small>SELL AT DESTINATION</small><strong>${count(route.delivered)}</strong><span>${esc(result.commodity.name)}</span></div><div><small>EST. ROUND TRIP</small><strong>${duration(route.seconds)}</strong><span>${duration(route.deliverySeconds)} until export delivery</span></div><div><small>RHW EXPORT RECEIPTS</small><strong>${money(route.rhwRevenue)}</strong><span>export revenue, before costs</span></div><div><small>HAULER PROFIT</small><strong class="${route.profit < 0 ? 'supply-loss' : ''}">${money(route.profit)}</strong><span>${money(route.hourlyProfit)} / hour</span></div></div>
+      <div class="supply-metrics"><div><small>SELL AT DESTINATION</small><strong>${count(route.delivered)}</strong><span>${esc(result.commodity.name)}</span></div><div><small>EST. ROUND TRIP</small><strong>${duration(route.seconds)}</strong><span>${duration(route.deliverySeconds)} until export delivery</span></div><div><small>RHW EXPORT RECEIPTS</small><strong>${money(route.rhwRevenue)}</strong><span>export revenue, before costs</span></div><div><small>HAULER PROFIT / HOUR</small><strong class="${route.profit < 0 ? 'supply-loss' : ''}">${money(route.hourlyProfit)}</strong><span>${money(route.profit)} per trip</span></div></div>
       <p class="supply-target-price">BUY EXPORT FROM RHW ${money(route.leg.buy)} / UNIT · EXPORT BUYER PAYS ${money(buyer.price)} / UNIT</p>
       ${limits}
       <p class="supply-ship-note">EXPORT LOAD LIMITED BY ${esc(route.limiting.join(' / '))} · ${count(route.availableAtRhw)} units available above RHW’s reserve · Start capital ${money(route.capitalNeeded)}</p>
       <p class="supply-ship-note">${route.ship.cruise} M/S · ${shipFlightRules(route.ship).tradeLanes ? 'TRADE LANES' : 'NO TRADE LANES'} · ${shipFlightRules(route.ship).cruiseCharge} S CRUISE CHARGE</p>
       ${backMarkup}
       ${warnings.length ? `<p class="supply-access-note">Personal reputation and POB owner permissions may add restrictions at ${warnings.map(id => esc(prepared.dataset.bases.find(base => base.id === id)?.name || id)).join(', ')}.</p>` : ''}
+      ${identityMarkup(route)}
+      ${modelMarkup(route)}
       <details class="supply-details"><summary>FLIGHT + TRADE STEPS</summary>${route.legs.map((leg, i) => `<section><h4>${i + 1}. ${esc(leg.from)} → ${esc(leg.to)}</h4><p>${leg.good ? `BUY ${count(route.quantities[i])} ${esc(leg.name)} · ${money(leg.buy)} each<br>SELL AT DESTINATION · ${money(leg.sell)} each · ${money(route.quantities[i] * leg.margin)} hauling profit` : 'EMPTY TRANSFER'}</p><small>${esc(leg.fromSystem || '')} → ${esc(leg.toSystem || '')} · ${duration(leg.flight.seconds)} flight · ${leg.flight.jumps} jumps</small><p class="supply-path">${esc(timePath(leg))}</p></section>`).join('')}
-      <p>Full-trip estimates include every return leg and docking stop, trade lanes at 2,500 m/s only when this hull can use them, this ship’s cruise speed and charge time, 15 s per jump and 30 s per docking operation. Hauler profit subtracts all purchases. RHW export receipts are revenue before manufacturing costs and return purchases. POB funds and stock limits can change before arrival.</p></details></article>`;
+      <p>Full-trip estimates include every return leg and docking stop, trade lanes at 2.500 m/s only when this hull can use them, this ship’s cruise speed and charge time, 15 s per jump and 30 s per docking operation. Hauler profit subtracts all purchases. RHW export receipts are revenue before manufacturing costs and return purchases. POB funds and stock limits can change before arrival.</p></details></article>`;
   }).join('');
   const stats = result.stats;
   $('supplyStatus').textContent = `${stats.identities || 1} ID POLICIES · ${stats.ships} SHIPS · ${stats.sources} BUYER COMPARISONS · ${stats.checked} EXPORT / ${stats.returnChecked} RETURN QUOTES${stats.returnEnabled ? ` · MAX ${stats.extraPercent}% RETURN DETOUR` : ' · RETURN CARGO OFF'}${stats.noProfit ? ' · NO POSITIVE EXPORT MARGIN' : ''}${stats.timedOut || stats.pruned ? ' · BEST FOUND WITHIN SEARCH LIMIT' : ''}`;
 }
-async function search(force = false) {
+function jumpToRoute(target) {
+  const heading = dialog.querySelector('.supply-heading');
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  dialog.scrollTop += target.getBoundingClientRect().top - heading.getBoundingClientRect().bottom - 6;
+}
+
+async function search(force = false, reveal = false) {
   if (exporting() && context.surplusCommodity && normalize($('supplyCommodity').value) === normalize(context.surplusCommodity)
     && !(Number.isSafeInteger(Number($('supplyQuantity').value)) && Number($('supplyQuantity').value) > 0)) {
     request++; abort?.abort(); worker?.terminate(); worker = null;
@@ -368,6 +397,8 @@ async function search(force = false) {
     $('supplyQuantity').focus(); return;
   }
   const token = ++request;
+  const focusAtStart = document.activeElement;
+  const initialScroll = dialog.scrollTop;
   const started = performance.now();
   worker?.terminate(); worker = null;
   abort?.abort(); abort = new AbortController();
@@ -381,7 +412,15 @@ async function search(force = false) {
     clearTimeout(timeout);
     if (token !== request || !dialog.open) return;
     const loaded = performance.now();
-    identityOptions(); haulerOptions(); shipOptions(); $('supplySource').textContent = sourceMarkup();
+    identityOptions(); haulerOptions();
+    let holdNotice = '';
+    if (plannedHold) {
+      const match = [...$('supplyHauler').options].find(o => !o.disabled && Number(o.dataset.hold) === plannedHold.capacity);
+      $('supplyHauler').value = match?.value || 'auto';
+      if (!match) holdNotice = `No compatible ${count(plannedHold.capacity)} hold. Comparing available profiles.`;
+      $('supplyPurchaseRequest').textContent = [plannedHold.label, holdNotice].filter(Boolean).join(' · ');
+    }
+    shipOptions(); $('supplySource').textContent = sourceMarkup();
     mapStatus();
     const shipId = $('supplyShip').value;
     const profiles = prepared.ships;
@@ -398,6 +437,16 @@ async function search(force = false) {
       if (data.type === 'result') {
         result = data.result;
         setBusy(false); renderResults();
+        if (holdNotice) {
+          const note = document.createElement('p');
+          note.className = 'supply-access-note';
+          note.textContent = holdNotice;
+          $('supplyResults').querySelector('.supply-result>header,.supply-empty')?.after(note);
+        }
+        // Keep the form in place on background searches and when the user has moved on.
+        const first = $('supplyResults').firstElementChild;
+        const active = document.activeElement;
+        if (reveal && first && dialog.open && Math.abs(initialScroll - dialog.scrollTop) < 80 && (active === focusAtStart || active === document.body || active === dialog)) jumpToRoute(first);
         $('supplyStatus').textContent = ($('supplyStatus').textContent || 'SEARCH COMPLETE')
           + ` · DATA ${((loaded - started) / 1000).toFixed(1)}s · SEARCH ${((performance.now() - loaded) / 1000).toFixed(1)}s`;
         worker?.terminate(); worker = null;
@@ -432,12 +481,20 @@ function mount() {
   if (dialog) return;
   dialog = document.createElement('dialog'); dialog.id = 'rhwSupplyDialog'; dialog.className = 'rhw-supply-dialog';
   dialog.setAttribute('aria-labelledby', 'supplyTitle');
-  dialog.innerHTML = `<header class="supply-heading"><div><small>RHW LOGISTICS</small><h2 id="supplyTitle">Trade Desk</h2><p>Plan imports to RHW and exports from RHW. Compare hauler categories, time and hauling profit.</p></div><button type="button" id="supplyClose" aria-label="Close Trade Desk">CLOSE</button></header>
-    <div class="supply-content"><p class="supply-source">Find a hauler category for the route, then open an ID to see which checked models work for the whole trip. Ship and ID purchase costs are excluded.</p><form id="supplyForm"><div class="supply-fields supply-main-fields"><label>TRADE MODE<select id="supplyMode"><option value="supply">IMPORT</option><option value="export">EXPORT</option></select></label><label>COMMODITY<select id="supplyCommodity"></select></label><label>HAULER CATEGORY<select id="supplyHauler"></select></label></div><details class="supply-settings"><summary id="supplySettingsTitle">IMPORT SETTINGS</summary><div class="supply-fields"><label>LIMIT TO ID<select id="supplyIdentity"><option value="all">AUTO · All available IDs</option></select></label><label>SPECIFIC MODEL · OPTIONAL<select id="supplyShip"></select></label><label data-supply-only>IMPORT PRIORITY<select id="supplyImportGoal"><option value="price">Lowest buy price within time limit</option><option value="income">Best hauler $/hour within time limit</option><option value="speed">Fastest supply rate</option></select></label><label><span id="supplyExtraLabel">MAX EXTRA TIME</span><select id="supplyExtra"><option value="0">Direct import only</option><option value="10">10% extra</option><option value="20" selected>20% extra</option><option value="35">35% extra</option><option value="50">50% extra</option></select></label><label>START CAPITAL · $<input id="supplyCapital" type="number" min="0" step="1" inputmode="numeric" placeholder="Show capital required"></label><label>DELIVERY QUANTITY<input id="supplyQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="Full hold within RHW limits"></label><label class="supply-check" data-export-only hidden><input id="supplyBackhaul" type="checkbox" checked>Find profitable return cargo</label><label class="supply-check"><input id="supplyPobs" type="checkbox" checked><span id="supplyPobsLabel">Include POB sellers</span></label><label class="supply-check"><input id="supplyUnverified" type="checkbox">Include unverified ID / docking rules · conditional quotes</label><label class="supply-check"><input id="supplyRestrictedPobs" type="checkbox">Include approval-only POBs · conditional quotes</label></div><p id="supplySettingsCopy"></p></details><div class="supply-actions"><button type="submit" id="supplySearch">CALCULATE IMPORT ROUTE</button><button type="button" id="supplyRefresh">REFRESH MARKETS</button><button type="button" id="supplyCancel" hidden>CANCEL SEARCH</button></div></form><p id="supplySource" class="supply-source"></p><p id="supplyStatus" role="status" aria-live="polite"></p><div id="supplyResults"></div></div>`;
+  dialog.innerHTML = `<header class="supply-heading"><div><small>RHW LOGISTICS</small><h2 id="supplyTitle">Trade Desk</h2></div><button type="button" id="supplyEdit">Edit route</button><button type="button" id="supplyClose" aria-label="Close Trade Desk">CLOSE</button></header>
+    <div class="supply-content"><p class="supply-source">Compare round trips. Profit excludes ship and ID purchases.</p><form id="supplyForm"><div class="supply-fields supply-main-fields"><label>TRADE MODE<select id="supplyMode"><option value="supply">IMPORT</option><option value="export">EXPORT</option></select></label><label>COMMODITY<select id="supplyCommodity"></select></label><label>HAULER CATEGORY<select id="supplyHauler"></select></label></div><details class="supply-settings"><summary id="supplySettingsTitle">IMPORT SETTINGS</summary><div class="supply-fields"><label>LIMIT TO ID<select id="supplyIdentity"><option value="all">AUTO · All available IDs</option></select></label><label>SPECIFIC MODEL · OPTIONAL<select id="supplyShip"></select></label><label data-supply-only>IMPORT PRIORITY<select id="supplyImportGoal"><option value="price">Lowest buy price within time limit</option><option value="income">Best hauler $/hour within time limit</option><option value="speed">Fastest supply rate</option></select></label><label><span id="supplyExtraLabel">MAX EXTRA TIME</span><select id="supplyExtra"><option value="0">Direct import only</option><option value="10">10% extra</option><option value="20" selected>20% extra</option><option value="35">35% extra</option><option value="50">50% extra</option></select></label><label>START CAPITAL · $<input id="supplyCapital" type="number" min="0" step="1" inputmode="numeric" placeholder="Show capital required"></label><label>DELIVERY QUANTITY<input id="supplyQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="Full hold within RHW limits"></label><label class="supply-check" data-export-only hidden><input id="supplyBackhaul" type="checkbox" checked>Find profitable return cargo</label><label class="supply-check"><input id="supplyPobs" type="checkbox" checked><span id="supplyPobsLabel">Include POB sellers</span></label><label class="supply-check"><input id="supplyUnverified" type="checkbox">Include unverified ID / docking rules · conditional quotes</label><label class="supply-check"><input id="supplyRestrictedPobs" type="checkbox">Include approval-only POBs · conditional quotes</label></div><p id="supplySettingsCopy"></p></details><div class="supply-actions"><button type="submit" id="supplySearch">CALCULATE IMPORT ROUTE</button><button type="button" id="supplyRefresh">REFRESH MARKETS</button><button type="button" id="supplyCancel" hidden>CANCEL SEARCH</button></div></form><p id="supplySource" class="supply-source"></p><p id="supplyStatus" role="status" aria-live="polite"></p><div id="supplyResults"></div></div>`;
   document.body.append(dialog);
   $('supplyForm').insertAdjacentHTML('beforebegin', '<p id="supplySurplusNote" class="supply-surplus-note" hidden>PROTOTYPE COMPONENTS · INTERNAL RESERVE. Choose an export quantity after allowing for planned production. Fresh quotes still respect RHW’s reported sale reserve and stock.</p>');
   $('supplyForm').insertAdjacentHTML('beforebegin', '<p id="supplyPurchaseRequest" class="supply-purchase-request" hidden></p>');
   $('supplySource').insertAdjacentHTML('beforebegin', '<section id="supplyMapState" class="supply-map-state" aria-label="Route map"><div><strong id="supplyMapSummary"></strong><p id="supplyMapNote" role="status" aria-live="polite"></p></div><div class="supply-actions"><button type="button" id="supplyMapApply" hidden>RECALCULATE WITH UPDATED MAP</button><button type="button" id="supplyMapRefresh">UPDATE MAP</button></div></section>');
+  $('supplyEdit').addEventListener('click', () => {
+    dialog.scrollTop = 0;
+    $('supplyCommodity').focus({ preventScroll: true });
+  });
+  $('supplyResults').addEventListener('click', event => {
+    const button = event.target.closest('.supply-access-jump');
+    if (button) jumpToRoute(button.closest('.supply-result').querySelector('.supply-identity-note'));
+  });
   $('supplyClose').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     // A queued close event from the previous opening must not cancel a new search.
@@ -463,9 +520,14 @@ function mount() {
   $('supplyRefresh').addEventListener('click', () => search(true));
   $('supplyMapRefresh').addEventListener('click', () => { void mapCache.refresh(true); });
   $('supplyMapApply').addEventListener('click', () => search());
-  $('supplyForm').addEventListener('submit', event => { event.preventDefault(); search(); });
+  $('supplyForm').addEventListener('submit', event => { event.preventDefault(); search(false, true); });
   $('supplyForm').addEventListener('change', event => {
+    if (['supplyHauler', 'supplyShip'].includes(event.target.id) && plannedHold) {
+      $('supplyPurchaseRequest').textContent = plannedHold.label;
+      plannedHold = null;
+    }
     if (['supplyMode', 'supplyCommodity'].includes(event.target.id) && !$('supplyPurchaseRequest').hidden) {
+      restoreFleet();
       $('supplyPurchaseRequest').hidden = true;
       $('supplyQuantity').value = '';
     }
@@ -483,7 +545,7 @@ function mount() {
 }
 export function open(next) {
   const resetQuantity = next.surplusCommodity || context?.surplusCommodity || context?.quantity;
-  mount(); context = next; result = null; $('supplyResults').innerHTML = '';
+  mount(); restoreFleet(); context = next; result = null; $('supplyResults').innerHTML = '';
   const selected = next.commodity || $('supplyCommodity').value;
   if (next.mode) $('supplyMode').value = next.mode;
   if (resetQuantity) $('supplyQuantity').value = '';
@@ -496,5 +558,9 @@ export function open(next) {
   if (requested) $('supplyQuantity').value = String(next.quantity);
   identityOptions(); haulerOptions(); shipOptions();
   if (!dialog.open) dialog.showModal();
-  search();
+  dialog.scrollTop = 0;
+  if (requested && next.hold) {
+    plannedHold = { capacity: next.hold, label: purchase.textContent, hauler: $('supplyHauler').value, ship: $('supplyShip').value };
+  }
+  search(false, !!next.commodity);
 }

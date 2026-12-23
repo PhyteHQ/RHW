@@ -259,6 +259,10 @@
       button.tabIndex = active ? 0 : -1;
     });
     app.lifecycle.emit('inventory:view', { view: valid });
+    if (valid !== 'status') {
+      app.inventoryToolbar?.closeAlerts();
+      document.getElementById('commandControlDeck')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
   }
 
   function activate(node, { updateRoute = true } = {}) {

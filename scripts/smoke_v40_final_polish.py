@@ -148,7 +148,7 @@ def main() -> int:
             })()""")
             if len(state.get('inputs', [])) != 4 or len(set(state['inputs'])) != 4 or state.get('count') != 3:
                 raise RuntimeError(f"Comparison input union/rows failed: {state}")
-            if state.get('best') != 'recipe_niobium_advanced' or state.get('unit') != '$23.38' or state.get('errors'):
+            if state.get('best') != 'recipe_niobium_advanced' or state.get('unit') != '$23,38' or state.get('errors'):
                 raise RuntimeError(f"Comparison price input recalculation failed: {state}")
 
             for width in (360, 390, 430, 820, 1024, 1366, 1920):

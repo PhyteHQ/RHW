@@ -7,16 +7,25 @@
   const key = app.config.storageKeys.shipyardProject;
   const hullFor = id => CAPITAL_SHIPYARD.hulls.find(h => h.key === id) || null;
   const validHold = n => n === 5000 || n === 10000;
-  const saved = app.store.get(key, {});
-  const state = { pinned: hullFor(saved?.pinned)?.key || null, hold: validHold(saved?.hold) ? saved.hold : 5000, runs: {} };
-  const resets = new Set();
-  for (const hull of CAPITAL_SHIPYARD.hulls) {
-    const run = saved?.runs?.[hull.key];
-    if (typeof run?.basis === 'string' && run.basis.length < 4096 && Array.isArray(run.holds)
-      && run.holds.length > 0 && run.holds.length <= 100 && run.holds.every(validHold)) {
-      state.runs[hull.key] = { basis: run.basis, holds: [...run.holds] };
+  // Ship IDs and cargo choices are the only portable input. Recompute all
+  // quantities against the recipe and inventory on the receiving device.
+  function normalizeProject(value, strict = false) {
+    const next = { pinned: hullFor(value?.pinned)?.key || null, hold: validHold(value?.hold) ? value.hold : 5000, runs: {} };
+    if (strict && (!validHold(value?.hold) || (value.pinned !== null && !next.pinned)
+      || !value.runs || typeof value.runs !== 'object' || Array.isArray(value.runs)
+      || Object.keys(value.runs).some(id => !hullFor(id)))) throw new Error('INVALID SHIPYARD PROJECT');
+    for (const hull of CAPITAL_SHIPYARD.hulls) {
+      const run = value?.runs?.[hull.key];
+      if (run === undefined) continue;
+      if (typeof run?.basis === 'string' && run.basis.length > 0 && run.basis.length < 4096 && Array.isArray(run.holds)
+        && run.holds.length > 0 && run.holds.length <= 100 && run.holds.every(validHold)) {
+        next.runs[hull.key] = { basis: run.basis, holds: [...run.holds] };
+      } else if (strict) throw new Error('INVALID SIMULATED DELIVERY');
     }
+    return next;
   }
+  const state = normalizeProject(app.store.get(key, {}));
+  const resets = new Set();
   if (state.pinned) app.state.shipyardHull = state.pinned;
   // Manual quotes are deliberately session-only, like Calculator prices.
   const units = Object.create(null), sales = Object.create(null);
@@ -129,7 +138,12 @@
     sales[hull.key] = core.unitPrice({ sale }, 'sale');
   }
   app.shipyardProject = {
-    project, simulate, undo, setPrices,
+    project, simulate, undo, setPrices, normalizeProject,
+    restore(value) {
+      Object.assign(state, normalizeProject(value));
+      resets.clear();
+      if (state.pinned) app.state.shipyardHull = state.pinned;
+    },
     get tracked() { return hullFor(state.pinned); },
     pin(id) { state.pinned = hullFor(id)?.key || null; return persist(); },
     setHold(value) { if (validHold(value)) { state.hold = value; persist(); } }

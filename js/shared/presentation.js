@@ -80,14 +80,14 @@
       });
       heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
         app.command.activateInventoryView('history');
-        document.getElementById('inventoryHistoryTab')?.focus();
+        document.getElementById('inventoryHistoryTab')?.focus({ preventScroll: true });
       });
       root.prepend(heading);
     }
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
     const tools = heading.querySelector('#yardCommands');
-    tools.hidden = route !== 'command/shipyard';
-    if (tools.hidden) tools.setAttribute('aria-expanded', 'false');
+    tools.hidden = !['command/shipyard', 'command/production', 'command/logistics'].includes(route);
+    if (tools.hidden || heading.dataset.route !== route) tools.setAttribute('aria-expanded', 'false');
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     heading.querySelector('#overviewQuickToggle').hidden = !overview;

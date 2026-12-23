@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.4.1
+// RHW WEB APP CONFIGURATION · V4.5.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.4.1';
+const RHW_APP_VERSION = 'V4.5.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -1021,7 +1021,7 @@ const RHW_APP_CONFIG = Object.freeze({
     'commsMobileView', 'shipyardSelection', 'shipyardDivisions', 'moxRecipe', 'hydroRecipe'
   ]);
   const transferSectionKeys = Object.freeze([
-    'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
+    'drafts', 'senders', 'current', 'priceProfiles', 'priceCheckOverrides', 'shipyardProject', 'shipyardPlanner', 'newswireDraft', 'productionOrders', 'preferences'
   ]);
 
   function portablePreferences() {
@@ -1045,6 +1045,7 @@ const RHW_APP_CONFIG = Object.freeze({
       current: raw.current && typeof raw.current === 'object' ? 1 : 0,
       priceCheckOverrides: version >= 5 ? countObject(raw.priceCheckOverrides) : 0,
       priceProfiles: version >= 2 && Array.isArray(raw.priceProfiles) ? raw.priceProfiles.length : 0,
+      shipyardProject: version >= 5 && raw.shipyardProject && typeof raw.shipyardProject === 'object' ? 1 : 0,
       shipyardPlanner: version >= 2 && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object' ? 1 : 0,
       newswireDraft: version >= 2 && raw.newswireDraft && typeof raw.newswireDraft === 'object' ? 1 : 0,
       productionOrders: version >= 3 && Array.isArray(raw.productionOrders) ? raw.productionOrders.length : 0,
@@ -1068,6 +1069,8 @@ const RHW_APP_CONFIG = Object.freeze({
       : new Set(transferSectionKeys);
     const includes = key => selected.has(key);
 
+    const incomingProject = inspection.sections.shipyardProject && includes('shipyardProject')
+      ? app.shipyardProject.normalizeProject(raw.shipyardProject, true) : null;
     const incomingOverrides = version >= 5 && includes('priceCheckOverrides') && raw.priceCheckOverrides
       ? app.pricecheck.normalizeOverrides(raw.priceCheckOverrides) : null;
 
@@ -1099,6 +1102,7 @@ const RHW_APP_CONFIG = Object.freeze({
           const incoming = raw.priceProfiles.filter(profile => profile?.id);
           set(keys.calculatorPriceProfiles, mergeByKey(existing, incoming, profile => String(profile.id)));
         }
+        if (incomingProject) set(keys.shipyardProject, incomingProject);
         if (includes('shipyardPlanner') && raw.shipyardPlanner && typeof raw.shipyardPlanner === 'object') set(keys.shipyardPlanner, raw.shipyardPlanner);
         if (includes('preferences') && raw.preferences && typeof raw.preferences === 'object') {
           preferenceKeys.forEach(name => {
@@ -1117,6 +1121,7 @@ const RHW_APP_CONFIG = Object.freeze({
       return { composer, overrides };
     });
     Object.assign(app.state, composer);
+    if (incomingProject) app.shipyardProject.restore(incomingProject);
     if (overrides) app.pricecheck.state.overrides = overrides;
     return {
       drafts: app.state.drafts.length,
@@ -1132,6 +1137,7 @@ const RHW_APP_CONFIG = Object.freeze({
   function exportPayload() {
     if (app.comms?.syncFromForm) app.comms.syncFromForm();
     saveCurrent();
+    const project = keys.shipyardProject && app.store.get(keys.shipyardProject, null);
     return {
       format: 'rhw-webapp-local-cache',
       version: 5,
@@ -1142,6 +1148,7 @@ const RHW_APP_CONFIG = Object.freeze({
       localSenders: portableCopy(app.state.localSenders),
       priceCheckOverrides: portableCopy(app.store.get(keys.priceCheckOverrides, {}) || {}),
       priceProfiles: portableCopy(app.store.get(keys.calculatorPriceProfiles, []) || []),
+      shipyardProject: project ? app.shipyardProject.normalizeProject(project) : null,
       shipyardPlanner: portableCopy(app.store.get(keys.shipyardPlanner, null)),
       productionOrders: portableCopy(app.legacyArchive?.snapshot?.() || app.store.get(keys.productionOrders, []) || []),
       newswireDraft: portableCopy(app.store.get(keys.newswireManagerDraft, null)),
@@ -1441,6 +1448,10 @@ const RHW_APP_CONFIG = Object.freeze({
       button.tabIndex = active ? 0 : -1;
     });
     app.lifecycle.emit('inventory:view', { view: valid });
+    if (valid !== 'status') {
+      app.inventoryToolbar?.closeAlerts();
+      document.getElementById('commandControlDeck')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
   }
 
   function activate(node, { updateRoute = true } = {}) {
@@ -1629,6 +1640,7 @@ const RHW_APP_CONFIG = Object.freeze({
               </div>
               <div class="comms-actions comms-copy-write comms-wide"><button class="comms-primary" type="button" id="copyBbcodeBtn">Copy BBCode</button></div>
               <label class="comms-field comms-wide"><span>DRAFT NAME</span><input id="commsDraftName" type="text" maxlength="100" placeholder="e.g. BAF Dunkirk Offer" /></label>
+              <div class="comms-actions draft-save-action comms-wide"><button type="button" id="saveDraftBtn"><span>SAVE NAMED DRAFT</span></button></div>
             </div>
             <details class="comms-advanced"><summary>TRANSMISSION SETTINGS <span id="v40DocumentControlSummary"></span></summary>
             <section class="comms-document-control">
@@ -1647,7 +1659,6 @@ const RHW_APP_CONFIG = Object.freeze({
               </div>
             </details>
             <div class="comms-actions">
-              <button type="button" id="saveDraftBtn"><span>SAVE NAMED DRAFT</span></button>
               <button type="button" id="saveSenderBtn" hidden><span>SAVE SENDER PROFILE</span></button>
               <button type="button" id="newTransmissionBtn"><span>NEW TRANSMISSION</span></button>
               <button type="button" class="comms-next-action" data-comms-surface="preview"><span>REVIEW TRANSMISSION →</span></button>
@@ -1677,14 +1688,15 @@ const RHW_APP_CONFIG = Object.freeze({
       <section class="comms-panel drafts-panel">
         <div class="comms-panel-head"><div><span>DR</span><strong>Saved drafts</strong></div><small>LOCAL + CROSS-DEVICE</small></div>
         <div class="comms-archive-summary"><div><small>NAMED DRAFTS</small><strong id="commsDraftCount">0</strong></div><div><small>CURRENT WORK</small><strong>IN COMPOSER</strong></div><div><small>LATEST NAMED SAVE</small><strong id="commsDraftLatest">—</strong></div></div>
-        <section id="rhwTransferCenter" class="rhw-transfer-center" aria-labelledby="rhwTransferTitle">
-          <div class="rhw-transfer-intro"><span>DEVICE TRANSFER</span><strong id="rhwTransferTitle">MOVE YOUR RHW WORK SAFELY</strong><p>CREATE ONE PRIVATE BACKUP FILE FOR ANOTHER PHONE OR BROWSER. RHW NEVER UPLOADS THIS FILE TO A SERVER.</p></div>
-          <div class="rhw-transfer-contents" aria-label="Backup contents"><span>DRAFTS</span><span>SENDERS</span><span>NEWSWIRE</span><span>PLANS</span><span>ORDERS</span><span>SETTINGS</span></div>
+        <button type="button" class="draft-transfer-jump" aria-controls="rhwTransferCenter">Backup &amp; device transfer <span aria-hidden="true">↓</span></button>
+        <div id="commsDraftList" class="comms-draft-list"></div>
+        <section tabindex="-1" id="rhwTransferCenter" class="rhw-transfer-center" aria-labelledby="rhwTransferTitle">
+          <div class="rhw-transfer-intro"><span>DEVICE TRANSFER</span><strong id="rhwTransferTitle">MOVE YOUR RHW WORK SAFELY</strong><p>Choose what to restore on your other device. Your tracked ship, cargo hold and simulated loads travel with the project. Changed stock or recipes reset the simulation. Manual session prices stay here.</p></div>
+          <div class="rhw-transfer-contents" aria-label="Backup contents"><span>DRAFTS</span><span>SENDERS</span><span>PRICE PROFILES</span><span>SHIPYARD PROJECT</span><span>SETTINGS</span><span>ARCHIVED DATA</span></div>
           <div class="comms-actions comms-cache-tools rhw-transfer-actions"><button class="comms-primary" type="button" id="shareCommsCacheBtn"><span>SHARE PRIVATE BACKUP</span></button><button type="button" id="exportCommsCacheBtn"><span>DOWNLOAD BACKUP</span></button><button type="button" id="importCommsCacheBtn"><span>IMPORT BACKUP</span></button><input type="file" id="importCommsCacheInput" accept="application/json,.json" hidden /></div>
-          <div class="rhw-transfer-privacy"><strong>PRIVATE FILE</strong><span>THE BACKUP CAN CONTAIN MESSAGE TEXT, SENDER IDENTITIES AND UNPUBLISHED NEWSWIRE WORK. SHARE IT ONLY WITH A DEVICE YOU TRUST.</span></div>
+          <div class="rhw-transfer-privacy"><strong>PRIVATE FILE</strong><span>Includes private messages, sender profiles and any archived plans, orders or Newswire drafts. Share only with a trusted device.</span></div>
           <div id="rhwTransferStatus" class="rhw-transfer-status" role="status" aria-live="polite">READY // NOTHING LEAVES THIS DEVICE UNTIL YOU CHOOSE SHARE OR DOWNLOAD</div>
         </section>
-        <div id="commsDraftList" class="comms-draft-list"></div>
       </section>
     </section>`;
   }
@@ -1693,7 +1705,7 @@ const RHW_APP_CONFIG = Object.freeze({
     return `<section class="comms-node-panel" data-comms-panel="senders" hidden>
       <section class="comms-panel v40-tool-panel">
         <div class="comms-panel-head"><div><span>ID</span><strong>Sender profiles</strong></div><small>BUILT-IN + LOCAL PROFILES</small></div>
-        <div class="sender-registry-intro">SENDER PROFILES OWN NAME, ROLE, LOCATION AND DEFAULT CIPHER IDENTITY. THE FORUM COMPOSER USES THEM FOR SIGNATURES.</div>
+        <div class="sender-registry-intro">Choose the identity and signature for your next transmission.</div>
         <div id="v40SenderRegistry" class="sender-registry"></div>
         <form id="v40SenderEditor" class="sender-editor" hidden>
           <div class="sender-editor-head"><div><small>LOCAL IDENTITY EDITOR</small><strong id="v40SenderEditorTitle">NEW SENDER PROFILE</strong></div><button type="button" id="v40SenderEditorCancel">CANCEL</button></div>
@@ -1954,7 +1966,7 @@ ${body}
       const compact = missing.length ? `Missing: ${missing.join(', ')}` : 'Ready for the forum';
       target.innerHTML = `<div class="comms-readiness-compact">${compact}</div><div class="comms-workflow-score"><small>TRANSMISSION READINESS</small><strong>${checks.length - missing.length} / ${checks.length} READY</strong></div>${checks.map(([label, ok]) => `<span data-ready="${ok ? 'true' : 'false'}"><i aria-hidden="true"></i>${label}</span>`).join('')}`;
     }
-    if (count) count.textContent = `${String(state.message || '').length.toLocaleString('en-US')} CHARACTERS`;
+    if (count) count.textContent = `${String(state.message || '').length.toLocaleString('de-DE')} CHARACTERS`;
   }
 
   function renderDocumentSummary() {
@@ -2134,7 +2146,7 @@ ${body}
     const activeKey = app.state.comms?.senderKey;
     target.innerHTML = profiles.map(sender => {
       const active = sender.key === activeKey;
-      return `<article class="sender-registry-card${active ? ' active' : ''}"><div class="sender-registry-head"><div><small>${sender.source}</small><strong>${app.util.escape(sender.name)}</strong></div><span>${active ? 'ACTIVE PROFILE' : sender.source === 'LOCAL' ? 'LOCAL CACHE' : 'RHW REGISTRY'}</span></div><dl><div><dt>ROLE</dt><dd>${app.util.escape(sender.title || '—')}</dd></div><div><dt>ORGANISATION</dt><dd>${app.util.escape(sender.organisation || '—')}</dd></div><div><dt>LOCATION</dt><dd>${app.util.escape(sender.location || '—')}</dd></div><div><dt>DEFAULT CIPHER</dt><dd>${app.util.escape(sender.encryption || '—')}</dd></div></dl><div class="sender-registry-actions"><button type="button" data-use-sender="${app.util.escape(sender.key)}"${active ? ' disabled' : ''}>${active ? 'ACTIVE IN COMPOSER' : 'USE IN COMPOSER'}</button>${sender.source === 'LOCAL' ? `<button type="button" data-edit-sender="${app.util.escape(sender.key)}">EDIT</button><button type="button" class="danger" data-remove-sender="${app.util.escape(sender.key)}">REMOVE</button>` : ''}</div></article>`;
+      return `<article class="sender-registry-card${active ? ' active' : ''}"><div class="sender-registry-head"><div><small>${sender.source}</small><strong>${app.util.escape(sender.name)}</strong></div><span>${active ? 'ACTIVE PROFILE' : sender.source === 'LOCAL' ? 'LOCAL CACHE' : 'RHW REGISTRY'}</span></div><dl><div><dt>ROLE</dt><dd>${app.util.escape(sender.title || '—')}</dd></div></dl><details class="sender-details"><summary>Organisation, location &amp; cipher</summary><dl><div><dt>ORGANISATION</dt><dd>${app.util.escape(sender.organisation || '—')}</dd></div><div><dt>LOCATION</dt><dd>${app.util.escape(sender.location || '—')}</dd></div><div><dt>DEFAULT CIPHER</dt><dd>${app.util.escape(sender.encryption || '—')}</dd></div></dl></details><div class="sender-registry-actions"><button type="button" data-use-sender="${app.util.escape(sender.key)}"${active ? ' disabled' : ''}>${active ? 'ACTIVE IN COMPOSER' : 'USE IN COMPOSER'}</button>${sender.source === 'LOCAL' ? `<button type="button" data-edit-sender="${app.util.escape(sender.key)}">EDIT</button><button type="button" class="danger" data-remove-sender="${app.util.escape(sender.key)}">REMOVE</button>` : ''}</div></article>`;
     }).join('');
   }
 
@@ -2279,6 +2291,11 @@ ${body}
   }
 
   function bindDrafts() {
+    document.querySelector('.draft-transfer-jump')?.addEventListener('click', () => {
+      const transfer = document.getElementById('rhwTransferCenter');
+      transfer.focus({ preventScroll: true });
+      transfer.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
     document.getElementById('commsDraftList')?.addEventListener('click', event => {
       const load = event.target.closest('[data-load-draft]');
       const remove = event.target.closest('[data-delete-draft]');
@@ -2486,6 +2503,11 @@ ${body}
     more.className = 'comms-format-more';
     more.innerHTML = '<summary>MORE</summary><div class="comms-format-options"></div>';
     toolbar.appendChild(more);
+    more.addEventListener('toggle', () => {
+      if (more.open && window.matchMedia('(max-width:760px)').matches) {
+        more.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    });
     extras.forEach(([kind, label, title]) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -3204,8 +3226,12 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
 
   app.shipyard = { selectedHull, selectedDivision, selectDivision, restoreSelection, requirements, stockRecord, analyze, selectHull, openCalculator };
   window.addEventListener?.('rhw:transfer-imported', event => {
-    if (!event.detail?.sections?.includes('preferences')) return;
-    restoreSelection();
+    const sections = event.detail?.sections || [];
+    if (!sections.includes('preferences') && !sections.includes('shipyardProject')) return;
+    if (sections.includes('preferences')) restoreSelection();
+    if (sections.includes('shipyardProject') && app.shipyardProject?.tracked) {
+      app.state.shipyardHull = app.shipyardProject.tracked.key;
+    }
     window.renderAll?.();
     app.requestUiUpdate?.();
   });
@@ -3352,16 +3378,25 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   const key = app.config.storageKeys.shipyardProject;
   const hullFor = id => CAPITAL_SHIPYARD.hulls.find(h => h.key === id) || null;
   const validHold = n => n === 5000 || n === 10000;
-  const saved = app.store.get(key, {});
-  const state = { pinned: hullFor(saved?.pinned)?.key || null, hold: validHold(saved?.hold) ? saved.hold : 5000, runs: {} };
-  const resets = new Set();
-  for (const hull of CAPITAL_SHIPYARD.hulls) {
-    const run = saved?.runs?.[hull.key];
-    if (typeof run?.basis === 'string' && run.basis.length < 4096 && Array.isArray(run.holds)
-      && run.holds.length > 0 && run.holds.length <= 100 && run.holds.every(validHold)) {
-      state.runs[hull.key] = { basis: run.basis, holds: [...run.holds] };
+  // Ship IDs and cargo choices are the only portable input. Recompute all
+  // quantities against the recipe and inventory on the receiving device.
+  function normalizeProject(value, strict = false) {
+    const next = { pinned: hullFor(value?.pinned)?.key || null, hold: validHold(value?.hold) ? value.hold : 5000, runs: {} };
+    if (strict && (!validHold(value?.hold) || (value.pinned !== null && !next.pinned)
+      || !value.runs || typeof value.runs !== 'object' || Array.isArray(value.runs)
+      || Object.keys(value.runs).some(id => !hullFor(id)))) throw new Error('INVALID SHIPYARD PROJECT');
+    for (const hull of CAPITAL_SHIPYARD.hulls) {
+      const run = value?.runs?.[hull.key];
+      if (run === undefined) continue;
+      if (typeof run?.basis === 'string' && run.basis.length > 0 && run.basis.length < 4096 && Array.isArray(run.holds)
+        && run.holds.length > 0 && run.holds.length <= 100 && run.holds.every(validHold)) {
+        next.runs[hull.key] = { basis: run.basis, holds: [...run.holds] };
+      } else if (strict) throw new Error('INVALID SIMULATED DELIVERY');
     }
+    return next;
   }
+  const state = normalizeProject(app.store.get(key, {}));
+  const resets = new Set();
   if (state.pinned) app.state.shipyardHull = state.pinned;
   // Manual quotes are deliberately session-only, like Calculator prices.
   const units = Object.create(null), sales = Object.create(null);
@@ -3474,7 +3509,12 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     sales[hull.key] = core.unitPrice({ sale }, 'sale');
   }
   app.shipyardProject = {
-    project, simulate, undo, setPrices,
+    project, simulate, undo, setPrices, normalizeProject,
+    restore(value) {
+      Object.assign(state, normalizeProject(value));
+      resets.clear();
+      if (state.pinned) app.state.shipyardHull = state.pinned;
+    },
     get tracked() { return hullFor(state.pinned); },
     pin(id) { state.pinned = hullFor(id)?.key || null; return persist(); },
     setHold(value) { if (validHold(value)) { state.hold = value; persist(); } }
@@ -4237,7 +4277,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function clampMargin(value) { return Math.max(0, Math.min(95, num(value, 20))); }
   function money(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
-    return `$${Math.round(Number(value)).toLocaleString('en-US')}`;
+    return `$${Math.round(Number(value)).toLocaleString('de-DE')}`;
   }
 
   function currentState() {
@@ -4394,7 +4434,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   const comparisonLabel = recipe => app.calculatorPresentation?.recipeLabel(recipe) || recipeLabel(recipe);
   const preciseMoney = value => value === null || value === undefined ? '—'
-    : `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    : `$${Number(value).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   function comparisonResultsMarkup(comparison, calc) {
     const available = comparison.entries.filter(entry => entry.authorized);
@@ -4473,7 +4513,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function rhwPriceControlsMarkup() {
     const snapshot = core.rhwPriceSnapshot();
-    return `<div class="ops-rhw-prices"><button type="button" id="opsLoadRhwPrices"${snapshot.available ? '' : ' disabled'}>${snapshot.stale ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES'}</button><p>Uses RHW’s sale prices for Reactor Systems and Superstructure Systems, and BASE BUYS for other materials. Fills empty prices and refreshes earlier RHW imports; entered prices stay.</p><small id="opsRhwPriceStatus" role="status"></small></div>`;
+    return `<div class="ops-rhw-prices"><button type="button" id="opsLoadRhwPrices"${snapshot.available ? '' : ' disabled'}>${snapshot.stale ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES'}</button><small id="opsRhwPriceStatus" role="status"></small><details><summary>Which prices are used?</summary><p>RHW sale prices for Reactor Systems and Superstructure Systems. RHW purchase prices for other inputs. Updates earlier imports and fills blanks. Manual entries stay unchanged.</p></details></div>`;
   }
 
   function updateRhwPriceControls() {
@@ -4485,7 +4525,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     button.textContent = cached ? 'LOAD CACHED RHW PRICES' : 'LOAD RHW PRICES';
     const status = document.getElementById('opsRhwPriceStatus');
     if (status) status.textContent = !snapshot.available ? 'NO VERIFIED RHW INVENTORY AVAILABLE'
-      : `${cached ? 'CACHED' : 'LIVE'} RHW QUOTATIONS · ${snapshot.fetchedAt ? new Date(snapshot.fetchedAt).toLocaleString('en-GB') : 'TIME UNKNOWN'}`;
+      : `${cached ? 'CACHED' : 'LIVE'} RHW QUOTATIONS · ${snapshot.fetchedAt ? new Date(snapshot.fetchedAt).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : 'TIME UNKNOWN'}`;
     const calc = currentState();
     document.querySelectorAll('[data-material-price-source]').forEach(node => {
       node.textContent = priceSourceLabel(calc, node.dataset.materialPriceSource);
@@ -4674,14 +4714,17 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
           <label class="comms-field"><span>OUTPUT QUANTITY</span><div class="ops-quantity-control"><button type="button" data-ops-quantity="-1" aria-label="Decrease output quantity">−</button><input id="opsQuantity" aria-label="Output quantity" type="number" inputmode="numeric" min="1" step="1" value="${calc.quantity}"><button type="button" data-ops-quantity="1" aria-label="Increase output quantity">+</button></div></label>
           <label class="comms-field"><span>AFFILIATION / IFF</span><select id="opsAffiliation">${iff.map(entry => `<option value="${esc(entry.id)}"${entry.id === calc.affiliationId ? ' selected' : ''}>${esc(entry.name)}</option>`).join('')}</select><small>${esc(iffHint)}</small></label>
         </div>
-        <div class="ops-recipe-meta"><div><small>OUTPUT / CYCLE</small><strong>${fmt(outputPerCycle)}</strong></div><div><small>CYCLES</small><strong>${fmt(plan.cycles)}</strong></div><div><small>ACTUAL OUTPUT</small><strong>${fmt(plan.actualOutput)}</strong></div></div>
+        ${rhwPriceControlsMarkup()}
+        ${outputPerCycle === 1 && plan.cycles === 1 && plan.actualOutput === 1
+          ? '<p class="ops-single-output">1 unit in 1 production cycle</p>' : ''}
+        <div class="ops-recipe-meta"${outputPerCycle === 1 && plan.cycles === 1 && plan.actualOutput === 1 ? ' hidden' : ''}><div><small>OUTPUT / CYCLE</small><strong>${fmt(outputPerCycle)}</strong></div><div><small>CYCLES</small><strong>${fmt(plan.cycles)}</strong></div><div><small>ACTUAL OUTPUT</small><strong>${fmt(plan.actualOutput)}</strong></div></div>
         ${comparison.entries.length > 1 ? `<button type="button" id="opsCompareToggle" aria-expanded="${calc.comparisonOpen}"${calc.comparisonOpen ? ' aria-controls="opsComparisonPanel"' : ''}>${calc.comparisonOpen ? 'CLOSE COMPARISON' : `COMPARE ${comparison.entries.length} VARIANTS`}</button>` : ''}
 
         <nav class="ops-mobile-jumps" aria-label="Calculator sections"><button type="button" data-ops-jump="opsMaterialPanel">ENTER MATERIAL PRICES</button><button type="button" data-ops-jump="opsQuotePanel">VIEW FULL QUOTE</button></nav>
       </section>
       <section class="ops-panel ops-cost-panel" id="opsMaterialPanel"><div class="ops-panel-head"><div><span>02</span><strong>MATERIAL COST</strong></div><small>ENTER YOUR UNIT PRICES</small></div>
         <div class="ops-quote-summary" role="group" aria-label="Prices per produced unit"><div><small>Cost / unit</small><strong id="opsMobileUnitCost">${money(pricing.unitCost)}</strong></div><div><small>Sale / unit</small><strong id="opsMobileSellUnit">${money(pricing.sellPerUnit)}</strong></div><div><small>Profit / unit</small><strong id="opsMobileProfit">${money(pricing.profitUnit)}</strong></div></div>
-        ${rhwPriceControlsMarkup()}${materialsMarkup(rows, calc)}${plan.recipeFeeTotal ? `<div class="ops-recipe-fee"><div><small>FIXED RECIPE FEE · INCLUDED IN QUOTE</small><strong>${money(plan.recipeFeePerCycle)} / CYCLE × ${fmt(plan.cycles)}</strong></div><b>${money(plan.recipeFeeTotal)}</b></div>` : ''}<div class="ops-price-memory">Prices apply to this calculation. Save a price profile to reuse them.</div>${notesMarkup(plan)}<button class="ops-mobile-quote-jump" type="button" data-ops-jump="opsQuotePanel">VIEW UPDATED QUOTE</button></section>
+        ${materialsMarkup(rows, calc)}${plan.recipeFeeTotal ? `<div class="ops-recipe-fee"><div><small>FIXED RECIPE FEE · INCLUDED IN QUOTE</small><strong>${money(plan.recipeFeePerCycle)} / CYCLE × ${fmt(plan.cycles)}</strong></div><b>${money(plan.recipeFeeTotal)}</b></div>` : ''}<div class="ops-price-memory">Prices apply to this calculation. Save a price profile to reuse them.</div>${notesMarkup(plan)}<button class="ops-mobile-quote-jump" type="button" data-ops-jump="opsQuotePanel">VIEW UPDATED QUOTE</button></section>
       <section class="ops-panel ops-quote-panel" id="opsQuotePanel"><div class="ops-panel-head"><div><span>03</span><strong>PRICE CALCULATION</strong></div><small>COST → MARGIN → SELL PRICE</small></div>${quoteMarkup(pricing, calc, rows, plan.actualOutput)}</section>
       ${comparisonMarkup(comparison, calc, rows)}
     </div>`;
@@ -6361,7 +6404,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return `<article class="rhw-diagnostics-card" data-tone="${check.tone}" data-check="${check.key}">
       <small>${app.util.escape(check.label)}</small>
       <strong>${app.util.escape(check.status)}</strong>
-      <span>${app.util.escape(check.detail)}</span>
+      ${check.tone === 'good' && ['runtime', 'telemetry', 'discovery'].includes(check.key)
+        ? `<details><summary>Technical details</summary><span>${app.util.escape(check.detail)}</span></details>`
+        : `<span>${app.util.escape(check.detail)}</span>`}
     </article>`;
   }
 
@@ -6379,7 +6424,17 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const checks = collect();
     const overall = summary(checks);
     const grid = document.getElementById('rhwDiagnosticsGrid');
-    if (grid) grid.innerHTML = checks.map(cardMarkup).join('');
+    if (grid) {
+      const priority = { danger: 0, warn: 1 };
+      const sorted = checks.slice().sort((a, b) => (priority[a.tone] ?? 2) - (priority[b.tone] ?? 2));
+      const markup = sorted.map(cardMarkup).join('');
+      if (grid.rhwLastStatus !== markup) {
+        const expanded = [...grid.querySelectorAll('details[open]')].map(entry => entry.closest('article').dataset.check);
+        grid.innerHTML = markup;
+        grid.rhwLastStatus = markup;
+        grid.querySelectorAll('details').forEach(entry => { entry.open = expanded.includes(entry.closest('article').dataset.check); });
+      }
+    }
     const status = document.getElementById('rhwDiagnosticsOverall');
     if (status) {
       status.dataset.tone = overall.tone;
@@ -6577,6 +6632,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     Object.freeze({ key: 'priceCheckOverrides', label: 'ARCHIVED PRICE CHECK', detail: 'Old manual prices; not used for NPC comparisons', mode: 'MERGE', selected: false }),
     Object.freeze({ key: 'productionOrders', label: 'LEGACY DATA', detail: 'Archived order data from earlier versions', mode: 'MERGE', selected: false }),
     Object.freeze({ key: 'current', label: 'CURRENT MESSAGE', detail: 'Autosaved Forum composer', mode: 'REPLACE', selected: false }),
+    Object.freeze({ key: 'shipyardProject', label: 'SHIPYARD PROJECT', detail: 'Tracked hull, hold and simulated loads. Loads reset if stock or recipes change.', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'shipyardPlanner', label: 'ARCHIVED SHIPYARD PLAN', detail: 'Saved planner data from earlier versions', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'newswireDraft', label: 'NEWSWIRE WORK', detail: 'Unpublished working copy', mode: 'REPLACE', selected: false }),
     Object.freeze({ key: 'preferences', label: 'APP SETTINGS', detail: 'Last views and workspace', mode: 'REPLACE', selected: false })
@@ -6708,7 +6764,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     meta.innerHTML = `<div><small>FILE</small><strong>${app.util.escape(state.fileName || 'RHW BACKUP')}</strong></div><div><small>SOURCE</small><strong>${app.util.escape(info.appVersion)} // FORMAT V${info.version}</strong></div><div><small>EXPORTED</small><strong>${app.util.escape(formatExportTime(info.exportedAt))}</strong></div>`;
     list.innerHTML = sectionDefinitions.filter(definition => info.availableSections.includes(definition.key)).map(definition => {
       const count = info.sections[definition.key];
-      return `<label class="rhw-transfer-section" data-mode="${definition.mode.toLowerCase()}"><input type="checkbox" value="${definition.key}"${definition.selected ? ' checked' : ''}><span class="rhw-transfer-check" aria-hidden="true"></span><span class="rhw-transfer-section-copy"><strong>${definition.label}</strong><small>${definition.detail} // ${count} ${count === 1 ? 'ENTRY' : 'ENTRIES'}</small></span><b>${definition.mode}</b></label>`;
+      const selected = definition.selected || (definition.key === 'shipyardProject' && !app.store.get(app.config.storageKeys.shipyardProject, null));
+      return `<label class="rhw-transfer-section" data-mode="${definition.mode.toLowerCase()}"><input type="checkbox" value="${definition.key}"${selected ? ' checked' : ''}><span class="rhw-transfer-check" aria-hidden="true"></span><span class="rhw-transfer-section-copy"><strong>${definition.label}</strong><small>${definition.detail} // ${count} ${count === 1 ? 'ENTRY' : 'ENTRIES'}</small></span><b>${definition.mode}</b></label>`;
     }).join('');
     warning.textContent = info.containsPrivateContent
       ? 'PRIVACY CHECK // THIS FILE CONTAINS PRIVATE WORK. REVIEW EVERY SELECTED SECTION BEFORE IMPORTING.'
@@ -7855,14 +7912,14 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       });
       heading.querySelector('#overviewHistoryShortcut').addEventListener('click', () => {
         app.command.activateInventoryView('history');
-        document.getElementById('inventoryHistoryTab')?.focus();
+        document.getElementById('inventoryHistoryTab')?.focus({ preventScroll: true });
       });
       root.prepend(heading);
     }
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
     const tools = heading.querySelector('#yardCommands');
-    tools.hidden = route !== 'command/shipyard';
-    if (tools.hidden) tools.setAttribute('aria-expanded', 'false');
+    tools.hidden = !['command/shipyard', 'command/production', 'command/logistics'].includes(route);
+    if (tools.hidden || heading.dataset.route !== route) tools.setAttribute('aria-expanded', 'false');
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     heading.querySelector('#overviewQuickToggle').hidden = !overview;
@@ -9401,6 +9458,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     lastError: '',
     receivedAt: 0,
     sort: 'commodity',
+    rateFilter: '',
+    previousSort: '',
     query: '',
     quantity: null,
     hourlyTarget: DEFAULT_PROFIT_TARGET,
@@ -9435,14 +9494,14 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function money(value) {
     const parsed = finite(value);
-    return parsed === null ? '—' : `$${Math.round(parsed).toLocaleString('en-US')}`;
+    return parsed === null ? '—' : `$${Math.round(parsed).toLocaleString('de-DE')}`;
   }
 
   function signedMoney(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
     const rounded = Math.round(Number(value));
-    if (rounded > 0) return `+$${rounded.toLocaleString('en-US')}`;
-    if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('en-US')}`;
+    if (rounded > 0) return `+$${rounded.toLocaleString('de-DE')}`;
+    if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('de-DE')}`;
     return '$0';
   }
 
@@ -9534,8 +9593,19 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       state.query = normalize(event.target.value);
       render();
     });
+    panel.querySelector('#priceCheckStatusGrid').addEventListener('click', event => {
+      const button = event.target.closest('button[data-rate-filter]');
+      if (!button) return;
+      const next = button.dataset.rateFilter === state.rateFilter ? '' : button.dataset.rateFilter;
+      if (!state.rateFilter && next) state.previousSort = state.sort;
+      state.rateFilter = next;
+      state.sort = next ? 'best' : state.previousSort || state.sort;
+      panel.querySelector('#priceCheckSort').value = state.sort;
+      render();
+    });
     panel.querySelector('#priceCheckSort').addEventListener('change', event => {
       state.sort = event.target.value;
+      if (state.rateFilter) state.previousSort = state.sort;
       render();
     });
     panel.querySelector('#priceCheckQuantity').addEventListener('input', event => {
@@ -9817,16 +9887,27 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     return { route, live, payout, purchaseLimit, difference, tone, fresh, priceAt, rhw };
   }
 
+  // Partition the actual hourly estimates, not the target price or unit spread.
+  function rateBand(row) {
+    const rate = row.estimate?.quote?.currentRate;
+    if (!Number.isFinite(rate)) return 'unknown';
+    if (rate < 0) return 'loss';
+    return rate >= state.hourlyTarget ? 'target' : 'below';
+  }
+
   function statusMarkup(rows) {
     const sources = new Set(rows.map(row => itemId(row.route.sourceNickname)).filter(Boolean));
-    const positive = rows.filter(row => row.estimate?.quote?.currentRate > 0).length;
-    const negative = rows.filter(row => row.estimate?.quote?.currentRate < 0).length;
-    const hasComparison = rows.some(row => row.estimate?.quote?.currentRate != null);
-    return `
-      <article class="pricecheck-status"><small>Commodities</small><strong>${rows.length.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status"><small>NPC sources</small><strong>${sources.size.toLocaleString('en-US')}</strong></article>
-      <article class="pricecheck-status" data-tone="${positive ? 'positive' : 'neutral'}"><small>Profitable</small><strong>${hasComparison ? positive.toLocaleString('en-US') : '—'}</strong></article>
-      <article class="pricecheck-status" data-tone="${negative ? 'negative' : 'neutral'}"><small>Loss</small><strong>${hasComparison ? negative.toLocaleString('en-US') : '—'}</strong></article>`;
+    const bands = { target: 0, below: 0, loss: 0, unknown: 0 };
+    rows.forEach(row => bands[rateBand(row)]++);
+    const labels = { target: 'At target', below: 'Below target', loss: 'Loss', unknown: 'No estimate' };
+    const filters = Object.entries(bands).map(([key, n]) => {
+      const pressed = key === state.rateFilter;
+      const label = key === 'target' ? 'At or above the selected target' : key === 'below' ? 'Break-even or profitable below target' : labels[key];
+      return `<button type="button" data-rate-filter="${key}" aria-pressed="${pressed}" aria-controls="priceCheckRows"
+        aria-label="${label} · ${n}${pressed ? ' · show all' : ''}" title="${label}"><strong>${n}</strong><span>${labels[key]}</span></button>`;
+    }).join('');
+    return `<span><strong>${rows.length}</strong> commodities</span><span><strong>${sources.size}</strong> NPC sources</span>
+      <div class="price-bands" role="group" aria-label="Filter by estimated profit per hour">${filters}</div>`;
   }
 
   function loadTripModule() {
@@ -9943,7 +10024,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (!quote) return `<span class="pricecheck-target"><small>${label}</small><small>${esc(reason)}</small></span>`;
     const delivery = quote.delivery;
     const isPlanned = !delivery || quote.units !== delivery.units || quote.hauler !== delivery.hauler;
-    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('en-US')} units · ${esc(quote.ship)}</small>` : '';
+    const plannedLoad = isPlanned ? `<small>Plan · ${quote.units.toLocaleString('de-DE')} units · ${esc(quote.ship)}</small>` : '';
     return `<span class="pricecheck-target"${fresh ? '' : ' title="Calculated with the cached NPC price"'}><small>${label}</small><b>${money(quote.targetPrice)} / unit</b>${plannedLoad}</span>`;
   }
 
@@ -9951,7 +10032,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (!quote) return '';
     const trip = quote.delivery || quote;
     const time = Math.ceil(trip.seconds);
-    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('en-US')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
+    return `<small class="pricecheck-trip">${quote.delivery ? '' : 'Plan · '}${esc(trip.ship)} · ${trip.units.toLocaleString('de-DE')} units · ${Math.floor(time / 60)}m ${time % 60}s</small>`;
   }
 
   function rowMarkup(row) {
@@ -9963,7 +10044,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const estimate = route.sourceNickname ? row.estimate ?? hourlyEstimate(row) : null;
     const delivery = estimate?.quote?.delivery;
     const total = state.quantity && delivery && difference !== null
-      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('en-US')}</small>` : '';
+      ? `<small class="pricecheck-total"><b>${signedMoney(difference * delivery.units)}</b> total for ${delivery.units.toLocaleString('de-DE')}</small>` : '';
     const hourly = estimate?.quote?.currentRate;
     const intake = purchaseLimit === 0 ? 'RHW can take 0 units' : purchaseLimit === null ? 'RHW intake unknown' : '';
     const hourlyCopy = hourly == null
@@ -10001,7 +10082,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const results = rows.sort(compareRows);
     const count = document.getElementById('priceCheckResultCount');
     const summary = !scope ? 'Waiting for the RHW Full Manifest.'
-      : state.query ? `${results.length.toLocaleString('en-US')} matching commodities`
+      : state.rateFilter ? `${results.length} matches · Tap the selected filter to show all`
+      : state.query ? `${results.length.toLocaleString('de-DE')} matching commodities`
       : rows.length === 0 ? 'No commodities reported in the Full Manifest.' : '';
     if (count.textContent !== summary) count.textContent = summary;
 
@@ -10040,21 +10122,28 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const offers = marketRoutes(scope);
     const rhw = rhwSnapshot();
     updateTrips(offers, forceTrips);
-    const rows = bestRows(scope, offers, rhw);
+    const rows = bestRows(scope, offers, rhw, state.query ? state.query.split(' ') : []);
     const tripStatus = document.getElementById('priceCheckTripStatus');
     const tripCopy = tripError || (tripData ? `Route map checked ${new Date(tripData.mapAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${tripData.savedReferences ? ' · saved ship or cargo data' : ''}` : '');
     if (tripStatus && tripStatus.textContent !== tripCopy) tripStatus.textContent = tripCopy;
     const status = statusMarkup(rows);
-    if (grid.innerHTML !== status) grid.innerHTML = status;
-    const results = state.query ? bestRows(scope, offers, rhw, state.query.split(' ')) : rows;
+    if (grid.rhwLastStatus !== status) {
+      const focus = grid.contains(document.activeElement) && document.activeElement?.dataset.rateFilter;
+      grid.innerHTML = status;
+      grid.rhwLastStatus = status;
+      if (focus) grid.querySelector(`[data-rate-filter="${focus}"]`)?.focus({ preventScroll: true });
+    }
+    const results = state.rateFilter ? rows.filter(row => rateBand(row) === state.rateFilter) : rows;
     renderResults(rowsNode, results, scope);
 
     const parts = [scope ? state.marketLabel : 'AWAITING RHW FULL MANIFEST'];
     if (scope && scope === publishedScope) parts.push('GITHUB MANIFEST');
     if (scope && state.marketCache.fetchedAt && !marketCovers(scope.key)) parts.push('PARTIAL SNAPSHOT');
     if (state.marketDetail) parts.push(state.marketDetail);
-    if (rhw?.detail) parts.push(rhw.detail);
-    note.textContent = parts.join(' // ');
+    if (rhw?.detail) parts.push(rhw.available && !rhw.stale && rhw.fetchedAt
+      ? `${rhw.label} ${new Date(rhw.fetchedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : rhw.detail);
+    note.textContent = parts.join(' · ');
+    note.title = rhw?.detail || '';
     note.dataset.tone = state.marketTone === 'negative' ? 'error' : (state.marketTone === 'warn' || rhw.stale || !rhw.available ? 'warn' : 'good');
     const filterToggle = document.getElementById('priceCheckFilterToggle');
     if (filterToggle) {
@@ -10200,7 +10289,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       receivedAt: typeof lastLoaded !== 'undefined' && lastLoaded ? lastLoaded.getTime() : 0,
       stale: typeof dataIsStale !== 'undefined' && dataIsStale };
   }
-  async function open(name, trigger = document.activeElement, mode, { surplus = false, quantity = null, purpose = '' } = {}) {
+  async function open(name, trigger = document.activeElement, mode, { surplus = false, quantity = null, hold = null, purpose = '' } = {}) {
     try {
       modulePromise ||= import(new URL('./js/supply/ui.mjs', document.baseURI).href).catch(error => { modulePromise = null; throw error; });
       const module = await modulePromise;
@@ -10217,7 +10306,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       module.open({ commodity: name, commodities: names, surplusCommodity: surplus ? name : null,
         exportCommodities: names.filter(item => outputKeys.has(keyFromName(item))),
         importCommodities: names.filter(item => inputKeys.has(keyFromName(item))), mode, telemetry, trigger,
-        quantity: Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null, purpose });
+        quantity: Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null, hold, purpose });
     } catch (error) { app.notify(`TRADE DESK // ${error.message}`, 'warn'); }
   }
   document.addEventListener('click', event => {
@@ -10317,7 +10406,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
     const plan = model.projection(entry, name, load.qty, entries);
     if (!plan) return 'Missing ingredient stock. Batch and export estimates are unavailable.';
     const goal = entry.recipe.product;
-    if (load.qty > 0) request = { name, quantity: load.qty, purpose: goal };
+    if (load.qty > 0) request = { name, quantity: load.qty, hold: capacity, purpose: goal };
     const seconds = app.production.cycleSeconds(entry.recipe.recipeId);
     const minutes = seconds && Math.ceil(plan.extra * seconds / 60);
     const hours = minutes >= 60 ? `${Math.floor(minutes / 60)}h ` : '';
@@ -10388,7 +10477,10 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
       if (event.target === product || event.target === material) mode.value = 'full';
       render(event.target === product ? product.value : null);
     });
-    panel.addEventListener('toggle', () => render());
+    panel.addEventListener('toggle', () => {
+      if (panel.open) app.supplyRoutes?.showPurchase(null);
+      render();
+    });
     button.addEventListener('click', () => {
       if (request) app.supplyRoutes.open(request.name, button, 'supply', request);
     });
@@ -10396,6 +10488,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
       const trigger = event.target.closest('[data-load-plan]');
       if (!trigger) return;
       app.inventoryToolbar?.closeAlerts();
+      app.supplyRoutes?.showPurchase(null);
       app.navigate('command', 'logistics');
       panel.open = true;
       size.value = '5000';

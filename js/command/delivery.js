@@ -59,7 +59,7 @@
     const plan = model.projection(entry, name, load.qty, entries);
     if (!plan) return 'Missing ingredient stock. Batch and export estimates are unavailable.';
     const goal = entry.recipe.product;
-    if (load.qty > 0) request = { name, quantity: load.qty, purpose: goal };
+    if (load.qty > 0) request = { name, quantity: load.qty, hold: capacity, purpose: goal };
     const seconds = app.production.cycleSeconds(entry.recipe.recipeId);
     const minutes = seconds && Math.ceil(plan.extra * seconds / 60);
     const hours = minutes >= 60 ? `${Math.floor(minutes / 60)}h ` : '';
@@ -130,7 +130,10 @@
       if (event.target === product || event.target === material) mode.value = 'full';
       render(event.target === product ? product.value : null);
     });
-    panel.addEventListener('toggle', () => render());
+    panel.addEventListener('toggle', () => {
+      if (panel.open) app.supplyRoutes?.showPurchase(null);
+      render();
+    });
     button.addEventListener('click', () => {
       if (request) app.supplyRoutes.open(request.name, button, 'supply', request);
     });
@@ -138,6 +141,7 @@
       const trigger = event.target.closest('[data-load-plan]');
       if (!trigger) return;
       app.inventoryToolbar?.closeAlerts();
+      app.supplyRoutes?.showPurchase(null);
       app.navigate('command', 'logistics');
       panel.open = true;
       size.value = '5000';

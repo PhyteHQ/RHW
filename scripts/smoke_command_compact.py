@@ -117,7 +117,7 @@ def main() -> int:
                 allVisible:visible(all),allHidden:!!all?.hidden,
                 attentionVisible:visible(attention),attentionState:document.body.dataset.commandFocus||'',
                 alertCount:Number(alerts?.dataset.alertCount||0),alertVisible:visible(alerts),alertHeight:rect(alerts).height,
-                alertListVisible:visible(alertList),
+                alertListVisible:visible(alertList),alertExpanded:commandAlertToggle.getAttribute('aria-expanded'),
                 statusVisible:visible(status),manifestVisible:visible(manifest),
                 searchVisible:visible(document.getElementById('commandGlobalSearch')),
                 searchName:document.getElementById('commandGlobalSearch')?.getAttribute('aria-label')||'',
@@ -175,7 +175,7 @@ def main() -> int:
                 raise RuntimeError(f"ALL AREAS remains visible: {result}")
             if initial.get("alertCount", 0) <= 0 and initial.get("alertVisible"):
                 raise RuntimeError(f"Empty COMMAND ALERTS should be hidden: {result}")
-            if initial.get("alertCount", 0) > 0 and (not initial.get("alertVisible") or initial.get("alertHeight", 9999) > 420 or not initial.get("alertListVisible")):
+            if initial.get("alertCount", 0) > 0 and (not initial.get("alertVisible") or initial.get("alertHeight", 9999) > 105 or initial.get("alertListVisible") or initial.get("alertExpanded") != "false"):
                 raise RuntimeError(f"Active COMMAND ALERTS are not compact/collapsed: {result}")
             if initial.get("attentionVisible"):
                 raise RuntimeError(f"Duplicate attention control visible outside disclosure: {result}")

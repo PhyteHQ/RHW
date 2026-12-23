@@ -76,6 +76,11 @@
     more.className = 'comms-format-more';
     more.innerHTML = '<summary>MORE</summary><div class="comms-format-options"></div>';
     toolbar.appendChild(more);
+    more.addEventListener('toggle', () => {
+      if (more.open && window.matchMedia('(max-width:760px)').matches) {
+        more.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    });
     extras.forEach(([kind, label, title]) => {
       const button = document.createElement('button');
       button.type = 'button';
