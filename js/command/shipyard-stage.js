@@ -1,5 +1,23 @@
 /* The stock view updates frequently. Keep a single inspection surface alive
    across refreshes and only start WebGL when the Shipyard becomes visible. */
+const YARD_GROUPS = Object.freeze({
+  turretlarge: ['Large turrets', '#ceb4ff'], turretmedium: ['Medium turrets', '#ffcf80'],
+  turretsmall: ['Small turrets', '#84dffa'], turret: ['Turrets', '#ffd081'],
+  weapon: ['Guns', '#9ad9ff'], scanner: ['Scanner', '#94e8dc'], miner: ['Mining', '#b5a3ff'],
+  torpedo: ['Torpedo', '#f99992'], mine: ['Mine dropper', '#a6f2bc']
+});
+function yardFilters(hull, filter) {
+  const mounts = SHIPYARD_SPECS[hull.key]?.mounts;
+  if (!mounts) return '';
+  const entries = Object.entries(mounts);
+  const total = entries.reduce((n, [, positions]) => n + positions.length, 0);
+  return `<div class="yard-filters" role="group" aria-label="Mount groups">
+    <button type="button" data-yard-filter="all" aria-pressed="${filter === 'all'}">All <b>${total}</b></button>
+    ${entries.map(([key, locations]) => `<button type="button" data-yard-filter="${key}" aria-pressed="${filter === key}">
+      <i aria-hidden="true" style="--marker:${YARD_GROUPS[key][1]}"></i>${YARD_GROUPS[key][0]} <b>${locations.length}</b>
+    </button>`).join('')}</div>`;
+}
+
 function createShipyardStage(slot) {
   const app = window.RHWV4;
   const order = CAPITAL_SHIPYARD.divisions.flatMap(division =>
@@ -11,6 +29,7 @@ function createShipyardStage(slot) {
       <div class="yard-heading">
         <div aria-live="polite" aria-atomic="true"><div class="yard-class"></div><h3></h3></div>
         <div class="yard-controls">
+          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog">Ships <span>09</span></button>
           <div class="yard-surface" role="group" aria-label="Hull finish">
             <button type="button" data-yard-action="paint" aria-pressed="true">Textured</button>
             <button type="button" data-yard-action="clay" aria-pressed="false">Hull only</button>
@@ -22,6 +41,7 @@ function createShipyardStage(slot) {
       <div class="yard-viewport">
         <img class="yard-poster" alt="" width="640" height="326" decoding="async" loading="lazy">
         <canvas tabindex="0" hidden aria-describedby="yardHint"></canvas>
+        <div class="yard-markers" aria-hidden="true"></div>
       </div>
       <div class="yard-browse">
         <div class="yard-controls">
@@ -30,7 +50,9 @@ function createShipyardStage(slot) {
           ${control('next', 'Next hull', 'M9 5l7 7-7 7')}
         </div>
         <span id="yardHint" role="status"></span>
+        <span class="yard-xray">X-ray · both sides</span>
         <button type="button" data-yard-action="retry" hidden>Retry 3D</button>
+        <button type="button" data-yard-desk="track" class="yard-pin"></button>
       </div>
       <div class="yard-tools">
         <div class="yard-presets" role="group" aria-label="Viewing angle">
@@ -44,6 +66,7 @@ function createShipyardStage(slot) {
           ${control('reset','Reset view','M4 10a8 8 0 1 1 1.2 7M4 4v6h6')}
         </div>
       </div>
+      <div class="yard-expanded-filters"></div>
     </div><dialog class="yard-expanded" aria-label="Expanded ship view"></dialog>`;
 
   const stage = slot.querySelector('.yard-stage');
@@ -53,8 +76,59 @@ function createShipyardStage(slot) {
   const hint = stage.querySelector('#yardHint');
   const poster = stage.querySelector('img');
   const canvas = stage.querySelector('canvas');
+  const markers = stage.querySelector('.yard-markers');
+  const filters = stage.querySelector('.yard-expanded-filters');
   let hull, index, renderer, pending;
   let visible = false;
+  let camera = null, technical = false, group = 'all';
+
+  // Use the very same orthographic transform as the renderer, including
+  // user zoom, pan and current hull fit. Opposite faces can share a pixel.
+  function projectMounts(view) {
+    camera = view;
+    if (!technical || !view || canvas.hidden) {
+      if (markers.firstChild) markers.replaceChildren();
+      return;
+    }
+    const { R, px, dx, dy, w, h } = view;
+    const clusters = [], width = markers.clientWidth, height = markers.clientHeight;
+    for (const [key, positions] of Object.entries(SHIPYARD_SPECS[hull.key]?.mounts || {})) {
+      if (group !== 'all' && group !== key) continue;
+      for (const [x, y, z] of positions) {
+        const left = (1 + (x * R[0] + y * R[3]) * px / w + dx) * width / 2;
+        const top = (1 - (x * R[1] + y * R[4] + z * R[7]) * px / h - dy) * height / 2;
+        if (left < 0 || left > width || top < 0 || top > height) continue;
+        const near = clusters.find(c => Math.hypot(c.left - left, c.top - top) < (c.n === 1 ? 12 : 17));
+        if (!near) clusters.push({ left, top, key, n: 1 });
+        else {
+          near.left = (near.left * near.n + left) / (near.n + 1);
+          near.top = (near.top * near.n + top) / (near.n + 1);
+          if (near.key !== key) near.key = null;
+          near.n++;
+        }
+      }
+    }
+    while (markers.childElementCount > clusters.length) markers.lastChild.remove();
+    clusters.forEach(({ key, left, top, n }, i) => {
+      const el = markers.children[i] || markers.appendChild(document.createElement('i'));
+      el.style.cssText = `left:${left}px;top:${top}px;--marker:${key ? YARD_GROUPS[key][1] : '#eef6fc'}`;
+      const label = n > 1 ? String(n) : '';
+      if (el.textContent !== label) el.textContent = label;
+    });
+  }
+
+  function inspect(enabled, filter) {
+    technical = enabled;
+    group = filter;
+    stage.classList.toggle('yard-technical', enabled);
+    const key = [hull.key, technical, dialog.open].join(':');
+    if (filters.dataset.key !== key) {
+      filters.innerHTML = dialog.open && technical ? yardFilters(hull, filter) : '';
+      filters.dataset.key = key;
+    }
+    for (const btn of filters.querySelectorAll('button')) btn.setAttribute('aria-pressed', btn.dataset.yardFilter === group);
+    projectMounts(camera);
+  }
 
   function status(mode, message) {
     stage.dataset.view = mode;
@@ -62,6 +136,7 @@ function createShipyardStage(slot) {
     poster.hidden = !canvas.hidden;
     retry.hidden = mode !== 'error';
     hint.textContent = message;
+    if (mode !== 'model') projectMounts(null);
   }
 
   async function load() {
@@ -78,11 +153,7 @@ function createShipyardStage(slot) {
         pending?.abort();
         pending = null;
         status('error', '3D interrupted');
-      });
-      if (!renderer) {
-        status('poster', 'Still view · WebGL 2 unavailable');
-        return;
-      }
+      }, projectMounts);
       await renderer.load(key, request.signal);
       if (pending !== request) return;
       const touch = matchMedia('(pointer:coarse)').matches;
@@ -134,6 +205,7 @@ function createShipyardStage(slot) {
     if (action === 'expand') {
       dialog.append(stage);
       dialog.showModal();
+      inspect(technical, group);
       stage.querySelector('[data-yard-action="close"]').focus({ preventScroll: true });
     } else if (action === 'close') dialog.close();
     else if (action === 'retry') load();
@@ -144,6 +216,7 @@ function createShipyardStage(slot) {
   });
   dialog.addEventListener('close', () => {
     slot.prepend(stage);
+    inspect(technical, group);
     if (visible) expand.focus({ preventScroll: true });
   });
   new ResizeObserver(() => {
@@ -155,5 +228,5 @@ function createShipyardStage(slot) {
     if (visible && stage.dataset.view === 'error') load();
   });
   visibility();
-  return { select };
+  return { select, inspect, stage };
 }

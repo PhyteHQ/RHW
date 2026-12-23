@@ -37,7 +37,7 @@ let calculator;
 const ctx = vm.createContext({ console, Map, Set, Intl, items: [], els: { shipyardControl: null },
   telemetrySnapshot: () => snapshot,
   document: { getElementById: () => null, addEventListener() {} },
-  RHWV4: { state: {}, config: { storageKeys: { shipyardSelection: 'selection', shipyardDivisions: 'divisions' },
+  RHWV4: { state: {}, config: { storageKeys: { shipyardSelection: 'selection', shipyardDivisions: 'divisions', shipyardProject: 'project' },
     operations: { defaultAffiliation: 'br_m_grp' } },
     store: { get: (key, fallback) => memory.get(key) ?? fallback, set: (key, value) => memory.set(key, value) },
     operations: { openSelection: value => { calculator = value; } }
@@ -54,6 +54,9 @@ ctx.RHWV4.lifecycle = ctx.createRhwLifecycle();
 run('js/calculator/model.js');
 run('js/calculator/catalog.js');
 run('js/command/shipyard-model.js');
+run('js/command/shipyard-specs.js');
+run('js/command/production-volumes.js');
+run('js/command/shipyard-project.js');
 for (let i = 1; i <= 6; i++) run(`assets/recipes/catalog-v1-part-${String(i).padStart(2, '0')}.js`);
 ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RECIPE_CATALOG_GZIP_BASE64__, 'base64')));
 
@@ -61,6 +64,7 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   const app = ctx.RHWV4, yard = app.shipyard, core = app.operationsCore;
   assert.equal(yard.selectedHull().key, 'archon');
   assert.equal(yard.analyze().recipeReady, false, 'No fallback requirements while the catalog is unavailable');
+  assert.equal(app.shipyardProject.project(), null);
   await core.loadCatalog();
   const needs = yard.requirements();
   assert.deepEqual(Array.from(needs.materials, row => row.required), [180, 138, 223, 197, 205]);
@@ -107,11 +111,19 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
 
   const inventoryBefore = JSON.stringify(ctx.items);
   const hulls = vm.runInContext('CAPITAL_SHIPYARD.hulls', ctx);
+  const specs = vm.runInContext('SHIPYARD_SPECS', ctx);
+  assert.equal(specs.barge.mounts.turret.length, 7, 'Multiple compatible classes use the same seven sockets');
+  assert.equal(specs.dunkirk.mounts.turretlarge.length, 3);
+  assert.equal(specs['civilian-cruiser'].cargo, 3600);
   assert.equal(hulls.length, 9);
   assert.ok(hulls.some(hull => hull.recipeId === 'ship_assembly_cv_cruiser'), 'The restored Civilian Cruiser recipe is available in Shipyard');
   assert.deepEqual(['naval', 'mining', 'civilian'].map(key => hulls.filter(h=>h.division===key).length), [2, 2, 5]);
   for (const { key } of hulls) {
     checkHullAssets(key);
+    const data = specs[key];
+    assert.ok(data.hit > 0 && data.mass > 0 && data.cargo > 0);
+    const mounts = Object.values(data.mounts).flat();
+    assert.ok(mounts.length && mounts.every(p => p.length === 3 && p.every(x => Number.isFinite(x) && Math.abs(x) < .61)));
     assert.ok(yard.selectHull(key));
     const current = yard.selectedHull(), needs = yard.requirements();
     const plan = core.buildPlan({ productId: current.productId, recipeId: current.recipeId,
@@ -182,6 +194,86 @@ ctx.__RHW_RECIPE_CATALOG__ = JSON.parse(zlib.gunzipSync(Buffer.from(ctx.__RHW_RE
   snapshot.stale = false;
   assert.equal(yard.analyze().prerequisites.find(r => r.id === 'commodity_crew').stock, 1600, 'Recipe prerequisites use reported stock');
   assert.equal(JSON.stringify(ctx.items), inventoryBefore, 'Ship browsing never changes inventory');
+
+  const project = app.shipyardProject;
+  for (const { key } of hulls) {
+    yard.selectHull(key);
+    const needs = yard.requirements();
+    ctx.items = needs.materials.map(r => ({ nickname: r.id, name: r.name, quantity: 0 }));
+    for (const capacity of [5000, 10000]) {
+      project.setHold(capacity);
+      let p = project.project();
+      const count = p.loads.length;
+      assert.ok(count > 0 && count <= 100);
+      for (let i = 0; i < count; i++) {
+        const load = p.loads[0];
+        assert.ok(load.used > 0 && load.used <= capacity);
+        assert.equal(load.cargo.reduce((v,r) => v + r.qty * ctx.RHW_PRODUCTION_VOLUMES[r.id], 0), load.used);
+        assert.ok(project.simulate(p));
+        assert.equal(project.simulate(p), false, 'A stale load cannot be applied twice');
+        p = project.project();
+      }
+      assert.equal(p.loads.length, 0);
+      assert.equal(p.incomplete, key === 'starfliers-explorer', 'Missing volume must stay unresolved');
+      assert.ok(ctx.items.every(row => row.quantity === 0));
+      project.undo(true);
+    }
+  }
+  yard.selectHull(cruiser.key);
+  const stock = [65, 600, 205, 337, 301, 500];
+  const units = [13500, 7500, 12000, 23000, 20000, 44000];
+  ctx.items = cruiserNeeds.materials.map((row,i) => ({
+    nickname: row.id, name: row.name, quantity: stock[i], sell_price: i === 3 || i === 4 ? 1 : units[i],
+    buy_price: i === 3 || i === 4 ? units[i] : 42
+  }));
+  ctx.items.push({ nickname: cruiser.productId, name: cruiser.name, quantity: 0, buy_price: 26500000 });
+  ctx.findCommodity = name => ctx.items.find(row => row.name === name);
+  ctx.priceBuy = item => core.unitPrice(item,'buy_price');
+  project.setHold(5000);
+  project.pin(cruiser.key);
+  let p = project.project();
+  assert.equal(p.pricing.totalCost, 24120000);
+  assert.equal(p.margin, 2380000);
+  assert.equal(p.purchase, 4312500);
+  assert.equal(p.held + p.purchase, p.pricing.totalCost);
+  assert.deepEqual(Array.from(p.loads, l => l.used), [4980,4920]);
+  assert.equal(p.loads[0].cargo[0].qty, 166);
+  assert.ok(project.simulate(p));
+  p = project.project();
+  assert.deepEqual(Array.from(p.loads[0].cargo,r => r.qty),[95,69]);
+  assert.equal(p.margin, 2380000);
+  assert.equal(p.purchase, 2071500);
+  assert.equal(yard.analyze().buildable, 0);
+  yard.selectHull('barge');
+  assert.equal(project.project().done, 0, 'Different ships never share simulated cargo');
+  run('js/command/shipyard-project.js');
+  const restored = app.shipyardProject;
+  assert.equal(yard.selectedHull().key, cruiser.key);
+  assert.equal(restored.project().done, 1);
+  restored.setHold(10000);
+  assert.equal(restored.project().loads[0].used, 4920);
+  restored.undo();
+  assert.equal(restored.project().loads[0].used, 9900);
+  assert.ok(restored.simulate(restored.project()));
+  assert.equal(restored.project().purchase, 0);
+  ctx.items[0].quantity++;
+  assert.ok(restored.project().reset, 'Changed station stock invalidates projections');
+  assert.equal(restored.project().done, 0);
+  ctx.items[0].quantity = null;
+  assert.equal(restored.project().purchase, null);
+  assert.ok(restored.project().incomplete);
+  assert.equal(restored.project().margin, 2380000, 'Full value is independent of held quantities');
+  ctx.items[3].buy_price = null;
+  assert.equal(restored.project().margin, null, 'Never fall back to the $1 intake for Superstructure Systems');
+  restored.setPrices(cruiser, { [ctx.items[3].nickname]: 23000 }, 20000000);
+  assert.equal(restored.project().margin, -4120000);
+  restored.setPrices(cruiser, { [ctx.items[3].nickname]: 0 }, 0);
+  assert.equal(restored.project().sale, 0);
+  assert.equal(restored.project().percent, null);
+  assert.ok(!JSON.stringify(memory.get('project')).includes('23000'), 'Manual quotes remain session-only');
+  restored.pin(null);
+  ctx.items = savedItems;
+  yard.selectHull('archon');
   memory.set('selection', 'halberd'); memory.set('divisions', { civilian: 'barge' }); yard.restoreSelection();
   assert.equal(yard.selectedHull().key, 'halberd');
   yard.selectDivision('mining'); yard.selectDivision('civilian'); assert.equal(yard.selectedHull().key, 'barge');

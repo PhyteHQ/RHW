@@ -357,7 +357,47 @@ def main():
             && shipyardControl.querySelector('.shipyard-next-ship [data-purchase-source="Avionics Systems"]').dataset.purchaseQuantity==='235'
             && shipyardControl.querySelector('.shipyard-next-ship [data-purchase-source="Propulsion Systems"]').dataset.purchaseQuantity==='95';
         })()"""), base.ev(cdp,"shipyardControl.innerText")
-        print('Inventory browser passed with export and freight planning, Trade Desk handoff, mixed ship loads, daily coverage, pooled Gold, unknown stock and responsive layouts.')
+        project=base.ev(cdp, """(()=>{
+          const live=JSON.stringify(items);
+          const click=(key,kind='desk')=>shipyardControl.querySelector('[data-yard-'+kind+'="'+key+'"]').click();
+          const cargo=()=>Object.fromEntries(Array.from(shipyardControl.querySelectorAll('.yd-freight button'),
+            b=>[b.dataset.supplyCommodity, Number(b.dataset.supplyQuantity)]));
+          click('5000');
+          const first=cargo();
+          click('simulate');
+          const second=cargo();
+          click('costs','tab');
+          const simulated=yardPanel.textContent.includes('Still to buy · simulated');
+          click('specs','tab');
+          click('turretmedium','filter');
+          const mounts=!!yardPanel.querySelector('[data-yard-filter=turretmedium][aria-pressed=true]');
+          click('build','tab');
+          click('undo');
+          const restored=cargo();
+          click('10000');
+          return {first,second,restored,simulated,mounts,combined:cargo(),
+            volume:yardPanel.textContent.includes('9.900 / 10.000'),unchanged:live===JSON.stringify(items)};
+        })()""")
+        assert project['first']==project['restored']=={'Avionics Systems':166}, project
+        assert project['second']=={'Propulsion Systems':95,'Avionics Systems':69}, project
+        assert project['combined']=={'Propulsion Systems':95,'Avionics Systems':235}, project
+        assert all(project[k] for k in ['simulated','mounts','volume','unchanged']), project
+        base.ev(cdp, """(()=>{
+          shipyardControl.querySelector('[data-yard-tab=specs]').click();
+          shipyardControl.querySelector('[data-yard-action=expand]').click();
+          return true;
+        })()""")
+        for width,height in [(320,640),(390,844),(844,390)]:
+            cdp.call('Emulation.setDeviceMetricsOverride', {'width':width,'height':height,'deviceScaleFactor':1,'mobile':True})
+            assert base.ev(cdp, """(()=>{
+              const stage=shipyardControl.querySelector('.yard-expanded[open] .yard-stage');
+              const heading=stage.querySelector('.yard-heading').getBoundingClientRect();
+              return stage.scrollWidth<=stage.clientWidth+1 && heading.left>=0 && heading.right<=innerWidth+1
+                && stage.querySelector('.yard-viewport').clientHeight>=90
+                && stage.querySelector('[data-yard-filter=turretmedium]')!==null;
+            })()"""), (width,height)
+        base.ev(cdp, "shipyardControl.querySelector('[data-yard-action=close]').click()")
+        print('Inventory browser passed with export and freight planning, Trade Desk handoff, ship simulation, mounts, daily coverage, pooled Gold, unknown stock and responsive layouts.')
     finally:
         if cdp:
             cdp.close()

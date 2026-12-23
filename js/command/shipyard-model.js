@@ -29,7 +29,8 @@
         recursive: false, useInventory: false });
       const materials = core.materialRows(plan);
       if (plan.actualOutput !== 1 || !materials.length || materials.some(row => !(row.required > 0))) return null;
-      const result = { recipe, materials, prerequisites: plan.catalysts, affiliationId: plan.affiliationId };
+      const result = { recipe, materials, prerequisites: plan.catalysts, affiliationId: plan.affiliationId,
+        recipeFeeTotal: plan.recipeFeeTotal };
       plans.set(hull.key, result);
       return result;
     } catch {

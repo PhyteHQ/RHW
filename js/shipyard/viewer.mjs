@@ -147,49 +147,59 @@ function project(gl, uniform, vert, w, h, yaw, pitch, zoom, pan) {
     top = Math.max(top, y);
   }
   const px = zoom * Math.min(1.8*w/(right-left), 1.81*h/(top-bottom));
-  gl.uniformMatrix3fv(uniform.basis, false, R);
-  gl.uniform2f(uniform.scale, px/w, px/h);
-  gl.uniform2f(uniform.offset, -(right+left)*.5*px/w+pan[0], -(top+bottom)*.5*px/h+pan[1]);
+  const dx=-(right+left)*.5*px/w+pan[0], dy=-(top+bottom)*.5*px/h+pan[1];
+  if (gl) {
+    gl.uniformMatrix3fv(uniform.basis, false, R);
+    gl.uniform2f(uniform.scale, px/w, px/h);
+    gl.uniform2f(uniform.offset, dx, dy);
+  }
+  return { R, px, dx, dy, w, h };
 }
 
-export function createViewer(stage, onLost) {
+export function createViewer(stage, onLost, projected) {
   const canvas = stage.querySelector('canvas');
   const vp = stage.querySelector('.yard-viewport');
   const action = key => stage.querySelector(`[data-yard-action="${key}"]`);
   const presets = stage.querySelectorAll('[data-yard-pose]');
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
-  if (!gl) return null;
+  let cpu;
   let resources, view, queued = false;
   let yaw = 0, pitch = 0, zoom = 1, clay = false, pan = [0, 0];
   const fingers = new Map();
 
   async function load(key, signal) {
-    if (gl.isContextLost()) throw Error('WebGL unavailable');
-    resources ??= setup(gl);
     const { maps, groups, vert, idx } = await fetchHull(key, signal);
     signal.throwIfAborted();
-    if (gl.isContextLost()) throw Error('WebGL interrupted');
-    // Keep only the selected hull on the GPU. The two buffer bindings live across loads.
-    view?.textures.forEach(texture => gl.deleteTexture(texture));
-    gl.bufferData(gl.ARRAY_BUFFER, vert, gl.STATIC_DRAW);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-    view = { key, vert, groups, textures: maps.map(image => upload(gl, image)) };
-    if (gl.getError() !== gl.NO_ERROR) throw Error('Model upload failed');
+    if (gl) {
+      if (gl.isContextLost()) throw Error('WebGL interrupted');
+      resources ??= setup(gl);
+      view?.textures.forEach(texture => gl.deleteTexture(texture));
+      gl.bufferData(gl.ARRAY_BUFFER, vert, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      view = { key, vert, groups, textures: maps.map(image => upload(gl, image)) };
+      if (gl.getError() !== gl.NO_ERROR) throw Error('Model upload failed');
+    } else {
+      cpu ??= await import('./software.mjs');
+      signal.throwIfAborted();
+      view = cpu.prepare(key,vert,idx,groups,maps);
+    }
     fingers.clear();
     pose(0);
   }
 
   function draw() {
-    if (!view || canvas.hidden || !vp.clientWidth || !vp.clientHeight || gl.isContextLost()) return;
-    const { uniform, black } = resources;
-    const dpi = Math.min(2, window.devicePixelRatio || 1, 2400 / Math.max(vp.clientWidth, vp.clientHeight));
+    if (!view || canvas.hidden || !vp.clientWidth || !vp.clientHeight || gl?.isContextLost()) return;
+    const { uniform, black } = resources || {};
+    const dpi = Math.min(gl ? 2 : 1.5, window.devicePixelRatio || 1, (gl?2400:1300) / Math.max(vp.clientWidth, vp.clientHeight));
     const w = Math.round(vp.clientWidth*dpi), h = Math.round(vp.clientHeight*dpi);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
+    const camera=project(gl, uniform, view.vert, w, h, yaw, pitch, zoom, pan);
+    projected(camera);
+    if(!gl) return cpu.paint(canvas,view,camera,clay);
     gl.viewport(0, 0, w, h);
-    project(gl, uniform, view.vert, w, h, yaw, pitch, zoom, pan);
     gl.uniform1i(uniform.clay, clay ? 1 : 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // Groups are sorted opaque first, with glass drawn last.
@@ -318,5 +328,5 @@ export function createViewer(stage, onLost) {
     view = resources = null;
     onLost();
   });
-  return { load, draw };
+  return { load, draw, pose };
 }

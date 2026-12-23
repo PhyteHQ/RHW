@@ -1823,9 +1823,84 @@ function renderProductionModules() {
 
 ;
 
+/* SOURCE: js/command/shipyard-specs.js */
+/* Web hull coordinates, keyed by collector hardpoint. One position per mount,
+   regardless of how many compatible equipment types list it. No inventory or prices. */
+const SHIPYARD_SPECS = Object.freeze({
+  'dunkirk': { hit: 585220, cargo: 1600, mass: 150000, mounts: {
+    turretlarge: [[0.000306,0.340426,0.076198],[-0.115238,0.011675,-0.052993],[0.115187,0.01168,-0.052952]],
+    turretmedium: [[0.098131,0.299025,-0.12681],[-0.098676,0.299032,-0.126802],[-0.0,0.299025,-0.12681]],
+    turretsmall: [[-0.068166,0.359965,0.038466],[0.068165,0.359965,0.038466],[-0.094993,0.184901,0.059994],[0.094992,0.184901,0.059994],[-0.02604,-0.195635,0.032705],[0.026039,-0.195635,0.032705],[-0.057954,-0.231225,-0.096661],[0.057953,-0.231225,-0.096661]],
+  } },
+  'invincible': { hit: 786320, cargo: 1800, mass: 250000, mounts: {
+    turretlarge: [[0.0,0.436914,-0.091131],[0.0,0.35266,0.047723],[0.082018,-0.015655,0.01445],[-0.082018,-0.015655,0.01445]],
+    turretmedium: [[0.020889,0.318623,-0.136935],[-0.020889,0.318623,-0.136935],[0.073994,0.319913,-0.069721],[-0.073994,0.319913,-0.069721]],
+    turretsmall: [[0.075393,0.26968,0.028766],[-0.075393,0.26968,0.028766],[-0.075392,0.132172,0.028706],[0.075392,0.132176,0.028267],[0.051835,-0.112457,-0.033699],[-0.051835,-0.112395,-0.03386],[-0.051835,-0.326008,0.049348],[0.051835,-0.325745,0.049449]],
+  } },
+  'archon': { hit: 825000, cargo: 2400, mass: 25000, mounts: {
+    miner: [[9.9e-05,0.430515,0.104431]],
+    torpedo: [[9.9e-05,0.430515,-0.124134]],
+    turretlarge: [[7.6e-05,-0.302681,0.121857]],
+    turretmedium: [[-0.300158,0.276048,-0.009843],[0.300158,0.276048,-0.009843],[-0.000236,0.005213,-0.160205]],
+    turretsmall: [[-0.270943,-0.283234,0.097175],[0.270943,-0.283234,0.097175],[-0.271117,-0.283277,-0.117176],[0.271117,-0.283277,-0.117176]],
+  } },
+  'asteroid-miner': { hit: 1381250, cargo: 5000, mass: 50000, mounts: {
+    miner: [[0.0,0.251564,-0.010758]],
+    torpedo: [[-9.7e-05,0.335826,-0.093166]],
+    turretlarge: [[-0.34314,-0.339209,0.179233],[0.343221,-0.339209,0.179233]],
+    turretmedium: [[-0.089799,0.11269,0.088706],[0.089879,0.11269,0.088706]],
+    turretsmall: [[0.0,-0.103489,0.078695],[-0.390112,-0.335237,0.018878],[0.389779,-0.335263,0.018878]],
+  } },
+  'bustard': { hit: 1137500, cargo: 1800, mass: 60000, mounts: {
+    torpedo: [[0.0,0.295667,-0.045676]],
+    turretlarge: [[0.0,-0.150346,0.063063]],
+    turretmedium: [[-0.103807,0.028054,-0.00631],[0.103807,0.028054,-0.00631],[-0.103807,-0.03487,-0.00631],[0.103807,-0.03487,-0.00631]],
+    turretsmall: [[0.0,0.397621,0.022153],[-0.103807,0.028054,-0.027323],[0.103807,0.028054,-0.027323],[-0.103807,-0.03487,-0.027323],[0.103807,-0.03487,-0.027323]],
+  } },
+  'barge': { hit: 1280000, cargo: 30000, mass: 70000, mounts: {
+    torpedo: [[0.031002,0.11066,0.085818]],
+    turret: [[-0.091853,0.105552,0.075774],[-0.010076,0.213912,0.087804],[-0.039211,0.252138,0.061363],[0.019058,0.252138,0.061363],[-0.059909,0.003744,0.076077],[0.059075,-0.369203,0.035413],[-0.00965,0.228127,0.087804]],
+  } },
+  'starfliers-explorer': { hit: 46540, cargo: 650, mass: 300, mounts: {
+    scanner: [[3.6e-05,0.383628,-0.072337]],
+    torpedo: [[-3.1e-05,0.438948,-0.030225]],
+  } },
+  'civilian-cruiser': { hit: 442300, cargo: 3600, mass: 16500, mounts: {
+    torpedo: [[0.0,0.455356,0.023586]],
+    turretmedium: [[0.0,0.034232,0.051212],[0.0,-0.314495,0.036773],[0.0,-0.314803,-0.129801]],
+    turretsmall: [[0.106422,-0.037961,0.051429],[0.106422,-0.037961,0.017739],[-0.106422,-0.037961,0.051429],[-0.106422,-0.037961,0.017739],[0.0,-0.435026,0.012709],[0.0,-0.43361,-0.1008]],
+  } },
+  'halberd': { hit: 120000, cargo: 190, mass: 2300, mounts: {
+    mine: [[0.0,-0.219367,-0.030341]],
+    torpedo: [[0.0,0.086897,0.057982]],
+    turret: [[-0.150423,0.017408,-0.058891],[0.150423,0.017408,-0.058891]],
+    weapon: [[-0.044954,0.317881,-0.019032],[0.044954,0.317881,-0.019032]],
+  } },
+});
+
+;
+
 /* SOURCE: js/command/shipyard-stage.js */
 /* The stock view updates frequently. Keep a single inspection surface alive
    across refreshes and only start WebGL when the Shipyard becomes visible. */
+const YARD_GROUPS = Object.freeze({
+  turretlarge: ['Large turrets', '#ceb4ff'], turretmedium: ['Medium turrets', '#ffcf80'],
+  turretsmall: ['Small turrets', '#84dffa'], turret: ['Turrets', '#ffd081'],
+  weapon: ['Guns', '#9ad9ff'], scanner: ['Scanner', '#94e8dc'], miner: ['Mining', '#b5a3ff'],
+  torpedo: ['Torpedo', '#f99992'], mine: ['Mine dropper', '#a6f2bc']
+});
+function yardFilters(hull, filter) {
+  const mounts = SHIPYARD_SPECS[hull.key]?.mounts;
+  if (!mounts) return '';
+  const entries = Object.entries(mounts);
+  const total = entries.reduce((n, [, positions]) => n + positions.length, 0);
+  return `<div class="yard-filters" role="group" aria-label="Mount groups">
+    <button type="button" data-yard-filter="all" aria-pressed="${filter === 'all'}">All <b>${total}</b></button>
+    ${entries.map(([key, locations]) => `<button type="button" data-yard-filter="${key}" aria-pressed="${filter === key}">
+      <i aria-hidden="true" style="--marker:${YARD_GROUPS[key][1]}"></i>${YARD_GROUPS[key][0]} <b>${locations.length}</b>
+    </button>`).join('')}</div>`;
+}
+
 function createShipyardStage(slot) {
   const app = window.RHWV4;
   const order = CAPITAL_SHIPYARD.divisions.flatMap(division =>
@@ -1837,6 +1912,7 @@ function createShipyardStage(slot) {
       <div class="yard-heading">
         <div aria-live="polite" aria-atomic="true"><div class="yard-class"></div><h3></h3></div>
         <div class="yard-controls">
+          <button type="button" data-yard-desk="ships" class="yard-choose" aria-haspopup="dialog">Ships <span>09</span></button>
           <div class="yard-surface" role="group" aria-label="Hull finish">
             <button type="button" data-yard-action="paint" aria-pressed="true">Textured</button>
             <button type="button" data-yard-action="clay" aria-pressed="false">Hull only</button>
@@ -1848,6 +1924,7 @@ function createShipyardStage(slot) {
       <div class="yard-viewport">
         <img class="yard-poster" alt="" width="640" height="326" decoding="async" loading="lazy">
         <canvas tabindex="0" hidden aria-describedby="yardHint"></canvas>
+        <div class="yard-markers" aria-hidden="true"></div>
       </div>
       <div class="yard-browse">
         <div class="yard-controls">
@@ -1856,7 +1933,9 @@ function createShipyardStage(slot) {
           ${control('next', 'Next hull', 'M9 5l7 7-7 7')}
         </div>
         <span id="yardHint" role="status"></span>
+        <span class="yard-xray">X-ray · both sides</span>
         <button type="button" data-yard-action="retry" hidden>Retry 3D</button>
+        <button type="button" data-yard-desk="track" class="yard-pin"></button>
       </div>
       <div class="yard-tools">
         <div class="yard-presets" role="group" aria-label="Viewing angle">
@@ -1870,6 +1949,7 @@ function createShipyardStage(slot) {
           ${control('reset','Reset view','M4 10a8 8 0 1 1 1.2 7M4 4v6h6')}
         </div>
       </div>
+      <div class="yard-expanded-filters"></div>
     </div><dialog class="yard-expanded" aria-label="Expanded ship view"></dialog>`;
 
   const stage = slot.querySelector('.yard-stage');
@@ -1879,8 +1959,59 @@ function createShipyardStage(slot) {
   const hint = stage.querySelector('#yardHint');
   const poster = stage.querySelector('img');
   const canvas = stage.querySelector('canvas');
+  const markers = stage.querySelector('.yard-markers');
+  const filters = stage.querySelector('.yard-expanded-filters');
   let hull, index, renderer, pending;
   let visible = false;
+  let camera = null, technical = false, group = 'all';
+
+  // Use the very same orthographic transform as the renderer, including
+  // user zoom, pan and current hull fit. Opposite faces can share a pixel.
+  function projectMounts(view) {
+    camera = view;
+    if (!technical || !view || canvas.hidden) {
+      if (markers.firstChild) markers.replaceChildren();
+      return;
+    }
+    const { R, px, dx, dy, w, h } = view;
+    const clusters = [], width = markers.clientWidth, height = markers.clientHeight;
+    for (const [key, positions] of Object.entries(SHIPYARD_SPECS[hull.key]?.mounts || {})) {
+      if (group !== 'all' && group !== key) continue;
+      for (const [x, y, z] of positions) {
+        const left = (1 + (x * R[0] + y * R[3]) * px / w + dx) * width / 2;
+        const top = (1 - (x * R[1] + y * R[4] + z * R[7]) * px / h - dy) * height / 2;
+        if (left < 0 || left > width || top < 0 || top > height) continue;
+        const near = clusters.find(c => Math.hypot(c.left - left, c.top - top) < (c.n === 1 ? 12 : 17));
+        if (!near) clusters.push({ left, top, key, n: 1 });
+        else {
+          near.left = (near.left * near.n + left) / (near.n + 1);
+          near.top = (near.top * near.n + top) / (near.n + 1);
+          if (near.key !== key) near.key = null;
+          near.n++;
+        }
+      }
+    }
+    while (markers.childElementCount > clusters.length) markers.lastChild.remove();
+    clusters.forEach(({ key, left, top, n }, i) => {
+      const el = markers.children[i] || markers.appendChild(document.createElement('i'));
+      el.style.cssText = `left:${left}px;top:${top}px;--marker:${key ? YARD_GROUPS[key][1] : '#eef6fc'}`;
+      const label = n > 1 ? String(n) : '';
+      if (el.textContent !== label) el.textContent = label;
+    });
+  }
+
+  function inspect(enabled, filter) {
+    technical = enabled;
+    group = filter;
+    stage.classList.toggle('yard-technical', enabled);
+    const key = [hull.key, technical, dialog.open].join(':');
+    if (filters.dataset.key !== key) {
+      filters.innerHTML = dialog.open && technical ? yardFilters(hull, filter) : '';
+      filters.dataset.key = key;
+    }
+    for (const btn of filters.querySelectorAll('button')) btn.setAttribute('aria-pressed', btn.dataset.yardFilter === group);
+    projectMounts(camera);
+  }
 
   function status(mode, message) {
     stage.dataset.view = mode;
@@ -1888,6 +2019,7 @@ function createShipyardStage(slot) {
     poster.hidden = !canvas.hidden;
     retry.hidden = mode !== 'error';
     hint.textContent = message;
+    if (mode !== 'model') projectMounts(null);
   }
 
   async function load() {
@@ -1904,11 +2036,7 @@ function createShipyardStage(slot) {
         pending?.abort();
         pending = null;
         status('error', '3D interrupted');
-      });
-      if (!renderer) {
-        status('poster', 'Still view · WebGL 2 unavailable');
-        return;
-      }
+      }, projectMounts);
       await renderer.load(key, request.signal);
       if (pending !== request) return;
       const touch = matchMedia('(pointer:coarse)').matches;
@@ -1960,6 +2088,7 @@ function createShipyardStage(slot) {
     if (action === 'expand') {
       dialog.append(stage);
       dialog.showModal();
+      inspect(technical, group);
       stage.querySelector('[data-yard-action="close"]').focus({ preventScroll: true });
     } else if (action === 'close') dialog.close();
     else if (action === 'retry') load();
@@ -1970,6 +2099,7 @@ function createShipyardStage(slot) {
   });
   dialog.addEventListener('close', () => {
     slot.prepend(stage);
+    inspect(technical, group);
     if (visible) expand.focus({ preventScroll: true });
   });
   new ResizeObserver(() => {
@@ -1981,7 +2111,300 @@ function createShipyardStage(slot) {
     if (visible && stage.dataset.view === 'error') load();
   });
   visibility();
-  return { select };
+  return { select, inspect, stage };
+}
+
+;
+
+/* SOURCE: js/command/shipyard-desk.js */
+/* The upper panel plans one hull. The requirements ledger below always
+   describes the station, independent of the current simulation. */
+function createShipyardDesk(mount, viewer) {
+  const app = window.RHWV4, project = app.shipyardProject;
+  const root = mount.querySelector('.yard-desk');
+  const pin = viewer.stage.querySelector('.yard-pin');
+  const esc = escapeHTML;
+  const icons = {
+    build: 'M15 4l5 5-3 3-5-5zM14 9L4 19l2 2L16 11M5 4l4 4-2 2-4-4zM13 16l5 5 3-3-5-5',
+    costs: 'M3 7a7 3 0 1 0 14 0 7 3 0 1 0-14 0M3 7v9c0 2 3 3 7 3m7-12v3M3 11c0 1.7 3.2 3 7 3m2 2a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+    specs: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20M12 7v10',
+    pin: 'm15 3 6 6-2 2-1-1-4 4v4l-1 1-8-8 1-1h4l4-4-1-1zM9 15l-6 6',
+    cargo: 'M12 2 2.5 7v10l9.5 5 9.5-5V7zM2.5 7l9.5 5 9.5-5M12 12v10',
+    copy: 'M9 8h10q2 0 2 2v10q0 2-2 2H9q-2 0-2-2V10q0-2 2-2M16 5V4q0-2-2-2H5Q3 2 3 4v10q0 2 2 2',
+    list: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
+    close: 'M5 5l14 14M5 19 19 5',
+    edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8'
+  };
+  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
+  const button = (action, label, attrs = '') => `<button type="button" data-yard-desk="${action}" ${attrs}>${label}</button>`;
+  const line = (label, value, cls = '') => `<div class="yd-line ${cls}"><span>${label}</span><b>${value}</b></div>`;
+  const currency = n => n == null ? 'Unknown' : formatCurrency(n);
+  const maybe = n => n == null ? 'Unknown' : number(n);
+  const ratio = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+  const priceSource = row => row.manual !== null ? 'Manual' : !row.quote ? 'No quote'
+    : row.quote.basis === 'base-sells' ? 'RHW sells' : 'RHW buys';
+  const saleSource = p => p.manualSale !== null ? 'Manual' : p.liveSale !== null ? 'RHW sells'
+    : p.baseSale !== null ? 'Reference' : 'No quote';
+
+  let tab = 'build', filter = 'all', selected, analysis, plan;
+  root.innerHTML = `<div class="yd-nav" role="group" aria-label="Ship tools">
+    ${['build', 'costs', 'specs'].map(k => `<button type="button" data-yard-tab="${k}" aria-controls="yardPanel">${icon(k)}${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}
+    </div><div class="yd-status" role="status"></div><div id="yardPanel"></div>`;
+  const panel = root.querySelector('#yardPanel');
+  const notice = root.querySelector('.yd-status');
+  let clearNotice;
+  function report(message) {
+    clearTimeout(clearNotice);
+    notice.textContent = message;
+    clearNotice = setTimeout(() => { notice.textContent = ''; }, 2800);
+  }
+  const dialog = mount.querySelector('.yard-sheet');
+  dialog.innerHTML = `<div class="yd-dialog-head"><h3 id="yardSheetTitle"></h3>
+    ${button('close', icon('close'), 'aria-label="Close dialog" autofocus')}</div><div class="yd-sheet-body"></div>`;
+  const sheet = dialog.querySelector('.yd-sheet-body');
+  function open(title, html) {
+    dialog.querySelector('h3').textContent = title;
+    sheet.innerHTML = html;
+    if (!dialog.open) dialog.showModal();
+    sheet.scrollTop = 0;
+    dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+  }
+  dialog.addEventListener('click', event => {
+    const rect = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
+  });
+  app.onRender('workspace', () => {
+    if (dialog.open && (app.state.activeWorkspace !== 'command' || app.state.commandNode !== 'shipyard')) dialog.close();
+  });
+
+  function selectShips() {
+    open('Select a ship', CAPITAL_SHIPYARD.divisions.map(d => `<div class="yd-over">${esc(d.short)}</div>${
+      CAPITAL_SHIPYARD.hulls.filter(h => h.division === d.key).map(h => {
+        const { stock } = app.shipyard.stockRecord(h, analysis.snapshot);
+        const info = stock === null ? 'Stock unknown' : number(stock) + (analysis.snapshot.stale ? ' cached' : ' in stock');
+        return `<button type="button" class="yd-hull" data-yard-hull="${h.key}" aria-pressed="${h.key === selected}">
+          ${hullDrawing(h)}<span>${esc(h.label)}<small>${esc(h.subtitle.replace(/^Civilian /, ''))} · ${info}</small></span>
+          ${project.tracked?.key === h.key ? icon('pin') : ''}</button>`;
+      }).join('')}`).join(''));
+  }
+
+  function buildView(p) {
+    const next = p.loads[0], second = p.loads[1];
+    const heading = next ? 'Next delivery' : p.unknown.length ? 'Check materials' : 'Materials covered';
+    const more = second ? second.cargo.map(x => number(x.qty) + ' ' + esc(x.name.replace(/ Systems$/, ''))).join(' + ') : '';
+    const short = p.rows.filter(r => r.need !== 0);
+    const prereq = analysis.prerequisites.map(r => `<span class="${r.state === 'ok' ? '' : 'yd-warn'}">${number(r.qty)} ${esc(r.name)}${r.state === 'ok' ? '' : r.state === 'unknown' ? ' · verify' : ' · missing'}</span>`);
+    const status = analysis.prerequisites.every(r => r.state === 'ok')
+      ? 'Reusable requirements covered. Verify yard access before assembly.'
+      : 'Check the separate crew and blueprint requirements before assembly.';
+    const holdButtons = [5000,10000].map(n => button(String(n), n/1000 + 'k',
+      `aria-pressed="${p.hold === n}" aria-label="${number(n)} cargo capacity"`)).join('');
+    const after = more ? 'Next load · ' + more : p.incomplete ? 'Verify outstanding components' : 'After delivery · all materials covered';
+    return `<div class="yd-block">
+      <div class="yd-between"><div><div class="yd-over">One ship${p.done ? ' · Simulation' : ''}</div>
+        <h3>${heading}</h3></div>${next ? `<div class="yd-holds" role="group" aria-label="Transport capacity">${holdButtons}</div>` : ''}</div>
+      ${p.reset ? '<p class="yd-warn">Stock or recipe changed. Simulation reset.</p>' : ''}
+      ${next ? `<div class="yd-shipment">
+          <div class="yd-between"><span class="yd-over">Load ${p.done + 1}${p.incomplete ? ' · partial plan' : ' of ' + (p.loads.length + p.done)}</span>
+            <b>${number(next.used)} / ${number(p.hold)}</b></div>
+          <div class="yd-bar" aria-hidden="true">${next.cargo.map(x => `<i style="width:${100*x.used/p.hold}%"></i>`).join('')}</div>
+          ${next.cargo.map(x => `<div class="yd-freight"><b>${number(x.qty)}</b>
+            <button type="button" data-supply-commodity="${esc(x.name)}" data-supply-quantity="${x.qty}" data-supply-purpose="${esc(p.hull.label)} · Load ${p.done + 1}"
+              title="Plan import route" aria-label="Plan import route for ${number(x.qty)} ${esc(x.name)}">${esc(x.name)}</button></div>`).join('')}
+          <p>${after}</p>
+          <div class="yd-actions">${button('simulate',icon('cargo')+'Simulate delivery','class="yd-primary"')}
+          ${button('copy',icon('copy'),'aria-label="Copy this load" title="Copy this load"')}</div>
+        </div>` : `<p class="${p.incomplete ? 'yd-warn' : 'yd-good'}">${p.incomplete ? 'Check unknown stock or cargo volumes before planning more loads.' : status}</p>`}
+      ${p.done ? `<div class="yd-undo"><span>${p.done} load${p.done === 1 ? '' : 's'} simulated</span>${button('undo','Undo last')}${p.done > 1 ? button('reset','Reset') : ''}</div>` : ''}
+    </div>
+    <div class="yd-block"><div class="yd-between"><h4>Materials</h4><span>${p.covered} of ${p.rows.length} covered</span></div>
+      ${short.map(r => line(esc(r.name), r.need === null ? 'Check stock' : number(r.need)+' short')).join('')}
+      ${button('materials',icon('list')+'All materials &amp; requirements','class="yd-wide"')}
+      <div class="yd-prereq">${prereq.join('')}<span>Yard level ${number(analysis.recipe.reqLevel)}${analysis.recipe.restricted ? ' · BMM' : ''}</span></div>
+      ${next || p.done ? '<p class="yd-caption">Standard cargo volumes. Simulated deliveries never change RHW stock.</p>' : ''}
+    </div>`;
+  }
+
+  function requirements(p) {
+    open('One ship · ' + p.hull.label, `<div class="yd-over">${p.done ? 'Simulated inventory' : 'Station inventory'}</div>
+      ${p.rows.map(r => line(`${esc(r.name)}<small>${maybe(r.stock)} held${r.added ? ' + '+ number(r.added)+' simulated' : ''} · ${number(r.required)} required</small>`,
+        r.need === null ? 'Unknown' : r.need ? number(r.need)+' short' : 'Covered', r.need === 0 ? 'yd-covered' : '')).join('')}
+      <div class="yd-over">Reusable prerequisites</div>
+      ${analysis.prerequisites.map(r => line(`${esc(r.name)}<small>${number(r.qty)} needed</small>`,r.stock === null ? 'Unknown' : number(r.stock)+' held',r.state === 'ok' ? 'yd-covered' : '')).join('')}
+      ${line('Shipyard level '+number(analysis.recipe.reqLevel),analysis.recipe.restricted ? 'BMM' : 'Civilian')}
+      <p>Delivery simulations apply to one hull. The station ledger below uses the original stock.</p>
+      ${button('ledger',icon('list')+'Open station ledger','class="yd-wide"')}`);
+  }
+
+  function costsView(p) {
+    const manual = p.manualSale !== null || p.rows.some(r => r.manual !== null);
+    const source = analysis.snapshot.stale ? 'Cached quotes' : analysis.snapshot.available ? 'RHW quotes' : 'No RHW quotes';
+    const signed = p.margin === null ? 'Incomplete' : (p.margin < 0 ? '−' : p.margin > 0 ? '+' : '') + currency(Math.abs(p.margin));
+    return `<div class="yd-block">
+      <div class="yd-between"><div><div class="yd-over">${source}${manual ? ' · Manual' : ''}</div><h3>Cost per ship</h3></div>
+        ${button('edit', icon('edit')+'Edit', 'aria-label="Edit prices"')}</div>
+      <div class="yd-amount"><span>Still to buy${p.done ? ' · simulated' : ''}</span><b>${currency(p.purchase)}</b></div>
+      ${line('Stock used',currency(p.held))}${line('Total material value',currency(p.pricing.complete ? p.pricing.materialCost : null))}
+      ${p.pricing.recipeFee ? line('Assembly fee',currency(p.pricing.recipeFee)) : ''}
+      <p>${p.pricing.missingCount ? `${p.pricing.missingCount} unpriced component(s). Edit prices to complete the calculation.` : 'Stock and purchases use the same unit prices.'}
+        ${p.purchase === null && p.rows.some(r => r.stock === null) ? 'Some stock is unknown.' : ''}</p>
+    </div><div class="yd-block">
+      ${line('Sale price<small>'+saleSource(p)+'</small>',currency(p.sale))}
+      <div class="yd-amount ${p.margin === null ? '' : p.margin < 0 ? 'yd-loss' : 'yd-good'}">
+        <div class="yd-between">Gross margin <span>${p.percent === null ? '' : ratio.format(p.percent)+'%'}</span></div><b>${signed}</b>
+      </div>
+      <p>${p.sale === null ? 'Enter a sale price. ' : ''}Sale less all materials and recipe fees, before transport and labour.</p>
+      ${button('breakdown', icon('list')+'Material cost breakdown','class="yd-wide"')}
+    </div>`;
+  }
+
+
+  function breakdown(p) {
+    const costLine = (r, qty) => line(`${esc(r.name)}<small>${maybe(qty)} × ${currency(r.unit)} · ${priceSource(r)}</small>`,
+      currency(qty === null || r.unit === null ? null : qty*r.unit));
+    open('Material costs', `<div class="yd-over">${esc(p.hull.label)} · One ship</div>
+      ${p.rows.map(r => costLine(r, r.required)).join('')}
+      ${line('Material value',currency(p.pricing.complete ? p.pricing.materialCost : null))}
+      <div class="yd-over">Still to buy${p.done ? ' · simulated' : ''}</div>
+      ${p.rows.filter(r => r.need !== 0).map(r => costLine(r, r.need)).join('') || '<p>All components covered.</p>'}
+      ${line('Open purchases',currency(p.purchase))}
+      <p>RHW values its own Reactor and Superstructure Systems at their selling price. Other components use station buy quotes.</p>
+      ${button('edit', icon('edit')+'Edit prices','class="yd-wide"')}`);
+  }
+
+  function editPrices(p) {
+    const field = (id, label, base, manual) => `<label class="yd-field"><span>${esc(label)}<small>Automatic · ${currency(base)}</small></span>
+      <input type="number" step="any" min="0" max="9999999999" name="${id}" inputmode="decimal"
+        placeholder="${base ?? 'Unknown'}" value="${manual ?? ''}"></label>`;
+    open('Edit prices', `<form>${field('sale',p.hull.label+' sale',p.baseSale,p.manualSale)}
+      <div class="yd-over">Unit prices · shared across ships</div>
+      ${p.rows.map((r,i) => field('unit'+i,r.name,r.quote?.price,r.manual)).join('')}
+      <p>Blank fields follow RHW quotes or reference prices. Enter 0 only for a free item. Changes apply to this Shipyard session only.</p>
+      <div class="yd-actions">${button('defaults','Clear overrides')}<button type="submit" class="yd-primary">Apply prices</button></div></form>`);
+    const form = sheet.querySelector('form');
+    form.onsubmit = event => {
+      event.preventDefault();
+      const values = new FormData(form);
+      project.setPrices(p.hull, Object.fromEntries(p.rows.map((r,i) => [r.id,values.get('unit'+i)])), values.get('sale'));
+      dialog.close();
+      render(app.shipyard.analyze());
+    };
+  }
+
+  function specsView(hull) {
+    const s = SHIPYARD_SPECS[hull.key];
+    if (!s) return '<div class="yd-block">Hull data unavailable</div>';
+    return `<div class="yd-block yd-hull"><h4>Base hull</h4>
+      <div class="yd-stats">${[['Hull HP',s.hit],['Cargo',s.cargo],['Mass',s.mass]].map(([k,v]) =>
+        `<div><span>${k}</span><b>${number(v)}</b></div>`).join('')}</div>
+    </div><div class="yd-block yd-mounts"><h4>Mount layout</h4>${yardFilters(hull,filter)}
+      <p class="yd-tech-hint">Select a group to highlight its mounts on both sides. Numbers mark overlapping positions. Rotate to separate them.</p>
+      <p class="yd-tech-error">Mount positions need the 3D model. Use Retry 3D when you are online.</p>
+      <p>Each mount counts once, even if it supports several equipment types.</p>
+    </div>`;
+  }
+
+  function track() {
+    const tracked = project.tracked;
+    if (!tracked) {
+      report(project.pin(selected) === false ? 'Tracking in this session only.' : 'Tracking '+analysis.hull.label+' on this device.');
+      render(analysis);
+      return;
+    }
+    const p = project.project(app.shipyard.analyze(tracked));
+    open('Tracked build', `<div class="yd-tracked">${hullDrawing(tracked)}<h3>${esc(tracked.label)}</h3>
+      <p>${p ? p.covered+' of '+p.rows.length+' materials covered'+(p.done ? ' · simulated' : '') : 'Recipe unavailable'}</p></div>
+      <p>One build stays pinned on this device. Each ship has its own simulation. No stock is reserved.</p>
+      ${selected !== tracked.key ? button('return', 'Open '+esc(tracked.label),'class="yd-wide yd-primary"') +
+        button('replace','Track '+esc(analysis.hull.label)+' instead','class="yd-wide"') : ''}
+      ${button('unpin','Stop tracking','class="yd-wide"')}`);
+  }
+
+  function render(nextAnalysis) {
+    analysis = nextAnalysis;
+    if (selected !== analysis.hull.key) {
+      if (dialog.open) dialog.close();
+      filter = 'all';
+      selected = analysis.hull.key;
+    }
+    plan = project.project(analysis);
+    const tracked = project.tracked;
+    const label = tracked?.label || 'Track build';
+    if (pin.dataset.label !== label) {
+      pin.dataset.label = label;
+      pin.innerHTML = icon('pin') + `<span>${esc(label)}</span>`;
+      pin.title = tracked ? 'Manage tracked build' : 'Track this ship';
+      pin.setAttribute('aria-label',tracked ? 'Tracked build · '+label : label);
+    }
+    viewer.inspect(tab === 'specs', filter);
+    for (const btn of root.querySelectorAll('[data-yard-tab]')) btn.setAttribute('aria-pressed', btn.dataset.yardTab === tab);
+    const stale = analysis.snapshot.stale && tab !== 'specs' ? '<div class="yd-stale">Cached snapshot</div>' : '';
+    const html = stale + (tab === 'specs' ? specsView(analysis.hull) : !plan
+      ? '<div class="yd-block"><h3>Awaiting recipe</h3><p>Requirements and costs need the assembly recipe.</p></div>'
+      : tab === 'costs' ? costsView(plan) : buildView(plan));
+    if (panel._yardHTML === html) return;
+    const focused = document.activeElement;
+    const previous = panel.contains(focused) && focused.dataset.yardDesk;
+    panel.innerHTML = html;
+    panel._yardHTML = html;
+    if (previous) (panel.querySelector(`[data-yard-desk="${previous}"]`) || root.querySelector('[aria-pressed=true]'))?.focus({ preventScroll: true });
+  }
+  mount.addEventListener('click', async event => {
+    const btn = event.target.closest('button');
+    if (!btn) return;
+    const { yardTab, yardFilter, yardHull, yardDesk } = btn.dataset;
+    if (yardTab) { tab = yardTab; render(analysis); return; }
+    if (yardFilter) {
+      filter = yardFilter;
+      viewer.inspect(true, filter);
+      for (const node of root.querySelectorAll('[data-yard-filter]')) node.setAttribute('aria-pressed', node.dataset.yardFilter === filter);
+      panel._yardHTML = specsView(analysis.hull);
+      return;
+    }
+    if (yardHull) { dialog.close(); app.shipyard.selectHull(yardHull); return; }
+    if (!yardDesk) return;
+    switch (yardDesk) {
+      case 'close': dialog.close(); return;
+      case 'ships': selectShips(); return;
+      case 'track': track(); return;
+      case 'return':
+        dialog.close(); tab = 'build'; app.shipyard.selectHull(project.tracked.key); return;
+      case 'replace': case 'unpin':
+        project.pin(yardDesk === 'replace' ? selected : null); dialog.close(); break;
+      case '5000': case '10000': project.setHold(Number(yardDesk)); break;
+      case 'simulate':
+        if (!project.simulate(plan)) report('Stock changed. Check the updated load.');
+        break;
+      case 'undo': case 'reset': project.undo(yardDesk === 'reset'); break;
+      case 'materials': requirements(plan); return;
+      case 'ledger': {
+        dialog.close();
+        const ledger = mount.querySelector('#shipyardRequirementsTitle');
+        ledger.tabIndex = -1;
+        ledger.focus({ preventScroll: true });
+        ledger.scrollIntoView({ block: 'center' });
+        return;
+      }
+      case 'copy': {
+        const load = plan.loads[0];
+        const text = `RHW · ${plan.hull.label} · Load ${plan.done+1} · ${number(load.used)} / ${number(plan.hold)}\n` +
+          load.cargo.map(r => `${r.qty} × ${r.name}`).join('\n');
+        if (await app.util.copy(text)) report('Load copied.');
+        else {
+          open('Copy cargo',`<textarea readonly rows="6" aria-label="Cargo list">${esc(text)}</textarea>`);
+          sheet.querySelector('textarea').select();
+        }
+        return;
+      }
+      case 'breakdown': breakdown(plan); return;
+      case 'edit': editPrices(plan); return;
+      case 'defaults': for (const input of sheet.querySelectorAll('input')) input.value = ''; return;
+      default: return;
+    }
+    render(app.shipyard.analyze());
+  });
+  return { render };
 }
 
 ;
@@ -2034,7 +2457,7 @@ function renderShipyardControl() {
   if (mount.hidden) return;
   const yard = window.RHWV4?.shipyard;
   // A fast inventory response can precede the workspace bundle on first load.
-  if (!yard) return;
+  if (!yard || !window.RHWV4.shipyardProject) return;
   const analysis = yard.analyze();
   const snapshot = analysis.snapshot;
   const selected = analysis.hull;
@@ -2113,23 +2536,26 @@ function renderShipyardControl() {
       <div class="shipyard-control-grid">
         <section class="shipyard-control-section shipyard-registry-panel" id="shipyardRegistry" aria-label="Ship inventory and selection">
           <div class="shipyard-hull-grid">
-            <div class="yard-register"></div>
             <div class="yard-stage-slot"></div>
+            <section class="yard-desk" aria-label="Ship project"></section>
+            <div class="yard-register"></div>
           </div>
           <div class="shipyard-decision-strip" role="group"></div>
           <div class="yard-transport"></div>
+          <dialog class="yard-sheet" aria-labelledby="yardSheetTitle"></dialog>
         </section>
         <section class="shipyard-control-section shipyard-requirements-panel" id="shipyardRequirements" aria-labelledby="shipyardRequirementsTitle"></section>
       </div>`;
     mount._yardStage = createShipyardStage(mount.querySelector('.yard-stage-slot'));
+    mount._yardDesk = createShipyardDesk(mount, mount._yardStage);
     new ResizeObserver(() => revealShipyardCard(mount)).observe(mount.querySelector('.shipyard-hull-grid'));
   }
-  const register = `<div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
+  const register = `<div class="yard-register-head"><h3>Hull register</h3><div class="yard-tabs" role="group" aria-label="Shipyard divisions">${CAPITAL_SHIPYARD.divisions.map(entry =>
     `<button type="button" data-shipyard-division="${entry.key}" aria-pressed="${entry.key === division.key}" aria-controls="yardCards" title="${escapeHTML(entry.subtitle)}">
        ${escapeHTML(entry.short)} <small>${CAPITAL_SHIPYARD.hulls.filter(h => h.division === entry.key).length}</small>
-     </button>`).join('')}</div>
+     </button>`).join('')}</div></div>
     <div id="yardCards" class="yard-cards${hulls.length > 2 ? ' yard-compact' : ''}" role="group" aria-label="${escapeHTML(division.label)} ships">${cards}</div>`;
-  const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
+  const requirements = `<div class="shipyard-requirements-heading"><div><p class="shipyard-eyebrow">STATION LEDGER · BUILD REQUIREMENTS</p><h3 id="shipyardRequirementsTitle">${escapeHTML(selected.label)}${selected.label === selected.subtitle ? '' : ` <span>${escapeHTML(selected.subtitle)}</span>`}</h3></div>
           <button type="button" class="shipyard-plan-button" data-shipyard-calculate ${analysis?.recipeReady ? '' : 'disabled'}>CALCULATE BUILD COST</button>
         </div>${details}`;
   const active = document.activeElement;
@@ -2150,6 +2576,7 @@ function renderShipyardControl() {
   strip.setAttribute('aria-label', `${selected.label} stock and material coverage`);
   mount.dataset.activeHull = selected.key;
   mount._yardStage.select(selected);
+  mount._yardDesk.render(analysis);
   if (cargoOpen && mount.querySelector('.yard-cargo')) mount.querySelector('.yard-cargo').open = true;
 
   if (active && !active.isConnected) {

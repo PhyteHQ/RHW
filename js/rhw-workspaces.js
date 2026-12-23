@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.3.0
+// RHW WEB APP CONFIGURATION · V4.4.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.3.0';
+const RHW_APP_VERSION = 'V4.4.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -89,6 +89,7 @@ const RHW_APP_CONFIG = Object.freeze({
     populationCounts: 'rhw-webapp-v4:population-counts',
     shipyardSelection: 'rhw-webapp-v4:shipyard-selection',
     shipyardDivisions: 'rhw-webapp-v4:shipyard-divisions',
+    shipyardProject: 'rhw-webapp-v4:shipyard-project',
     moxRecipe: 'rhw-webapp-v4:mox-recipe',
     hydroRecipe: 'rhw-webapp-v4:hydro-recipe',
     operationsNode: 'rhw-webapp-v4:operations-node',
@@ -3110,7 +3111,8 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
         recursive: false, useInventory: false });
       const materials = core.materialRows(plan);
       if (plan.actualOutput !== 1 || !materials.length || materials.some(row => !(row.required > 0))) return null;
-      const result = { recipe, materials, prerequisites: plan.catalysts, affiliationId: plan.affiliationId };
+      const result = { recipe, materials, prerequisites: plan.catalysts, affiliationId: plan.affiliationId,
+        recipeFeeTotal: plan.recipeFeeTotal };
       plans.set(hull.key, result);
       return result;
     } catch {
@@ -3336,6 +3338,147 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   app.deliveryModel = { load, members, projection, packing };
+})();
+
+;
+
+/* SOURCE: js/command/shipyard-project.js */
+/* A local what-if for one hull. The original yard analysis and station inventory
+   always describe the unmodified snapshot, including the next uncovered ship. */
+(function initShipyardProject() {
+  'use strict';
+  const app = window.RHWV4, yard = app.shipyard, core = app.operationsCore;
+  if (!yard || !core) return;
+  const key = app.config.storageKeys.shipyardProject;
+  const hullFor = id => CAPITAL_SHIPYARD.hulls.find(h => h.key === id) || null;
+  const validHold = n => n === 5000 || n === 10000;
+  const saved = app.store.get(key, {});
+  const state = { pinned: hullFor(saved?.pinned)?.key || null, hold: validHold(saved?.hold) ? saved.hold : 5000, runs: {} };
+  const resets = new Set();
+  for (const hull of CAPITAL_SHIPYARD.hulls) {
+    const run = saved?.runs?.[hull.key];
+    if (typeof run?.basis === 'string' && run.basis.length < 4096 && Array.isArray(run.holds)
+      && run.holds.length > 0 && run.holds.length <= 100 && run.holds.every(validHold)) {
+      state.runs[hull.key] = { basis: run.basis, holds: [...run.holds] };
+    }
+  }
+  if (state.pinned) app.state.shipyardHull = state.pinned;
+  // Manual quotes are deliberately session-only, like Calculator prices.
+  const units = Object.create(null), sales = Object.create(null);
+  const persist = () => app.store.set(key, state);
+  const amount = (qty, price) => qty === 0 ? 0 : qty == null || price == null ? null : qty * price;
+  const sum = values => values.every(Number.isFinite) ? values.reduce((a, b) => a + b, 0) : null;
+
+  function pack(rows, capacity) {
+    // At each flight start with the largest volume still missing. Smaller
+    // components can share the hold, but never round up a partial unit.
+    const queue = rows.filter(r => r.need > 0 && r.volume > 0 && r.volume <= capacity)
+      .sort((a, b) => b.need * b.volume - a.need * a.volume);
+    const cargo = [];
+    let left = capacity;
+    for (const row of queue) {
+      const qty = Math.min(row.need, Math.floor(left / row.volume));
+      if (!qty) continue;
+      cargo.push({ id: row.id, name: row.name, qty, used: qty * row.volume });
+      left -= qty * row.volume;
+    }
+    return cargo.length ? { cargo, used: capacity - left } : null;
+  }
+
+  function apply(rows, load) {
+    for (const line of load.cargo) {
+      const row = rows.find(r => r.id === line.id);
+      row.need -= line.qty;
+      row.added += line.qty;
+    }
+  }
+
+  function project(analysis = yard.analyze()) {
+    const { hull, snapshot, materials } = analysis;
+    if (!analysis.recipeReady) return null;
+    const rows = materials.map(r => {
+      const quote = core.rhwQuote(r);
+      const manual = core.unitPrice(units, r.id);
+      const volume = window.RHW_PRODUCTION_VOLUMES?.[r.id];
+      return { id: r.id, name: r.name, required: r.required, stock: r.stock,
+        volume: Number.isFinite(volume) && volume > 0 ? volume : null,
+        need: r.stock === null ? null : Math.max(0, r.required - r.stock), added: 0,
+        quote, manual, unit: manual ?? quote?.price ?? null };
+    });
+    const basis = JSON.stringify(rows.map(r => [r.id, r.required, r.stock, r.volume]));
+    // Record capacity choices, never trust quantities restored from local storage.
+    // A changed component count or recipe invalidates the simulated deliveries.
+    const run = state.runs[hull.key];
+    let done = 0;
+    if (run && run.basis !== basis && snapshot.available) {
+      delete state.runs[hull.key];
+      resets.add(hull.key);
+      persist();
+    } else if (run?.basis === basis) {
+      for (const hold of run.holds) {
+        const load = pack(rows, hold);
+        if (!load) break;
+        apply(rows, load);
+        done++;
+      }
+    }
+    const pending = rows.map(r => ({ ...r }));
+    const loads = [];
+    for (let i = 0; i < 100; i++) {
+      const load = pack(pending, state.hold);
+      if (!load) break;
+      apply(pending, load);
+      loads.push(load);
+    }
+    const incomplete = pending.some(r => r.need !== 0);
+    const unknown = rows.filter(r => r.need === null || (r.need > 0 && !(r.volume > 0 && r.volume <= state.hold)));
+    const covered = rows.filter(r => r.need === 0).length;
+    const prices = Object.fromEntries(rows.map(r => [r.id, r.unit]));
+    const pricing = core.priceQuote(rows, { materialPrices: prices }, {
+      recipeFeeTotal: yard.requirements(hull).recipeFeeTotal, actualOutput: 1
+    });
+    const held = sum(rows.map(r => amount(r.need === null ? null : r.required - r.need, r.unit)));
+    const purchase = sum(rows.map(r => amount(r.need, r.unit)));
+    const record = yard.stockRecord(hull, snapshot);
+    const liveSale = record.item ? priceBuy(record.item) : null;
+    const manualSale = core.unitPrice(sales, hull.key);
+    const baseSale = liveSale ?? hull.sellPrice ?? null;
+    const sale = manualSale ?? baseSale;
+    const margin = sale === null || pricing.totalCost === null ? null : sale - pricing.totalCost;
+    return { hull, rows, loads, done, basis, hold: state.hold, incomplete, covered, unknown,
+      reset: resets.has(hull.key), pricing, held, purchase, sale, baseSale, manualSale, liveSale,
+      margin, percent: margin !== null && sale > 0 ? margin / sale * 100 : null };
+  }
+
+  function simulate(previous) {
+    const p = project();
+    if (!p?.loads.length || p.hull.key !== previous?.hull.key || p.basis !== previous.basis ||
+        p.done !== previous.done || p.hold !== previous.hold || p.done >= 100) return false;
+    const run = state.runs[p.hull.key] ??= { basis: p.basis, holds: [] };
+    run.holds.push(state.hold);
+    resets.delete(p.hull.key);
+    persist();
+    return true;
+  }
+  function undo(all = false) {
+    const id = yard.selectedHull().key, run = state.runs[id];
+    if (run && !all) run.holds.pop();
+    if (all || !run?.holds.length) delete state.runs[id];
+    resets.delete(id);
+    persist();
+  }
+  function setPrices(hull, unitPrices, sale) {
+    const needs = yard.requirements(hull);
+    if (!needs) return;
+    for (const r of needs.materials) units[r.id] = core.unitPrice(unitPrices, r.id);
+    sales[hull.key] = core.unitPrice({ sale }, 'sale');
+  }
+  app.shipyardProject = {
+    project, simulate, undo, setPrices,
+    get tracked() { return hullFor(state.pinned); },
+    pin(id) { state.pinned = hullFor(id)?.key || null; return persist(); },
+    setHold(value) { if (validHold(value)) { state.hold = value; persist(); } }
+  };
 })();
 
 ;
@@ -7666,12 +7809,24 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       heading.className = 'rhw-page-heading';
       heading.setAttribute('aria-labelledby', 'rhwPageTitle');
       heading.innerHTML = `<div><small id="rhwPageArea"></small><h2 id="rhwPageTitle"></h2><p id="rhwPageDescription"></p></div>
+        <button type="button" class="overview-history-shortcut" id="yardCommands" aria-controls="commandControlDeck" aria-expanded="false" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          Search &amp; tasks</button>
         <button type="button" class="overview-history-shortcut" id="overviewQuickToggle" aria-controls="inventoryStatusPanel" aria-pressed="false" aria-label="Quick view" hidden>
           <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18M10 11v9"/></svg>
           <span>Quick view</span></button>
         <button type="button" class="overview-history-shortcut" id="overviewQueueShortcut" aria-controls="overviewNextActions" hidden>Next steps</button>
         <button type="button" class="overview-history-shortcut" id="overviewHistoryShortcut" aria-controls="inventoryHistoryPanel" aria-label="Stock history" hidden><span>Stock </span>history</button>`;
       const compact = window.matchMedia('(max-width: 1100px)');
+      const tools = heading.querySelector('#yardCommands');
+      tools.addEventListener('click', () => tools.setAttribute('aria-expanded', String(tools.getAttribute('aria-expanded') !== 'true')));
+      // The global "/" shortcut must be able to focus the search field even
+      // while the phone toolbar is collapsed.
+      window.addEventListener('keydown', event => {
+        if (event.key === '/' && !tools.hidden && tools.offsetWidth && !event.target?.closest?.('input,textarea,select,[contenteditable="true"],dialog')) {
+          tools.setAttribute('aria-expanded', 'true');
+        }
+      }, true);
       const toggle = heading.querySelector('#overviewQuickToggle');
       let preferred = app.store.get(app.config.storageKeys.quickView, false) === true;
       function syncQuick() {
@@ -7705,6 +7860,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       root.prepend(heading);
     }
     const overview = route === 'command/inventory' && app.state.inventoryView === 'status';
+    const tools = heading.querySelector('#yardCommands');
+    tools.hidden = route !== 'command/shipyard';
+    if (tools.hidden) tools.setAttribute('aria-expanded', 'false');
     heading.querySelector('#overviewHistoryShortcut').hidden = !overview;
     heading.querySelector('#overviewQueueShortcut').hidden = !overview;
     heading.querySelector('#overviewQuickToggle').hidden = !overview;
