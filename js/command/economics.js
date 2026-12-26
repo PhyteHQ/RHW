@@ -48,7 +48,7 @@
       recursive:false,useInventory:false,routingPolicy:'first'});
     const rows=core.materialRows(plan);
     if (!rows.length || !(plan.actualOutput>0)) return null;
-    return {rows,plan,productId,output:plan.actualOutput,fee:plan.recipeFeeTotal};
+    return {recipeId,rows,plan,productId,output:plan.actualOutput,fee:plan.recipeFeeTotal};
   }
 
   function evaluate(base) {
@@ -65,7 +65,10 @@
       const qty=count(item,['quantity','amount','stock']);
       const min=count(item,['min_stock','min']);
       const buy=core.quotePrice(item,'base-buys');
-      const sale=item.base_sells===false ? null : core.quotePrice(item,'base-sells',false);
+      // The legacy single asking price is valid only on records with no
+      // directional sale field. Never mask a missing current quote.
+      const legacy=!['price_to_buy_from_base','buy_price','price_buy'].some(k=>Object.hasOwn(item,k));
+      const sale=item.base_sells===false ? null : core.quotePrice(item,'base-sells',legacy);
       const record={name,id,key,qty,min,buy,sale,group:group(key,hull),
         recipe:hull?.recipeId || production.get(key) || null,
         label:hull?.label || name, hull:!!hull, duplicate:false};

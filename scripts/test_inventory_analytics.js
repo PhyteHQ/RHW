@@ -36,3 +36,15 @@ assert.equal(h.choicesFor(data,'shipyard',-Infinity,now)[0][0],'bretonia battles
 assert.equal(h.choicesFor(data,'all',-Infinity,now).length,5);
 assert.throws(()=>h.parseMonth({schema:1,month:'2026-05',samples:[{at:'2026-05-01T00:00:00Z',stock:{x:-1}}]},'2026-05'));
 console.log('Inventory analytics model contracts passed.');
+const newer=h.parseMonth({schema:1,month:'2026-05',samples:[0,1,3].map((n)=>{
+  const at=new Date(now-(3-n)*1800000).toISOString();
+  return {at,stock:{Water:n},intervalMinutes:30,
+    finance:{pricesAt:n===1?'2026-05-01T10:00:00Z':at,totalAssetsAtCost:123+n}};
+})},'2026-05');
+assert.equal(newer[0].finance.totalAssetsAtCost,123);
+assert.equal(newer[1].finance,null,'Reject financial observations from a different time');
+assert.equal(newer.at(-1).gap,45*60000);
+assert.equal(data.at(-1).finance,null);
+assert.equal(data.at(-1).gap,8*3600000);
+const trend=trace(h.summarize(newer,'water',start,now),start,now);
+assert.equal(trend.match(/M/g).length,2,'A missing half-hour slot interrupts the line');

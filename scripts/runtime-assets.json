@@ -12,7 +12,8 @@
     "./css/supply.css",
     "./css/production-cards.css",
     "./css/inventory.css",
-    "./css/shipyard.css"
+    "./css/shipyard.css",
+    "./css/economics.css"
   ],
   "dashboard": [
     "./js/core/refresh.js",
@@ -80,6 +81,9 @@
     "./js/command/inventory-toolbar.js",
     "./js/command/stock-history.js",
     "./js/command/stock-trends.js",
+    "./js/command/economics.js",
+    "./js/command/assets.js",
+    "./js/command/mining.js",
     "./js/command/overview.js",
     "./js/core/tools-navigation.js",
     "./js/price-check/workspace.js",

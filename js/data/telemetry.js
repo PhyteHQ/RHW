@@ -1,5 +1,6 @@
 function updateBaseTelemetry() {
   const snapshot = telemetrySnapshot();
+  window.RHWV4?.assets?.update(rhwBase, snapshot);
   const freshness = document.getElementById('headerDataAge');
   if (freshness) {
     const time = typeof lastLoaded !== 'undefined' && lastLoaded ? lastLoaded.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';

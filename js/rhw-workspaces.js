@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.5.0
+// RHW WEB APP CONFIGURATION · V4.6.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.5.0';
+const RHW_APP_VERSION = 'V4.6.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -2696,6 +2696,17 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
     try { if (typeof telemetrySnapshot === 'function') return telemetrySnapshot(); } catch {}
     return { available: false, stale: false, fetchedAt: null };
   }
+  // Player-facing field names describe the other side of RHW's trade.
+  function quotePrice(item, basis, allowLegacySale = true) {
+    if (!item || item.missing || item.synthetic) return null;
+    const fields = basis === 'base-buys' ? ['price_to_sell_to_base', 'sell_price', 'price_sell']
+      : ['price_to_buy_from_base', 'buy_price', 'price_buy', ...(allowLegacySale ? ['price'] : [])];
+    for (const key of fields) {
+      const price = unitPrice(item, key);
+      if (price !== null) return price;
+    }
+    return null;
+  }
   function rhwQuote(material) {
     const snapshot = rhwPriceSnapshot();
     if (!snapshot.available) return null;
@@ -2708,13 +2719,8 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
       const saleValue = ['commodity_ship_part_reactor', 'commodity_ship_part_superstructure'].includes(material.id)
         || ['reactor systems', 'superstructure systems'].includes(String(material.name || '').trim().toLowerCase().replace(/\s+/g, ' '));
       const basis = saleValue ? 'base-sells' : 'base-buys';
-      const fields = saleValue ? ['price_to_buy_from_base', 'buy_price', 'price_buy', 'price']
-        : ['price_to_sell_to_base', 'sell_price', 'price_sell'];
-      // Keep the quotation direction strict: no fallback to the opposite side.
-      for (const key of fields) {
-        const price = unitPrice(item, key);
-        if (price !== null) return { price, basis, fetchedAt: snapshot.fetchedAt, stale: snapshot.stale };
-      }
+      const price = quotePrice(item, basis);
+      if (price !== null) return { price, basis, fetchedAt: snapshot.fetchedAt, stale: snapshot.stale };
     } catch {}
     return null;
   }
@@ -2928,7 +2934,7 @@ window.__RHW_RECIPE_CATALOG_GZIP_BASE64__ = (window.__RHW_RECIPE_CATALOG_GZIP_BA
   }
 
   app.operationsCore = { state, loadCatalog, product, recipe, recipesFor, factorFor, authorizedFor, telemetryReady, telemetryQuantity, buildPlan, priceQuote, displayName, materialRows, effectiveOutput, compareRecipes,
-    unitPrice, rhwPriceSnapshot, rhwQuote, importRhwPrices };
+    quotePrice, unitPrice, rhwPriceSnapshot, rhwQuote, importRhwPrices };
 })();
 
 ;
@@ -8431,7 +8437,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         if (key && !stock.has(key)) stock.set(key, { name: displayName({ name }), amount });
       }
       if (!stock.size) throw new Error('Empty stock sample');
-      return { time, stock };
+      // Schema 1 quantities stay readable even if optional finances are unavailable.
+      const finance = sample.finance && sample.finance.pricesAt === sample.at ? sample.finance : null;
+      return { time, stock, finance, gap: sample.intervalMinutes === 30 ? 45 * 60000 : gap };
     });
   }
 
@@ -8471,7 +8479,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
         const version = month === lastMonth ? index.latest : 'closed';
         const cached = monthsCache.get(month);
         if (cached?.version === version) return cached.samples;
-        const url = archive + '/months/' + month + '.json?v=' + encodeURIComponent(version === 'closed' ? index.latest : version);
+        const url = archive + '/months/' + month + '.json?v=' + encodeURIComponent(version);
         const samples = parseMonth(await fetchJsonWithTimeout(url, {}, 10000), month);
         if (month === lastMonth && samples.at(-1)?.time !== latest) throw new Error('Stock history has not finished updating');
         monthsCache.set(month, { version, samples });
@@ -8485,7 +8493,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
 
   function summarize(samples, key, start, end) {
     const points = samples.filter(s => s.time >= start && s.time <= end)
-      .map(s => ({ time: s.time, amount: s.stock.get(key)?.amount ?? null }));
+      .map(s => ({ time: s.time, gap:s.gap, amount: s.stock.get(key)?.amount ?? null }));
     const measured = points.filter(p => p.amount !== null);
     const first = measured[0] || null, last = measured.at(-1) || null;
     return { key, points, measured, first, last, delta: measured.length > 1 ? last.amount - first.amount : null };
@@ -8504,7 +8512,10 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   function mount() {
     panel = document.getElementById('inventoryHistoryPanel');
     if (!panel) return;
-    panel.innerHTML = `<div class="stock-history">
+    panel.innerHTML = `<div class="eco-tabs history-modes" role="group" aria-label="History view">
+      <button type="button" data-archive-view="stock" aria-pressed="true">Inventory</button>
+      <button type="button" data-archive-view="finance" aria-pressed="false">Financial</button></div>
+      <div class="rhw-eco eco-history" data-finance-view hidden></div><div class="stock-history">
       <header class="stock-history-head"><div><h2>Inventory history</h2>
       <p class="stock-history-status" data-history-status role="status">Waiting for the first snapshot.</p></div></header>
       <div class="stock-history-period" role="group" aria-label="History period">
@@ -8537,6 +8548,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       </div>
     </div>`;
     panel.addEventListener('click', event => {
+      const mode=event.target.closest('[data-archive-view]');
+      if(mode) { switchView(mode.dataset.archiveView==='finance'); return; }
       const period = event.target.closest('[data-history-days]');
       if (period && period.dataset.historyDays !== state.period) {
         state.period = period.dataset.historyDays;
@@ -8591,7 +8604,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     status.textContent = state.error
       ? (current ? 'Archive unavailable · ' + asOf : 'Stock history is unavailable. Try refreshing.')
       : (state.pending ? 'Loading stock history…' + (asOf ? ' · ' + asOf : '') :
-        (current ? asOf + (end-current.time>gap ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
+        (current ? asOf + (end-current.time>(current.gap??gap) ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
     panel.querySelector('[data-history-refresh]').disabled = state.pending;
     panel.querySelectorAll('[data-history-days]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.historyDays === state.period)));
     const single = panel.querySelector('.stock-history-results'), all = panel.querySelector('[data-history-cards]');
@@ -8662,8 +8675,36 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     }
   }
 
+  // At year scale draw the extrema of each pixel column, retaining gap boundaries.
+  // Summaries, selection and export always use the full observations.
+  function condensed(points, x, width) {
+    if(points.length < width*3) return points;
+    const out=[];
+    let first,low,high,last,column;
+    function flush(){
+      if(first){
+        const columnPoints=[...new Set([first,low,high,last])].sort((a,b)=>a.time-b.time);
+        // Only the first point may follow a true time gap. Points omitted
+        // inside a continuous column must not disconnect its extrema.
+        columnPoints.forEach((point,i)=>out.push(i?{...point,gap:Infinity}:point));
+      }
+      first=null;
+    }
+    for(const point of points){
+      if(point.amount===null){flush();if(out.at(-1)?.amount!==null)out.push(point);continue;}
+      const next=Math.floor(x(point.time));
+      if(first && (next!==column || point.time-last.time>(point.gap??gap)))flush();
+      if(!first){first=low=high=point;column=next;}
+      if(point.amount<low.amount)low=point;
+      if(point.amount>high.amount)high=point;
+      last=point;
+    }
+    flush();
+    return out;
+  }
+
   function drawChart({canvas, series, start, end, mini}) {
-    if (!panel || panel.hidden || !canvas.isConnected) return;
+    if (!canvas.isConnected || canvas.closest('[hidden]')) return;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (width < 80 || height < 45) return;
     const dpr = Math.min(window.devicePixelRatio || 1,2);
@@ -8675,11 +8716,11 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const has = min!==Infinity;
     if (!has) { min=0; max=1; }
     const padding = Math.max(1,(max-min)*.14);
-    const low=Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
+    const low=min<0?Math.floor(min-padding):Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
     const left=mini?34:44, right=width-12, top=10, bottom=height-(mini?24:31);
     const x=t=>left+(t-start)/Math.max(1,end-start)*(right-left);
     const y=n=>bottom-(n-low)/Math.max(1,high-low)*(bottom-top);
-    const colors=getComputedStyle(panel);
+    const colors=getComputedStyle(canvas);
     ctx.strokeStyle=colors.getPropertyValue('--line');ctx.fillStyle=colors.getPropertyValue('--muted');
     ctx.font=(mini?'10':'12')+'px system-ui, sans-serif';ctx.textBaseline='middle';ctx.textAlign='right';
     for (const n of [low,(low+high)/2,high]) {
@@ -8694,9 +8735,9 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     for (const s of series) {
       ctx.strokeStyle=ctx.fillStyle=s.color||colors.getPropertyValue('--gold');ctx.lineWidth=mini?1.5:2;
       ctx.beginPath();let previous=null;
-      for (const p of s.points) {
+      for (const p of condensed(s.points, x, width)) {
         if(p.amount===null){previous=null;continue;}
-        if(previous&&p.time-previous.time<=gap)ctx.lineTo(x(p.time),y(p.amount));
+        if(previous&&p.time-previous.time<=(p.gap??gap))ctx.lineTo(x(p.time),y(p.amount));
         else ctx.moveTo(x(p.time),y(p.amount));
         previous=p;
       }
@@ -8705,7 +8746,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       for (let i=0;i<s.points.length;i++) {
         const p=s.points[i];if(p.amount===null)continue;
         const before=s.points[i-1], after=s.points[i+1];
-        const connected=(before?.amount!=null&&p.time-before.time<=gap)||(after?.amount!=null&&after.time-p.time<=gap);
+        const connected=(before?.amount!=null&&p.time-before.time<=(p.gap??gap))||(after?.amount!=null&&after.time-p.time<=(after.gap??gap));
         if(s.measured.length>Math.max(32,width/4)&&connected)continue;
         ctx.beginPath();ctx.arc(x(p.time),y(p.amount),mini?2:3,0,2*Math.PI);ctx.fill();
       }
@@ -8730,6 +8771,17 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     }
   }
 
+  function switchView(financial) {
+    const host=panel.querySelector('[data-finance-view]');
+    host.hidden=!financial;
+    panel.querySelector('.stock-history').hidden=financial;
+    panel.querySelectorAll('[data-archive-view]').forEach(button=>{
+      button.setAttribute('aria-pressed',String((button.dataset.archiveView==='finance')===financial));
+    });
+    if(financial) app.assets.history(host);
+    else {render();if(!state.pending && (!state.loadedPeriod || Date.now()-state.checkedAt>60000))refresh();}
+  }
+
   function openWeek(key, samples, checkedAt, error) {
     // Reuse the plotted data immediately, even if the network disappeared.
     state.samples = samples;
@@ -8740,6 +8792,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     state.item = key;
     state.group = 'all';
     state.search = '';
+    switchView(false);
     panel.querySelector('[data-history-group]').value = 'all';
     panel.querySelector('[data-history-search]').value = '';
     app.command.activateInventoryView('history');
@@ -8747,10 +8800,13 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     panel.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap };
+  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap, archive, drawChart, periods };
   app.lifecycle.on('command:ready','stock-history',75,mount);
   app.lifecycle.on('inventory:view','stock-history',75,({view})=>{
     if(view!=='history')return;
+    if (panel.querySelector('.stock-history').hidden) {
+      app.assets.history(panel.querySelector('[data-finance-view]'));return;
+    }
     render();
     if(state.error||state.loadedPeriod!==state.period||Date.now()-state.checkedAt>60000)refresh();
   });
@@ -8783,7 +8839,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       if (point.amount === null) { lastTime = null; continue; }
       const x = 2 + 96 * (point.time - start) / (end - start);
       const y = 13 - 20 * (point.amount - (low + high) / 2) / range;
-      const connected = lastTime !== null && point.time - lastTime <= history.gap;
+      const connected = lastTime !== null && point.time - lastTime <= (point.gap ?? history.gap);
       path += (connected ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2) + (connected ? '' : 'l0 0');
       lastTime = point.time;
     }
@@ -8795,7 +8851,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     const end = updated, start = history.periodStart(end, '7');
     const series = history.summarize(samples, key, start, end);
     const path = trace(series, start, end);
-    const overdue = series.last && end - series.last.time > history.gap;
+    const overdue = series.last && end - series.last.time > (series.last.gap ?? history.gap);
     const direction = overdue || series.delta === null ? 'muted' : series.delta > 0 ? 'up' : series.delta < 0 ? 'down' : 'flat';
     const change = series.delta === null ? 'One observation' :
       'Recorded change ' + (series.delta > 0 ? '+' : '') + app.util.number(series.delta);
@@ -8878,6 +8934,698 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   app.lifecycle.on('inventory:view', 'stock-trends', 95, schedule);
   app.lifecycle.on('command:activated', 'stock-trends', 95, schedule);
   app.stockTrends = { button, trace, receive, schedule };
+})();
+
+;
+
+/* SOURCE: js/command/economics.js */
+/* RHW standard costs. Loaded by the dashboard and the scheduled Node reader.
+   No device preferences, market scenarios or personal time rates enter the books. */
+(function installEconomics() {
+  'use strict';
+  const app = window.RHWV4, core = app.operationsCore;
+  const cfg = DASHBOARD_CONFIG, iff = app.config.operations.defaultAffiliation;
+  const standard = cfg.productionModules.filter(m => !m.planned);
+  const production = new Map(standard.map(m => [keyFromName(m.product), m.recipeId]));
+  const hulls = new Map();
+  for (const hull of cfg.capitalShipyard.hulls) {
+    for (const key of [hull.name, hull.label, hull.productId, hull.apiCode, ...hull.matches]) {
+      hulls.set(normalizedAssetMatch(key), hull);
+    }
+  }
+  hulls.set('bretonia battleship', hulls.get('dunkirk'));
+  hulls.set('bretonia dreadnought', hulls.get('invincible'));
+  const finite = Number.isFinite;
+  const round = n => finite(n) ? Math.round((n + Number.EPSILON) * 100) / 100 : null;
+  const add = (a,b) => finite(a) && finite(b) ? round(a+b) : null;
+  const text = s => typeof s === 'string' ? s.trim() : '';
+  const count = (item, keys) => {
+    for (const k of keys) {
+      const n = core.unitPrice(item,k);
+      if (Number.isSafeInteger(n)) return n;
+    }
+    return null;
+  };
+  function group(key,hull) {
+    if (hull) return 'Shipyard inventory';
+    if (['crew','scientists'].includes(key)) return 'Personnel';
+    if (cfg.roles.export.includes(key)) return 'Export products';
+    if (cfg.roles.maintenance.includes(key) || key === 'hangar provisions') return 'Facility supplies';
+    if (cfg.roles.byproduct.includes(key) || key==='scrap metal') return 'Byproducts';
+    if (cfg.roles.feedstock.includes(key) || ['uranium','military salvage'].includes(key)) return 'Raw materials';
+    if (['gold','wildcat gold','silver','niobium','mox'].includes(key)) return 'Refined materials';
+    if (cfg.roles.procurement.includes(key) || cfg.roles.shipyard.includes(key)) return 'Production components';
+    return 'Other assets';
+  }
+
+  // Price a whole batch independently of today's availability, including build fees.
+  // Only consumed inputs occur in materialRows. Crew and blueprints are prerequisites.
+  function batch(recipeId) {
+    const recipe=core.recipe(recipeId);
+    if (!recipe || !core.authorizedFor(recipe,iff)) return null;
+    const productId=core.effectiveOutput(recipe,iff)?.id;
+    if (!productId) return null;
+    const plan=core.buildPlan({productId,recipeId,quantity:1,affiliationId:iff,
+      recursive:false,useInventory:false,routingPolicy:'first'});
+    const rows=core.materialRows(plan);
+    if (!rows.length || !(plan.actualOutput>0)) return null;
+    return {recipeId,rows,plan,productId,output:plan.actualOutput,fee:plan.recipeFeeTotal};
+  }
+
+  function evaluate(base) {
+    if (!Array.isArray(base?.shop_items)) return null;
+    const records=[], byName=new Map(), byId=new Map(), duplicates=new Set();
+    let invalid=0;
+    for (const item of base.shop_items) {
+      if (item?.synthetic || item?.missing) continue;
+      const name=text(item?.name)||text(item?.item_name)||text(item?.nickname);
+      if (!name) {invalid++;continue;}
+      const hull=itemIdentityCandidates(item).map(id=>hulls.get(id)).find(Boolean);
+      const key=hull ? hull.productId : keyFromName(name);
+      const id=text(item.nickname).toLowerCase();
+      const qty=count(item,['quantity','amount','stock']);
+      const min=count(item,['min_stock','min']);
+      const buy=core.quotePrice(item,'base-buys');
+      // The legacy single asking price is valid only on records with no
+      // directional sale field. Never mask a missing current quote.
+      const legacy=!['price_to_buy_from_base','buy_price','price_buy'].some(k=>Object.hasOwn(item,k));
+      const sale=item.base_sells===false ? null : core.quotePrice(item,'base-sells',legacy);
+      const record={name,id,key,qty,min,buy,sale,group:group(key,hull),
+        recipe:hull?.recipeId || production.get(key) || null,
+        label:hull?.label || name, hull:!!hull, duplicate:false};
+      const previous=byName.get(key)||(id && byId.get(id));
+      if (previous) {
+        if (previous.qty!==qty || previous.buy!==buy || previous.sale!==sale || previous.min!==min) {
+          previous.duplicate=true;
+          previous.qty=previous.buy=previous.sale=null;
+          duplicates.add(previous.key);
+        }
+        continue;
+      }
+      records.push(record);
+      byName.set(key,record);
+      if (id) byId.set(id,record);
+    }
+    const memo=new Map();
+    function costOf(name,id='',chain=[]) {
+      const item=(id && byId.get(id)) || byName.get(hulls.get(normalizedAssetMatch(name))?.productId || keyFromName(name));
+      const key=item?.key || keyFromName(name);
+      const recipeId=item?.recipe || production.get(key);
+      const missing=()=>({unit:null,missing:[name],materials:[]});
+      if (chain.includes(key) || item?.duplicate) return missing();
+      if (memo.has(key)) return memo.get(key);
+      let result;
+      if (!recipeId) {
+        result=finite(item?.buy)?{unit:item.buy,missing:[],materials:[]}:missing();
+      } else {
+        const b=batch(recipeId);
+        if (!b || (item?.hull && b.productId!==key)) return missing();
+        const materialPrices={}, gaps=new Set();
+        const materials=b.rows.map(row=>{
+          const input=costOf(row.name,row.id,[...chain,key]);
+          for(const gap of input.missing) gaps.add(gap);
+          materialPrices[row.id]=input.unit;
+          return {...row,unit:input.unit,detail:input};
+        });
+        const quote=core.priceQuote(b.rows,{materialPrices},b.plan);
+        result={unit:quote.unitCost,missing:[...gaps],materials,output:b.output,fee:b.fee,recipeId};
+      }
+      memo.set(key,result);
+      return result;
+    }
+    const rows=[], basis=[];
+    for (const record of records) {
+      const {qty,sale,min,buy,recipe,name,id}=record;
+      const person=record.group==='Personnel';
+      const detail=costOf(record.hull?record.key:name,id);
+      const unit=detail.unit;
+      const fallback=!person && sale===null && finite(unit);
+      const saleUnit=person?null:(sale??unit);
+      const held=finite(qty)&&finite(min)?Math.min(qty,min):null;
+      // Preserve quotes for consumed inputs even when their remaining stock is zero.
+      basis.push([name,id,buy,person?null:sale,unit,recipe,min]);
+      if(qty===0) continue;
+      rows.push({...record,person,held,free:held===null?null:qty-held,detail,unit,saleUnit,fallback,
+        cost:finite(qty)&&finite(unit)?qty*unit:null,
+        value:finite(qty)&&finite(saleUnit)?qty*saleUnit:null});
+    }
+    const goods=rows.filter(r=>!r.person), staff=rows.filter(r=>r.person);
+    const sum=(list,field)=>round(list.reduce((n,r)=>n+(r[field]??0),0));
+    const knownCost=sum(goods,'cost'),knownSale=sum(goods,'value');
+    const badCost=goods.filter(r=>!finite(r.cost)), badSale=goods.filter(r=>!finite(r.value));
+    const noManifest=records.length===0;
+    const inventoryAtCost=badCost.length||invalid||noManifest?null:knownCost;
+    const inventoryAtSaleValue=badSale.length||invalid||noManifest?null:knownSale;
+    const baseCredits=['money','credits','base_money'].map(k=>core.unitPrice(base,k)).find(finite)??null;
+    const paired=goods.filter(r=>finite(r.cost)&&finite(r.value));
+    const comparable=paired.length?round(paired.reduce((n,r)=>n+r.value-r.cost,0)):null;
+    const bothStaff=['crew','scientists'].every(k=>byName.has(k));
+    const summary={baseCredits,inventoryAtCost,inventoryAtSaleValue,
+      totalAssetsAtCost:add(baseCredits,inventoryAtCost),totalAssetsAtSaleValue:add(baseCredits,inventoryAtSaleValue),
+      potentialAddedValue:finite(inventoryAtCost)&&finite(inventoryAtSaleValue)?round(inventoryAtSaleValue-inventoryAtCost):null,
+      recruitment:bothStaff && staff.every(r=>finite(r.cost))?sum(staff,'cost'):null,
+      knownCost:goods.length===badCost.length&&badCost.length?null:knownCost,
+      knownSale:goods.length===badSale.length&&badSale.length?null:knownSale,
+      positions:goods.length,missingCost:badCost.length,missingSale:badSale.length,
+      fallback:goods.filter(r=>r.fallback).length,unidentified:invalid,conflicts:duplicates.size};
+    if (noManifest || (!goods.length&&invalid)) summary.knownCost=summary.knownSale=null;
+    return {rows,summary,comparable,paired:paired.length,costOf,byName,
+      basis:{policy:'rhw-4.6-standard-v1',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
+  }
+  const planMinutes=seconds=>Number.isSafeInteger(seconds)&&seconds>0?Math.ceil(seconds/300)*5:null;
+  app.economics={evaluate,batch,planMinutes,round};
+})();
+
+
+;
+
+/* SOURCE: js/command/assets.js */
+/* Asset overview and historical money series. Archived amounts are never repriced. */
+(function installAssets(){
+  'use strict';
+  const app=window.RHWV4, model=app.economics, hist=app.stockHistory;
+  const esc=escapeHTML, valid=Number.isFinite;
+  const fmt=n=>valid(n)?n.toLocaleString('de-DE',{maximumFractionDigits:2}):'—';
+  const cash=n=>valid(n)?(n<0?'−':'')+'$'+fmt(Math.abs(n)):'—';
+  const compact=n=>!valid(n)?'—':Math.abs(n)<1e6?cash(n):'$'+fmt(n/(n>=1e9?1e9:1e6))+(n>=1e9?'B':'M');
+  const stamp=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const metrics={totalAssetsAtCost:'Total Assets at Cost',totalAssetsAtSaleValue:'Total Assets at Sale Value',
+    baseCredits:'Base Credits',inventoryAtCost:'Inventory at Cost',inventoryAtSaleValue:'Inventory at Sale Value',
+    potentialAddedValue:'Potential Added Value'};
+  const line=(name,value)=>`<div class="eco-line"><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`;
+  const amount=(s,side)=>{
+    const full=s[side==='cost'?'inventoryAtCost':'inventoryAtSaleValue'];
+    const known=s[side==='cost'?'knownCost':'knownSale'];
+    return {value:full??known,partial:!valid(full)};
+  };
+  const display=(s,side,short=false)=>{
+    const {value,partial}=amount(s,side);
+    return (valid(value)&&partial?'≥ ':'')+(short?compact(value):cash(value));
+  };
+  let report=null,source=null,asOf=null,lastStatus='',sheet,selected='assets';
+  function update(base,snapshot){
+    const ready=base && snapshot?.available && coreReady();
+    if (source!==base || asOf!==snapshot?.fetchedAt || (!!report)!==!!ready) {
+      source=base;asOf=snapshot?.fetchedAt;report=ready?model.evaluate(base):null;
+      lastStatus='';
+    }
+    const key=[asOf,snapshot?.stale,!!report].join('/');
+    if(lastStatus===key)return;
+    lastStatus=key;
+    for(const button of document.querySelectorAll('.asset-stat')){
+      const side=button.dataset.asset,s=report?.summary;
+      const price=s?display(s,side,true):'—';
+      const flags=[];
+      if(snapshot?.stale)flags.push('Cached');
+      if(s&&amount(s,side).partial)flags.push('Partial');
+      if(s&&side==='sale'&&s.fallback)flags.push('Cost fallback');
+      button.querySelector('strong').textContent=price;
+      button.dataset.quality=flags.length?'notice':'ok';
+      button.title=[button.querySelector('small').textContent,s?display(s,side):'Waiting for data',...flags,'Open Asset Overview'].join(' · ');
+      button.setAttribute('aria-label',button.title);
+      button.querySelector('small').dataset.note=flags.length?' •':'';
+    }
+    if(sheet?.open&&selected!=='history')panel(true);
+    app.mining?.refresh();
+  }
+  function coreReady(){return !!app.operationsCore.state.catalog;}
+  function sync(){update(rhwBase,telemetrySnapshot());}
+  function totals(s){
+    const comparable=report.paired<s.positions || s.unidentified || !valid(s.potentialAddedValue);
+    const rest=s.positions-report.paired;
+    const total=key=>valid(s[key])?cash(s[key]):'Incomplete';
+    return `<div class="eco-callout">
+      <small>Base Credits · Liquid funds</small><strong>${cash(s.baseCredits)}</strong>
+      <p>${esc(stamp(asOf))} · ${telemetrySnapshot().stale?'Cached data · refresh required':'RHW stock and quotes'}</p></div>
+      <div class="eco-duo">${['cost','sale'].map((side,i)=>`<div class="eco-value ${side}">
+        <small>Inventory at ${i?'Sale Value':'Cost'}</small><strong>${display(s,side)}</strong>
+        <p>${s.positions-(i?s.missingSale:s.missingCost)} of ${s.positions} lines priced${i?' · '+s.fallback+' at cost':''}</p>
+        <small>Total Assets at ${i?'Sale Value':'Cost'}</small><strong>${total(i?'totalAssetsAtSaleValue':'totalAssetsAtCost')}</strong>
+      </div>`).join('')}</div>
+      ${line(comparable?'Potential Added Value · comparable lines only':'Potential Added Value',
+        cash(comparable?report.comparable:s.potentialAddedValue))}
+      <p>Sale value less cost on the same stock. Includes reserves. This is potential value before sale, expenses and demand.</p>
+      ${rest||s.unidentified||s.conflicts?`<p class="eco-warn">Partial valuation · ${rest} unmatched lines · ${s.unidentified} unidentified · ${s.conflicts} conflicts. ≥ shows the known subtotal. See Breakdown.</p>`:''}
+      ${s.fallback?`<p class="eco-note">Cost fallback · ${s.fallback===1?"One item uses its cost because RHW has no sale quote.":s.fallback+" items use their costs because RHW has no sale quotes."}</p>`:''}
+      ${line('Recruitment · separate',cash(s.recruitment))}
+      <p>Crew and Scientists are outside both asset totals. Open Breakdown for recruitment values.</p>
+      <details><summary>How these figures work</summary><p>Total assets add Base Credits to the corresponding inventory value. BMM standard costs use today’s RHW buy quotes, including ore intake, and batch fees. They estimate replacement cost. Historical purchase lots and their origin are unavailable.</p>
+      <p>The station model uses the active production catalog, Advanced smelting, Basic MOX and delivered Food Rations while Hydro Bay is planned. The first recipe alternative sets the standard. Materials are priced recursively, with no discount for stock or byproducts. Personal time, local calculator prices and simulated cargo are excluded.</p>
+      <p>Available for sale excludes the reported minimum reserve. Missing limits remain unknown. A dash means no verified value. A gold dot in the header flags cached data, incomplete pricing or a cost fallback.</p></details>`;
+  }
+  function tree(d) {
+    if(!d.materials.length)return '';
+    return `<details class="eco-recipe"><summary>${esc(d.recipeId.replaceAll('_',' '))} · ${fmt(d.output)} per batch</summary>
+      ${d.materials.map(r=>line(fmt(r.required)+' × '+r.name,valid(r.unit)?cash(r.unit*r.required):'Unknown')+tree(r.detail)).join('')}
+      ${line('Batch fees',cash(d.fee))}${line('Cost per unit',cash(d.unit))}</details>`;
+  }
+  function breakdown(){
+    const groups=new Map();
+    for(const row of report.rows){
+      if(!groups.has(row.group))groups.set(row.group,[]);
+      groups.get(row.group).push(row);
+    }
+    const subtotal=(list,field)=>{
+      const priced=list.filter(r=>valid(r[field]));
+      return priced.length?(priced.length<list.length?'≥ ':'')+cash(priced.reduce((n,r)=>n+r[field],0)):'—';
+    };
+    return `<p>${telemetrySnapshot().stale?'Cached · ':''}${esc(stamp(asOf))} · All held stock, including reserves. ≥ marks a subtotal. Open a line to inspect its basis.</p>
+      <div class="eco-ledger"><div class="eco-cols"><span>Group / item</span><span>Cost</span><span>Sale value</span></div>
+      ${Array.from(groups).sort(([a],[b])=>a==='Personnel'?1:b==='Personnel'?-1:a.localeCompare(b)).map(([group,list])=>{
+        const staff=group==='Personnel';
+        return `<details data-account="${esc(group)}"><summary class="eco-cols"><span>${staff?'Recruitment':esc(group)} <small>${list.length}</small></span><b>${subtotal(list,'cost')}</b><b>${staff?'Separate':subtotal(list,'value')}</b></summary>
+        ${list.map(r=>`<details data-account="${esc(r.key)}"><summary class="eco-cols"><span>${esc(r.label)}<small>${fmt(r.qty)} held${r.fallback?' · Cost fallback':''}</small></span><b>${cash(r.cost)}</b><b>${cash(r.value)}</b></summary>
+          <div class="eco-entry">${r.person?line('Recruitment per person',cash(r.unit)):line('Reserved / free to sell',fmt(r.held)+' / '+fmt(r.free))+
+          line(r.recipe?'Manufacturing cost per unit':'RHW buy price per unit',cash(r.unit))+line(r.fallback?'Cost fallback per unit':'RHW sale price per unit',cash(r.saleUnit))}
+          ${r.duplicate?'<p class="eco-warn">Conflicting stock records</p>':''}
+          ${r.detail.missing.length?'<p class="eco-warn">Missing basis · '+esc(r.detail.missing.join(', '))+'</p>':''}
+          ${tree(r.detail)}</div></details>`).join('')}</details>`;
+      }).join('')}</div>`;
+  }
+
+  // The dialog and Stock History mount the same viewer and share the month's cache.
+  const views=new WeakMap();
+  function history(host) {
+    if(views.has(host)){views.get(host)();return;}
+    let period='7',metricsShown=['totalAssetsAtCost'],samples=[],until=0,pending=false,sequence=0;
+    const labels=Object.entries(metrics).map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
+    host.innerHTML=`<div class="eco-bar"><h3>Financial history</h3><button data-reload type="button">Refresh</button></div>
+      <div class="eco-filters"><label>Metric<select data-key>${labels}</select></label>
+      <label>Period<select data-range>${hist.periods.map(([k,n])=>`<option value="${k}" ${k===period?'selected':''}>${n}</option>`).join('')}</select></label></div>
+      <label>Compare with<select data-compare><option value="">One series</option>${labels}</select></label>
+      <p data-result role="status"></p><div data-plot hidden><canvas role="img"></canvas>
+      <input type="range" min="0" step="1" aria-label="Select an observation">
+      <div data-readout></div><div data-audit></div></div>`;
+    const find=key=>host.querySelector(key),canvas=find('canvas'), scrub=find('input');
+    const result=find('[data-result]'),plot=find('[data-plot]');
+    let job=null;
+    const redraw=()=>{if(job&&canvas.isConnected)hist.drawChart(job);};
+    new ResizeObserver(redraw).observe(canvas);
+    function inspect(){
+      const point=samples[Number(scrub.value)];if(!point)return;
+      scrub.setAttribute('aria-valuetext',stamp(point.time));
+      const f=point.finance;
+      find('[data-readout]').innerHTML=`<p>${esc(stamp(point.time))} · ${f?'RHW standard costs':'No financial data recorded'}</p>`+
+        metricsShown.map((key,i)=>`<div class="eco-trace trace-${i}">${line(metrics[key],cash(f?.[key]))}</div>`).join('')+
+        (f?`<p>${fmt(f.positions)} stock lines · ${fmt(f.fallback)} cost fallbacks · ${fmt(f.missingCost)} missing costs · ${fmt(f.missingSale)} missing sale values</p>`:'');
+      const target=find('[data-audit]');
+      target.replaceChildren();
+      if(f && (!valid(f.inventoryAtCost)||!valid(f.inventoryAtSaleValue))){
+        find('[data-readout]').insertAdjacentHTML('beforeend',line('Known cost subtotal',cash(f.knownCost))+line('Known sale subtotal',cash(f.knownSale)));
+      }
+      if(!Number.isSafeInteger(f?.basisIndex)||f.basisIndex<0)return;
+      const button=document.createElement('button');button.type='button';button.textContent='Recorded prices & basis';
+      target.append(button);
+      button.onclick=async()=>{
+        button.disabled=true;
+        const month=new Date(point.time).toISOString().slice(0,7);
+        try{
+          const file=await fetchJsonWithTimeout(hist.archive+'/months/'+month+'-bases.json?v='+f.basisIndex,{},10000);
+          const base=file?.bases?.[f.basisIndex];
+          if(file.schema!==1||file.month!==month||!Array.isArray(base?.prices))throw Error();
+          if(!button.isConnected)return;
+          target.innerHTML=`<p>${esc(base.policy)} · ${esc(stamp(point.time))} · RHW buy / cost / sell per unit</p>`+
+            base.prices.map(([name,,buy,sale,cost,recipe])=>line(name+(recipe?' · recipe':''),[buy,cost,sale].map(cash).join(' / '))).join('');
+        }catch{button.disabled=false;button.textContent='Price basis unavailable · retry';}
+      };
+    }
+    function plotHistory(){
+      if(pending)return;
+      metricsShown=[...new Set([find('[data-key]').value,find('[data-compare]').value].filter(Boolean))];
+      const series=metricsShown.map((key,i)=>{
+        const points=samples.map(p=>({time:p.time,gap:p.gap,amount:valid(p.finance?.[key])?p.finance[key]:null}));
+        return {name:metrics[key],color:i?'#85bbec':'#e9c58a',points,measured:points.filter(p=>p.amount!==null)};
+      });
+      const recorded=samples.filter(p=>p.finance);
+      plot.hidden=!recorded.length;
+      job=null;
+      if(!recorded.length){result.textContent='No financial data recorded in this period. Earlier stock quantities are preserved.';return;}
+      const latest=samples.at(-1),overdue=Date.now()-latest.time>latest.gap;
+      result.textContent=(overdue?'Overdue · ':'')+stamp(latest.time)+' · '+series[0].measured.length+' of '+samples.length+' observations priced. Missing or partial totals leave gaps.';
+      const start=Math.min(recorded[0].time,until-3600000);
+      canvas.setAttribute('aria-label',series.map(s=>s.name).join(' and ')+' in credits');
+      job={canvas,series,start,end:until};redraw();
+      scrub.min=samples.indexOf(recorded[0]);scrub.max=samples.length-1;scrub.value=samples.length-1;scrub.disabled=recorded.length<2;
+      inspect();
+    }
+    async function fetchHistory(){
+      const ticket=++sequence;
+      pending=true;plot.hidden=true;job=null;result.textContent='Loading observed values…';
+      const now=Date.now();
+      try{
+        const data=await hist.loadArchive(now,period);
+        if(ticket!==sequence)return;
+        until=now;
+        const from=hist.periodStart(now,period);
+        samples=data.filter(p=>p.time>=from&&p.time<=now);
+        pending=false;plotHistory();
+      }catch{if(ticket===sequence){pending=false;samples=[];result.textContent='Financial archive unavailable. Try Refresh.';}}
+    }
+    find('[data-reload]').onclick=fetchHistory;
+    find('[data-range]').onchange=e=>{period=e.target.value;fetchHistory();};
+    find('[data-key]').onchange=find('[data-compare]').onchange=plotHistory;
+    scrub.oninput=inspect;
+    views.set(host,()=>{if(!pending&&Date.now()-until>60000)fetchHistory();else redraw();});
+    fetchHistory();
+  }
+  function panel(keep=false){
+    const main=sheet.querySelector('[data-body]'), chart=sheet.querySelector('[data-time]');
+    for(const b of sheet.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',String(b.dataset.page===selected));
+    main.hidden=selected==='history';chart.hidden=!main.hidden;
+    if(main.hidden){history(chart);return;}
+    const expanded=keep?new Set([...main.querySelectorAll('[data-account][open]')].map(e=>e.dataset.account)):new Set();
+    main.innerHTML=report?(selected==='assets'?totals(report.summary):breakdown()):'<p>Waiting for RHW stock and the recipe catalog. History remains available.</p>';
+    for(const el of main.querySelectorAll('[data-account]'))el.open=expanded.has(el.dataset.account);
+  }
+  function open(){
+    sync();
+    if(!sheet){
+      sheet=document.createElement('dialog');
+      sheet.id='assetOverview';sheet.className='rhw-eco';sheet.setAttribute('aria-labelledby','assetTitle');
+      sheet.innerHTML=`<div class="eco-bar"><h2 id="assetTitle">Asset Overview</h2><button type="button" aria-label="Close asset overview" data-close>Close ×</button></div>
+        <div class="eco-tabs"><button data-page="assets">Assets</button><button data-page="breakdown">Breakdown</button><button data-page="history">History</button></div>
+        <div data-body></div><div data-time class="eco-history" hidden></div>`;
+      document.body.append(sheet);
+      sheet.querySelector('[data-close]').onclick=()=>sheet.close();
+      sheet.onclick=e=>{const b=e.target.closest('[data-page]');if(b){selected=b.dataset.page;panel();}if(e.target===sheet){const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)sheet.close();}};
+    }
+    selected='assets';panel();sheet.showModal();sheet.scrollTop=0;
+  }
+  document.querySelectorAll('.asset-stat').forEach(button=>button.addEventListener('click',open));
+  app.assets={update,history,open,current:()=>report};
+  app.lifecycle.on('catalog:loaded','asset-valuation',88,sync);
+  app.onUiUpdate(sync);
+})();
+
+;
+
+/* SOURCE: js/command/mining.js */
+/* Archer runs are a local comparison scenario. Never mutate the station ledger. */
+(function installArcher(){
+  'use strict';
+  const app=window.RHWV4, model=app.economics, esc=escapeHTML, finite=Number.isFinite;
+  const storeKey='rhw-webapp-v4:archer-runs';
+  const metals=['Gold','Niobium'], modes=['advanced','basic','bulk','direct'];
+  const defaults={Gold:20,Niobium:30};
+  const source={Gold:'Thames Outpost',Niobium:'Sandur Base',MOX:'Thames Outpost','Industrial Materials':'Kensington Shipping Platform'};
+  const plans=new Map(),override=new Map();
+  let active='Gold',rate=750000,mox='buy',box,log,loading,attempt=0;
+  let notes=app.store.get(storeKey,{});
+  const validRun=r=>Number.isSafeInteger(r?.seconds)&&r.seconds>0&&r.seconds<86400&&Number.isSafeInteger(r.qty)&&r.qty>0&&r.qty<=1e7&&finite(r.fee)&&r.fee>=0;
+  notes=Object.fromEntries(metals.map(k=>[k,Array.isArray(notes?.[k])?notes[k].filter(validRun):[]]));
+  const sum=(arr,key)=>arr.reduce((s,r)=>s+key(r),0);
+  const number=v=>finite(v)?v.toLocaleString('de-DE',{maximumFractionDigits:2}):'—';
+  const money=n=>finite(n)?(n<0?'−':'')+'$'+number(Math.abs(n)):'—';
+  const line=(l,r)=>`<div class="eco-line"><span>${esc(l)}</span><strong>${esc(r)}</strong></div>`;
+  const field=(id,name,value,placeholder='')=>`<label>${esc(name)}<input data-sim="${esc(id)}" inputmode="decimal" autocomplete="off" value="${value??''}" placeholder="${esc(placeholder)}"></label>`;
+  const select=(id,name,value,options)=>`<label>${name}<select data-option="${id}">${options.map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`;
+  const priceCache=()=>app.pricecheck?.state.marketCache;
+  function refreshMarket(){
+    const at=Date.parse(priceCache()?.fetchedAt);
+    if(!app.pricecheck?.publishedMarket || loading || Date.now()-attempt<60000 || Date.now()-at<3600000 || navigator.onLine===false)return;
+    attempt=Date.now();
+    loading=app.pricecheck.publishedMarket().finally(()=>{loading=null;paint();});
+  }
+  function npc(name){
+    return priceCache()?.routes?.find(r=>r.commodity===name && r.source===source[name])?.livePrice??null;
+  }
+  function material(name) {
+    if(override.has(name))return override.get(name);
+    if(name==='MOX' && mox!=='buy'){
+      const b=model.batch('recipe_mox_fuel_'+mox);
+      return b?unit(b,material):null;
+    }
+    const report=app.assets.current();
+    return npc(name)??report?.byName.get(keyFromName(name))?.buy??null;
+  }
+  function unit(batch,price) {
+    const materialPrices=Object.fromEntries(batch.rows.map(r=>[r.id,price(r.name)]));
+    return app.operationsCore.priceQuote(batch.rows,{materialPrices},batch.plan).unitCost;
+  }
+  function applyRuns(name){
+    const runs=notes[name];
+    const a=plans.get(name);
+    Object.assign(a,runs.length?{qty:sum(runs,r=>r.qty),minutes:sum(runs,r=>model.planMinutes(r.seconds)),fee:sum(runs,r=>r.fee),status:'Planned'}:
+      {qty:2400,minutes:defaults[name],fee:0,status:'Estimated'});
+  }
+  function reset(){
+    for(const name of metals){
+      plans.set(name,{mode:'advanced',qty:2400,minutes:defaults[name],fee:0,delivery:'pickup',buy:null,bqty:5000,bmin:null,bfee:0,aux:0,auxMin:0,payout:null});
+      applyRuns(name);
+    }
+    rate=750000;mox='buy';override.clear();
+  }
+  reset();
+  function measure(name){
+    const a=plans.get(name),raw=a.mode!=='direct';
+    const id='recipe_'+name.toLowerCase()+'_'+a.mode;
+    const b=raw?model.batch(id):null, ore=name+' Ore';
+    const need=raw?b?.rows.find(r=>r.name===ore)?.required:1, output=raw?b?.output:1;
+    const ok=finite(need)&&need>0&&finite(output)&&a.qty>0;
+    const seconds=raw?app.production.cycleSeconds(id):0;
+    const inputs=(b?.rows||[]).filter(r=>r.name!==ore);
+    const cycles=ok?Math.floor(a.qty/need):null;
+    const delivered=finite(cycles)?cycles*output:null;
+    const left=ok?a.qty-cycles*need:null;
+    function direct(price) {
+      if(!ok||!finite(price))return null;
+      if(!raw)return price;
+      const base=unit(b,n=>n===ore?price:material(n));
+      return finite(base)&&finite(a.aux)?base+a.aux/output:null;
+    }
+    const cash=direct(finite(a.fee)?a.fee/a.qty:null);
+    const factor=ok&&finite(rate)?rate/60*need/(a.qty*output):null;
+    const auxTime=raw?(finite(a.auxMin)&&finite(rate)&&ok?a.auxMin*rate/60/output:null):0;
+    const time=finite(factor)&&a.minutes>0&&finite(auxTime)?factor*a.minutes+auxTime:null;
+    const total=finite(cash)&&finite(time)?cash+time:null;
+    const pickup=a.delivery==='pickup';
+    const buy=a.invalidBuy?null:a.buy??(pickup?npc(name):null);
+    const logistics=pickup?(a.bqty>0&&[a.bmin,a.bfee,rate].every(finite)?(a.bmin*rate/60+a.bfee)/a.bqty:null):0;
+    const allIn=finite(buy)&&finite(logistics)?buy+logistics:null;
+    const quote=allIn??buy;
+    const diff=finite(total)&&finite(quote)?quote-total:null;
+    const limit=finite(diff)&&factor>0?a.minutes+diff/factor:null;
+    const pay=a.invalidPayout?null:direct(a.payout??app.assets.current()?.byName.get(keyFromName(raw?ore:name))?.buy);
+    return {a,raw,b,need,output,ore,inputs,seconds,cycles,delivered,left,cash,factor,time,total,buy,allIn,quote,diff,limit,pay};
+  }
+  function exports(name,m){
+    const rows= DASHBOARD_CONFIG.productionModules.filter(r=>r.group==='exports').map(r=>[r,model.batch(r.recipeId)]);
+    return rows.filter(([,b])=>b?.rows.some(r=>r.name===name)).map(([r,b])=>{
+      const n=b.rows.find(i=>i.name===name).required;
+      const possible=finite(m.delivered)?Math.floor(m.delivered/n)*b.output:null;
+      const quote=unit(b,i=>i===name?m.total:material(i));
+      const extra=override.has('extra_'+r.product)?override.get('extra_'+r.product):0;
+      const cost=finite(quote)&&finite(extra)?quote+extra:null;
+      const sale=override.has('sale_'+r.product)?override.get('sale_'+r.product):app.assets.current()?.byName.get(keyFromName(r.product))?.sale;
+      const margin=finite(cost)&&finite(sale)?sale-cost:null;
+      return {product:r.product,possible,cost,sale,margin,extra,b,n};
+    });
+  }
+  function controls(){
+    const a=plans.get(active), m=measure(active);
+    const opened=[...box.querySelectorAll('details[open]')].map(e=>e.dataset.detail);
+    const products=exports(active,m);
+    const inputs=new Set([...m.inputs,...products.flatMap(r=>r.b.rows)].map(r=>r.name));
+    inputs.delete(active);
+    if(inputs.has('MOX')&&mox!=='buy'){
+      inputs.delete('MOX');inputs.add('Toxic Waste');if(mox==='advanced')inputs.add('Uranium');
+    }
+    const detail=(key,title,html)=>`<details data-detail="${key}" ${opened.includes(key)?'open':''}><summary>${title}</summary>${html}</details>`;
+    box.querySelector('[data-settings]').innerHTML=
+      detail('trip','Run & smelter',`<div class="eco-fields">
+        ${select('mode','Processing',a.mode,modes.map(k=>[k,k==='direct'?'Metal · no smelter':k[0].toUpperCase()+k.slice(1)+' smelter']))}
+        ${field('qty',m.raw?'Ore delivered':'Metal delivered',a.qty)}
+        ${field('minutes','Total planned minutes',a.minutes)}
+        ${field('fee','Flight costs · $',a.fee)}
+        ${field('rate','Personal time · $/h',rate)}
+        ${field('payout','RHW payout per unit · $',a.payout,'RHW buy quote')}
+        </div><p>Time covers the full round trip, including mining. Use 0 per hour for cash costs only. Personal time is excluded from station assets.</p>
+        <div data-run-math></div>`)+
+      detail('cost','Costs & purchase',`<div data-cost-math></div><div class="eco-fields">
+        ${select('delivery','Alternative',a.delivery,[['pickup','NPC pickup'],['delivered','Delivered to RHW']])}
+        ${field('buy','Metal price · $/unit',a.buy,a.delivery==='pickup'?source[active]:'Delivered price')}
+        ${a.delivery==='pickup'?field('bmin','Pickup round trip · min',a.bmin,'Unknown')+field('bqty','Metal per pickup',a.bqty)+field('bfee','Pickup costs · $',a.bfee):''}
+        </div><p data-bound></p>`)+
+      detail('exports','Export costs & margins',products.map((p,i)=>`<h4>${esc(p.product)}</h4><div data-margin="${i}"></div><div class="eco-fields">
+        ${field('sale_'+p.product,'Net sale · $/unit',override.get('sale_'+p.product),'RHW sale quote')}
+        ${field('extra_'+p.product,'Other costs · $/unit',p.extra)}</div>`).join('')+'<p>Contribution assumes a sale, before general overhead. No inventory changes.</p>')+
+      detail('materials','Input prices & freight',`<p>Blank uses Price Check at the listed station or the RHW buy quote if unavailable. Enter a price including delivery or add freight separately. Changes are local to this scenario.</p>
+        <div class="eco-fields">
+        ${select('mox','MOX source',mox,[['buy','Purchase'],['basic','Basic · waste'],['advanced','Advanced · uranium']])}
+        ${m.raw?field('aux','Freight · $ per batch',a.aux)+field('auxMin','Freight · min per batch',a.auxMin):''}
+        ${[...inputs].map(n=>field('input_'+n,n+' · $',override.get(n),'Unknown')).join('')}</div>
+        <div data-input-prices></div>`);
+  }
+  function paint(){
+    if(!box)return;
+    const find=key=>box.querySelector('['+key+']');
+    const m=measure(active),a=m.a;
+    for(const name of metals){
+      const entry=measure(name);
+      const b=box.querySelector('[data-metal="'+name+'"]');
+      b.setAttribute('aria-pressed',String(name===active));
+      b.querySelector('small').textContent=(entry.a.status==='Planned'?notes[name].length+(notes[name].length===1?' run':' runs'):entry.a.status)+' · '+number(entry.a.minutes)+' min';
+      find('data-'+name.toLowerCase()).textContent=name+' '+money(entry.total);
+    }
+    const fetched=Date.parse(priceCache()?.fetchedAt);
+    find('data-basis').textContent='Archer · '+(rate===0?'cash per unit':'cost per unit incl. time')+
+      (finite(fetched)?(Date.now()-fetched>5400000?' · stale quotes':''):' · provisional');
+    if(!box.open||!find('data-run-math'))return;
+    const validDiff=finite(m.diff)&&m.cycles>0;
+    const label=a.delivery==='delivered'?'Delivered offer':finite(m.allIn)?'Purchase incl. flight':a.buy===null?source[active]+' · pickup':'Custom · pickup';
+    const verdict=!validDiff?(!finite(m.total)?'Check input prices and load.':!m.cycles?'No full batch yet.':'Enter a metal purchase price.'):
+      finite(m.allIn)?Math.abs(m.diff)<.005?'Equal cost at RHW.':(m.diff>0?'Mining':'Buying')+' saves '+money(Math.abs(m.diff))+' per unit at RHW.':
+      m.diff>.005?'Mining is '+money(m.diff)+' below the pickup price before travel.':'Enter the pickup time to compare delivered costs.';
+    const products=exports(active,m);
+    const yields=products.map(p=>number(p.possible)+' '+({ 'Reactor Systems':'Reactors','Superstructure Systems':'Supers','Multi-Mode Focusing Chamber':'Chambers'}[p.product]||p.product)).join(' or ');
+    find('data-result-cards').innerHTML=`<div class="eco-value cost"><small>Cost per unit · ${active}</small>
+      ${line(rate===0?'Mining · cash only':'Mining incl. time',money(m.total))}${line(label,money(m.quote))}<p>${esc(verdict)}</p></div>
+      <div class="eco-value sale"><small>${number(a.qty)} ${m.raw?'ore':'metal'} delivered</small>
+      ${line(active+' output',number(m.delivered))}${line('Smelter time',finite(m.cycles)&&finite(m.seconds)?'~'+number(Math.round(m.seconds*m.cycles/60))+' min':'Unknown')}
+      <p>${finite(m.delivered)&&m.delivered>0?'Up to '+esc(yields)+' with other inputs available.':'Check your load and recipe.'}</p></div>`;
+    find('data-quote-date').textContent=(finite(fetched)?(Date.now()-fetched>5400000?'Stale NPC prices · ':'NPC prices · ')+new Date(fetched).toLocaleString('en-GB'):'NPC prices unavailable')+
+      ' · '+(telemetrySnapshot().stale?'Cached RHW quotes':'Local scenario')+' · '+money(rate)+'/h';
+    find('data-run-math').innerHTML=(m.raw?line('Batches / ore left',number(m.cycles)+' / '+number(m.left))+
+      (finite(m.left)?line('More ore for next batch',number(m.need-m.left))+line('Next equal load incl. rest',number(Math.floor((a.qty+m.left)/m.need)*m.output)+' '+active):'')+
+      m.inputs.map(r=>line(r.name+' per batch',number(r.required))).join(''):'')+
+      line('Station cost per unit incl. payout',money(m.pay))+
+      line('Five extra minutes per load',finite(m.factor)?money(5*m.factor)+' / unit':'—');
+    find('data-cost-math').innerHTML=line('Cash cost per unit',money(m.cash))+line('Time per unit',money(m.time))+line('Purchase incl. delivery',money(m.allIn));
+    find('data-bound').textContent=finite(m.limit)&&m.limit>=0?'Break-even at '+number(m.limit)+' mining minutes for this load vs '+(finite(m.allIn)?'delivered price.':'pickup price alone.'):'Use the same delivered unit for a fair comparison.';
+    products.forEach((p,i)=>{
+      const seconds=app.production.cycleSeconds(p.b.recipeId);
+      find('data-margin="'+i+'"').innerHTML=line('Unit cost',money(p.cost))+line('Net sale',money(p.sale))+line('Contribution',money(p.margin))+
+        line('Margin',finite(p.margin)&&p.sale>0?number(100*p.margin/p.sale)+'%':'—')+
+        line('Per production hour',finite(p.margin)&&seconds>0?money(p.margin*p.b.output*3600/seconds):'—');
+    });
+    let prices='';
+    for(const input of box.querySelectorAll('[data-sim^="input_"]')){
+      const n=input.dataset.sim.slice(6),v=material(n);
+      const src=override.has(n)?'Manual':finite(npc(n))?source[n]:'RHW buys';
+      prices+=line(n+' · '+src,money(v));
+      input.placeholder=money(v);
+    }
+    find('data-input-prices').innerHTML=prices+(mox!=='buy'?line('MOX produced · unit',money(material('MOX'))):'');
+    find('data-measure').hidden=!m.raw;
+  }
+
+  function decimal(value){
+    const s=value.trim().replace(',','.');
+    if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)||Number(s)>1e12)return null;
+    return Number(s);
+  }
+  function changeField(e){
+    const input=e.target,k=input.dataset.sim;
+    if(!k)return;
+    const a=plans.get(active), optional=/^(input_|sale_|buy$|payout$)/.test(k);
+    let value=decimal(input.value);
+    if((k==='qty'||k==='bqty')&&(!Number.isSafeInteger(value)||value<1))value=null;
+    if(k==='minutes' && value===0)value=null;
+    const bad=value===null&&(!optional||input.value.trim()!=='');
+    input.setAttribute('aria-invalid',String(bad));
+    if(k==='rate')rate=value;
+    else if(/^(input_|sale_|extra_)/.test(k)){
+      const key=k.replace(/^input_/,'');
+      if(value===null&&!bad)override.delete(key);else override.set(key,value);
+    }else{
+      a[k]=value;
+      if(k==='buy')a.invalidBuy=bad;
+      if(k==='payout')a.invalidPayout=bad;
+      if(['qty','minutes','fee'].includes(k))a.status='Scenario';
+    }
+    paint();
+  }
+  function choose(e){
+    const k=e.target.dataset.option,v=e.target.value,a=plans.get(active);
+    if(!k)return;
+    if(k==='mox'){mox=v;override.delete('MOX');}
+    if(k==='delivery'){a.delivery=v;a.buy=null;a.invalidBuy=false;}
+    if(k==='mode'){
+      a.invalidPayout=false;
+      if(v==='direct'){
+        a.previous={qty:a.qty,fee:a.fee,minutes:a.minutes,status:a.status};
+        Object.assign(a,{qty:null,minutes:null,fee:0,status:'Direct',payout:null});
+      }else if(a.mode==='direct'){Object.assign(a,a.previous,{payout:null});}
+      a.mode=v;
+    }
+    controls();paint();
+    box.querySelector('[data-option="'+k+'"]').focus({preventScroll:true});
+  }
+  function journal(){
+    if(!log){
+      log=document.createElement('dialog');log.className='rhw-eco';log.id='archerLog';
+      log.setAttribute('aria-labelledby','runTitle');document.body.append(log);
+    }
+    log.innerHTML=`<div class="eco-bar"><h2 id="runTitle">Archer · ${active}</h2><button type="button" data-close>Close ×</button></div>
+      <form><p>Time from RHW departure to ore delivery. Each run rounds up to the next five minutes for planning. Runs are combined, including leftover ore. Saved on this device only.</p>
+      <div class="eco-fields">
+      <label>Minutes<input name="minutes" inputmode="numeric" placeholder="24" required></label>
+      <label>Seconds<input name="seconds" inputmode="numeric" value="0"></label>
+      <label>Ore delivered<input name="ore" inputmode="numeric" value="2400" required></label>
+      <label>Flight costs · $<input name="fee" inputmode="decimal" value="0" required></label>
+      </div><div class="eco-bar"><strong data-preview></strong><button class="eco-primary">Save run</button></div>
+      <p class="eco-warn" role="status"></p><div data-log></div></form>`;
+    const form=log.querySelector('form'),fields=form.elements;
+    const status=form.querySelector('[role=status]'),list=form.querySelector('[data-log]');
+    function read(){
+      const match=fields.minutes.value.trim().match(/^(\d{1,4})(?::([0-5]?\d))?$/);
+      if(match?.[2]){fields.seconds.value=match[2];fields.minutes.value=match[1];}
+      const sec=fields.seconds.value.trim()||'0';
+      const seconds=match&&/^[0-5]?\d$/.test(sec)?Number(match[1])*60+Number(sec):null;
+      const run={seconds,qty:decimal(fields.ore.value),fee:decimal(fields.fee.value)};
+      const valid=validRun(run);
+      form.querySelector('[data-preview]').textContent=valid?'Plan · '+model.planMinutes(seconds)+' min':'Enter a valid run';
+      return valid?run:null;
+    }
+    function draw(){
+      list.innerHTML=notes[active].map((r,i)=>`<div class="eco-bar"><span>${Math.floor(r.seconds/60)}:${String(r.seconds%60).padStart(2,'0')} → ${model.planMinutes(r.seconds)} min · ${number(r.qty)} ore · ${money(r.fee)}</span>
+        <button type="button" data-remove="${i}" aria-label="Remove run ${i+1}">Remove</button></div>`).join('');
+      read();
+    }
+    function save(runs){
+      const next={...notes,[active]:runs};
+      if(!app.store.set(storeKey,next)){status.textContent='Device storage unavailable. Run log unchanged.';return false;}
+      notes=next;applyRuns(active);draw();controls();paint();return true;
+    }
+    form.oninput=read;
+    form.onsubmit=e=>{
+      e.preventDefault();const run=read();
+      if(!run){status.textContent='Check time, whole ore quantity and flight costs.';return;}
+      if(save([...notes[active],run]))log.close();
+    };
+    list.onclick=e=>{
+      if(e.target.matches('[data-remove]'))save(notes[active].filter((_,i)=>i!==Number(e.target.dataset.remove)));
+    };
+    log.querySelector('[data-close]').onclick=()=>log.close();
+    draw();log.showModal();fields.minutes.focus();
+  }
+  function mount(group){
+    if(!group)return;
+    if(!box){
+      box=document.createElement('details');box.id='rhwMining';box.className='rhw-eco';
+      box.innerHTML=`<summary><span>Mining economics <small data-basis>Archer · cost per unit incl. time</small></span><b data-gold></b><b data-niobium></b></summary>
+        <div class="eco-tabs">${metals.map(name=>`<button type="button" data-metal="${name}">${name}<small></small></button>`).join('')}</div>
+        <div data-result-cards class="eco-duo" aria-live="polite"></div>
+        <div class="eco-bar"><button type="button" data-measure>Log Archer run</button><button type="button" data-reset>Reset scenario</button></div>
+        <p data-quote-date></p><div data-settings></div>`;
+      box.addEventListener('toggle',()=>{if(box.open){controls();paint();refreshMarket();}});
+      box.addEventListener('click',e=>{
+        const target=e.target.closest('button');
+        if(!target)return;
+        if(target.dataset.metal)active=target.dataset.metal;
+        else if(target.hasAttribute('data-reset'))reset();
+        else if(target.hasAttribute('data-measure'))return journal();
+        else return;
+        controls();paint();
+      });
+      box.addEventListener('input',changeField);
+      box.addEventListener('change',choose);
+    }
+    group.append(box);
+    if(box.open&&!box.querySelector('[data-run-math]'))controls();
+    paint();
+  }
+  app.mining={mount,measure,refresh:paint};
 })();
 
 ;
@@ -10215,6 +10963,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   }
 
   app.pricecheck = {
+    publishedMarket: restorePublishedMarket,
     get routes() { return marketRoutes(); },
     get rows() { return bestRows(); },
     state,
