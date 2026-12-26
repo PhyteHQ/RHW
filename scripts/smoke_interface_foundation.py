@@ -345,6 +345,11 @@ def main():
               const ships=sheet.querySelector('[data-account="Shipyard inventory"]');
               ships.open=true;
               const hulls=ships.querySelectorAll('[data-account]').length===3&&fits();
+              const fuel=sheet.querySelector('[data-account="mox"]');
+              fuel.closest('[data-account="Refined materials"]').open=true;
+              fuel.open=true;
+              const intake=fuel.innerText.includes('RHW buy price per unit')&&fuel.innerText.includes('$100')
+                &&!fuel.querySelector('.eco-recipe')&&fits();
               sheet.querySelector('[data-page="history"]').click();
               const chart=sheet.querySelector('[data-readout]');
               for(let i=0;i<60&&!chart.textContent;i++)await new Promise(r=>setTimeout(r,25));
@@ -353,7 +358,7 @@ def main():
               const gold=app.mining.measure('Gold'),niobium=app.mining.measure('Niobium');
               const archon=gold.delivered===4000&&gold.left===275&&gold.a.minutes===20&&niobium.a.minutes===30
                 &&niobium.total>gold.total&&gold.allIn===null;
-              return {priced,largeBalance,overview,hulls,frozen,archon};
+              return {priced,largeBalance,overview,hulls,intake,frozen,archon};
             })()""")
             assert all(assets.values()), (width, assets)
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)

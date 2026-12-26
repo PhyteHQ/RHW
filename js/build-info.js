@@ -1,6 +1,6 @@
 /* GENERATED content revision; do not edit. */
 globalThis.RHW_BUILD = Object.freeze({
-  revision: 'sha256-fa025886b0767f35262f',
+  revision: 'sha256-3736cd0a250bad2a8eb5',
   repository: 'PhyteHQ/RHW',
   branch: 'main'
 });

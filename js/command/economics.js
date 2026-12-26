@@ -4,7 +4,8 @@
   'use strict';
   const app = window.RHWV4, core = app.operationsCore;
   const cfg = DASHBOARD_CONFIG, iff = app.config.operations.defaultAffiliation;
-  const standard = cfg.productionModules.filter(m => !m.planned);
+  // MOX uses the station's buy quote at every depth. Its recipes remain available for planning.
+  const standard = cfg.productionModules.filter(m => !m.planned && keyFromName(m.product)!=='mox');
   const production = new Map(standard.map(m => [keyFromName(m.product), m.recipeId]));
   const hulls = new Map();
   for (const hull of cfg.capitalShipyard.hulls) {
@@ -181,7 +182,7 @@
       fallback:goods.filter(r=>r.fallback).length,unidentified:invalid,conflicts:duplicates.size};
     if (noManifest || (!goods.length&&invalid)) summary.knownCost=summary.knownSale=null;
     return {rows,summary,comparable,paired:paired.length,costOf,byName,
-      basis:{policy:'rhw-4.6-standard-v1',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
+      basis:{policy:'rhw-4.6-standard-v2',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
   }
   const planMinutes=seconds=>Number.isSafeInteger(seconds)&&seconds>0?Math.ceil(seconds/300)*5:null;
   app.economics={evaluate,recordedRows,batch,planMinutes,round};
