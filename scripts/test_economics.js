@@ -21,6 +21,12 @@ const load=require('./value_stock.js');
   assert.equal(evaluate([good('Water',1,1,1),good('Water',2,1,1)]).summary.inventoryAtCost,null);
   assert.equal(evaluate([good('Water',1,2,null),good('Other',1,null,5)]).summary.potentialAddedValue,null);
   assert.equal(evaluate([good('Food Rations',12,4,null)]).summary.inventoryAtCost,48);
+  // A full Archon load sold to RHW exchanges credits for ore at the intake quote.
+  for(const [name,price,payout] of [['Gold Ore',200,480000],['Niobium Ore',250,600000]]){
+    const delivered=evaluate([good(name,2400,price,price+10)],2000000-payout);
+    assert.equal(delivered.summary.inventoryAtCost,payout);
+    assert.equal(delivered.summary.totalAssetsAtCost,2000000);
+  }
   const items=['Industrial Materials','Gold Ore','Niobium Ore','Toxic Waste','Hull Panels','Ablative Armor Plating',
     'Super Alloy','Energy Field Equipment','Avionics Systems','Interior Systems','Propulsion Systems','Exotic Systems'].map(n=>good(n,0,1,null));
   const mox=1000/333,metal=(425+85+170*mox)/800;
@@ -62,6 +68,6 @@ const load=require('./value_stock.js');
     const b=e.batch('recipe_'+id+'_advanced');
     assert.equal(b.output,800);assert.equal(b.rows.find(r=>r.name.endsWith(' Ore')).required,425);
   }
-  console.log('Economics · BMM unit costs, hulls, reserves, missing data, recruitment, Archer rounding passed.');
+  console.log('Economics · BMM unit costs, hulls, reserves, missing data, recruitment, Archon rounding passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 

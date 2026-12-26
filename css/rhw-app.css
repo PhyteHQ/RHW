@@ -8606,7 +8606,7 @@ body:has(.yard-sheet[open]) { overflow:hidden; }
 
 
 /* SOURCE: css/economics.css */
-/* RHW valuation, financial archive and the local Archer scenario. */
+/* RHW valuation, financial archive and the local Archon scenario. */
 html.rhw-workbench .base-telemetry-bar .asset-stat {
   background:linear-gradient(180deg,#19344a55,#19344a14);color:#abcef3;
   min-width:0;min-height:44px;padding:3px 4px;box-shadow:none;
@@ -8648,7 +8648,7 @@ dialog.rhw-eco,.eco-history[data-finance-view],#rhwMining {
 }
 dialog.rhw-eco { margin:auto;width:min(760px,94vw);max-width:100%;max-height:91dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 22px 110px #000b; }
 dialog.rhw-eco::backdrop { background:#030b15cb;backdrop-filter:blur(4px); }
-dialog#archerLog { width:min(520px,96vw); }
+dialog#archonLog { width:min(520px,96vw); }
 .rhw-eco .eco-bar { display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:10px 0; }
 dialog.rhw-eco>.eco-bar { position:sticky;top:0;z-index:3;background:#15273d;margin:0 calc(-1 * var(--pad));padding:10px var(--pad);border-bottom:1px solid var(--line); }
 .rhw-eco :is(h2,h3) { color:var(--text);font:500 25px/1.1 var(--font-title);letter-spacing:.03em;text-transform:uppercase;margin:0; }

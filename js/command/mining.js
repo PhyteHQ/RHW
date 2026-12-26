@@ -1,7 +1,9 @@
-/* Archer runs are a local comparison scenario. Never mutate the station ledger. */
-(function installArcher(){
+/* Archon runs are a local comparison scenario. Never mutate the station ledger. */
+(function installArchon(){
   'use strict';
   const app=window.RHWV4, model=app.economics, esc=escapeHTML, finite=Number.isFinite;
+  const miner=DASHBOARD_CONFIG.capitalShipyard.hulls.find(hull=>hull.key==='archon');
+  // Keep the original on-device key so previous runs remain readable after the rename.
   const storeKey='rhw-webapp-v4:archer-runs';
   const metals=['Gold','Niobium'], modes=['advanced','basic','bulk','direct'];
   const defaults={Gold:20,Niobium:30};
@@ -146,7 +148,7 @@
       find('data-'+name.toLowerCase()).textContent=name+' '+money(entry.total);
     }
     const fetched=Date.parse(priceCache()?.fetchedAt);
-    find('data-basis').textContent='Archer · '+(rate===0?'cash per unit':'cost per unit incl. time')+
+    find('data-basis').textContent=miner.label+' · '+(rate===0?'cash per unit':'cost per unit incl. time')+
       (finite(fetched)?(Date.now()-fetched>5400000?' · stale quotes':''):' · provisional');
     if(!box.open||!find('data-run-math'))return;
     const validDiff=finite(m.diff)&&m.cycles>0;
@@ -231,11 +233,11 @@
   }
   function journal(){
     if(!log){
-      log=document.createElement('dialog');log.className='rhw-eco';log.id='archerLog';
+      log=document.createElement('dialog');log.className='rhw-eco';log.id='archonLog';
       log.setAttribute('aria-labelledby','runTitle');document.body.append(log);
     }
-    log.innerHTML=`<div class="eco-bar"><h2 id="runTitle">Archer · ${active}</h2><button type="button" data-close>Close ×</button></div>
-      <form><p>Time from RHW departure to ore delivery. Each run rounds up to the next five minutes for planning. Runs are combined, including leftover ore. Saved on this device only.</p>
+    log.innerHTML=`<div class="eco-bar"><h2 id="runTitle">${esc(miner.label)} · ${active}</h2><button type="button" data-close>Close ×</button></div>
+      <form><p>${esc(miner.name)} · Time from RHW departure to ore delivery. Each run rounds up to the next five minutes for planning. Runs are combined, including leftover ore. Saved on this device only.</p>
       <div class="eco-fields">
       <label>Minutes<input name="minutes" inputmode="numeric" placeholder="24" required></label>
       <label>Seconds<input name="seconds" inputmode="numeric" value="0"></label>
@@ -281,10 +283,10 @@
     if(!group)return;
     if(!box){
       box=document.createElement('details');box.id='rhwMining';box.className='rhw-eco';
-      box.innerHTML=`<summary><span>Mining economics <small data-basis>Archer · cost per unit incl. time</small></span><b data-gold></b><b data-niobium></b></summary>
+      box.innerHTML=`<summary><span>Mining economics <small data-basis>${esc(miner.label)} · cost per unit incl. time</small></span><b data-gold></b><b data-niobium></b></summary>
         <div class="eco-tabs">${metals.map(name=>`<button type="button" data-metal="${name}">${name}<small></small></button>`).join('')}</div>
         <div data-result-cards class="eco-duo" aria-live="polite"></div>
-        <div class="eco-bar"><button type="button" data-measure>Log Archer run</button><button type="button" data-reset>Reset scenario</button></div>
+        <div class="eco-bar"><button type="button" data-measure>Log ${esc(miner.label)} run</button><button type="button" data-reset>Reset scenario</button></div>
         <p data-quote-date></p><div data-settings></div>`;
       box.addEventListener('toggle',()=>{if(box.open){controls();paint();refreshMarket();}});
       box.addEventListener('click',e=>{
