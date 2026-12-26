@@ -1,6 +1,8 @@
-# Resolution Heavy Works Web App - V4.6.1
+# Resolution Heavy Works Web App - V4.6.2
 
 ## What changed in 4.6
+
+- **4.6.2** labels the last recorded inventory values with an archive timestamp when neither live telemetry nor a verified local inventory is available. The read-only ledger uses that observation’s own prices and never supplies stock, quotes or balances to operational tools. Live or verified local inventory takes precedence.
 
 - **4.6.1** keeps large Base Credits balances readable on phones and narrow desktops. Financial history identifies quantity-only snapshots and shows when the first valuation was recorded.
 

@@ -21,19 +21,32 @@
     return (valid(value)&&partial?'≥ ':'')+(short?compact(value):cash(value));
   };
   let report=null,source=null,asOf=null,lastStatus='',sheet,selected='assets';
+  // Keep the last published observation outside current(). It is display-only.
+  let saved=null,archived=null;
+  function observe(point){
+    if(!point?.finance || point.time>Date.now() || point.time<=(saved?.time??0))return;
+    if(!Number.isSafeInteger(point.finance.positions)||point.finance.positions<0)return;
+    saved=point;
+    if(!report)sync();
+  }
   function update(base,snapshot){
     const ready=base && snapshot?.available && coreReady();
     if (source!==base || asOf!==snapshot?.fetchedAt || (!!report)!==!!ready) {
       source=base;asOf=snapshot?.fetchedAt;report=ready?model.evaluate(base):null;
       lastStatus='';
     }
-    const key=[asOf,snapshot?.stale,!!report].join('/');
+    archived=!snapshot?.available&&!report?saved:null;
+    const key=[asOf,snapshot?.stale,!!report,archived?.time].join('/');
     if(lastStatus===key)return;
     lastStatus=key;
     for(const button of document.querySelectorAll('.asset-stat')){
-      const side=button.dataset.asset,s=report?.summary;
+      const side=button.dataset.asset,s=report?.summary??archived?.finance;
       const price=s?display(s,side,true):'—';
       const flags=[];
+      if(archived){
+        flags.push('Archive · '+stamp(archived.time));
+        button.dataset.archive='Archive · '+new Date(archived.time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      }else delete button.dataset.archive;
       if(snapshot?.stale)flags.push('Cached');
       if(s&&amount(s,side).partial)flags.push('Partial');
       if(s&&side==='sale'&&s.fallback)flags.push('Cost fallback');
@@ -49,12 +62,13 @@
   function coreReady(){return !!app.operationsCore.state.catalog;}
   function sync(){update(rhwBase,telemetrySnapshot());}
   function totals(s){
-    const comparable=report.paired<s.positions || s.unidentified || !valid(s.potentialAddedValue);
-    const rest=s.positions-report.paired;
+    const comparable=report&&(report.paired<s.positions || s.unidentified || !valid(s.potentialAddedValue));
+    const rest=report?s.positions-report.paired:Math.max(s.missingCost,s.missingSale);
     const total=key=>valid(s[key])?cash(s[key]):'Incomplete';
     return `<div class="eco-callout">
-      <small>Base Credits · Liquid funds</small><strong>${cash(s.baseCredits)}</strong>
-      <p>${esc(stamp(asOf))} · ${telemetrySnapshot().stale?'Cached data · refresh required':'RHW stock and quotes'}</p></div>
+      ${archived?'<p class="eco-note">Archive · '+esc(stamp(archived.time))+' · '+(Date.now()-archived.time>archived.gap?'Overdue · ':'')+'Live inventory unavailable. Planning still requires verified stock.</p>':''}
+      <small>Base Credits · ${archived?'Recorded balance':'Liquid funds'}</small><strong>${cash(s.baseCredits)}</strong>
+      <p>${archived?'Recorded RHW stock and quotes':esc(stamp(asOf))+' · '+(telemetrySnapshot().stale?'Cached data · refresh required':'RHW stock and quotes')}</p></div>
       <div class="eco-duo">${['cost','sale'].map((side,i)=>`<div class="eco-value ${side}">
         <small>Inventory at ${i?'Sale Value':'Cost'}</small><strong>${display(s,side)}</strong>
         <p>${s.positions-(i?s.missingSale:s.missingCost)} of ${s.positions} lines priced${i?' · '+s.fallback+' at cost':''}</p>
@@ -63,11 +77,11 @@
       ${line(comparable?'Potential Added Value · comparable lines only':'Potential Added Value',
         cash(comparable?report.comparable:s.potentialAddedValue))}
       <p>Sale value less cost on the same stock. Includes reserves. This is potential value before sale, expenses and demand.</p>
-      ${rest||s.unidentified||s.conflicts?`<p class="eco-warn">Partial valuation · ${rest} unmatched lines · ${s.unidentified} unidentified · ${s.conflicts} conflicts. ≥ shows the known subtotal. See Breakdown.</p>`:''}
+      ${rest||s.unidentified||s.conflicts?`<p class="eco-warn">Partial valuation · ${archived?'Missing prices or quantities':rest+' unmatched lines'} · ${s.unidentified} unidentified · ${s.conflicts} conflicts. ≥ shows the known subtotal. See Breakdown.</p>`:''}
       ${s.fallback?`<p class="eco-note">Cost fallback · ${s.fallback===1?"One item uses its cost because RHW has no sale quote.":s.fallback+" items use their costs because RHW has no sale quotes."}</p>`:''}
       ${line('Recruitment · separate',cash(s.recruitment))}
       <p>Crew and Scientists are outside both asset totals. Open Breakdown for recruitment values.</p>
-      <details><summary>How these figures work</summary><p>Total assets add Base Credits to the corresponding inventory value. BMM standard costs use today’s RHW buy quotes, including ore intake, and batch fees. They estimate replacement cost. Historical purchase lots and their origin are unavailable.</p>
+      <details><summary>How these figures work</summary><p>Total assets add Base Credits to the corresponding inventory value. BMM standard costs use RHW buy quotes at the time of observation, including ore intake, and batch fees. They estimate replacement cost. Historical purchase lots and their origin are unavailable.</p>
       <p>The station model uses the active production catalog, Advanced smelting, Basic MOX and delivered Food Rations while Hydro Bay is planned. The first recipe alternative sets the standard. Materials are priced recursively, with no discount for stock or byproducts. Personal time, local calculator prices and simulated cargo are excluded.</p>
       <p>Available for sale excludes the reported minimum reserve. Missing limits remain unknown. A dash means no verified value. A gold dot in the header flags cached data, incomplete pricing or a cost fallback.</p></details>`;
   }
@@ -77,9 +91,9 @@
       ${d.materials.map(r=>line(fmt(r.required)+' × '+r.name,valid(r.unit)?cash(r.unit*r.required):'Unknown')+tree(r.detail)).join('')}
       ${line('Batch fees',cash(d.fee))}${line('Cost per unit',cash(d.unit))}</details>`;
   }
-  function breakdown(){
+  function breakdown(rows,recordedAt){
     const groups=new Map();
-    for(const row of report.rows){
+    for(const row of rows){
       if(!groups.has(row.group))groups.set(row.group,[]);
       groups.get(row.group).push(row);
     }
@@ -87,7 +101,7 @@
       const priced=list.filter(r=>valid(r[field]));
       return priced.length?(priced.length<list.length?'≥ ':'')+cash(priced.reduce((n,r)=>n+r[field],0)):'—';
     };
-    return `<p>${telemetrySnapshot().stale?'Cached · ':''}${esc(stamp(asOf))} · All held stock, including reserves. ≥ marks a subtotal. Open a line to inspect its basis.</p>
+    return `<p>${recordedAt?'Archive · ':telemetrySnapshot().stale?'Cached · ':''}${esc(stamp(recordedAt||asOf))} · All held stock, including reserves. ≥ marks a subtotal. Open a line to inspect its basis.</p>
       <div class="eco-ledger"><div class="eco-cols"><span>Group / item</span><span>Cost</span><span>Sale value</span></div>
       ${Array.from(groups).sort(([a],[b])=>a==='Personnel'?1:b==='Personnel'?-1:a.localeCompare(b)).map(([group,list])=>{
         const staff=group==='Personnel';
@@ -99,6 +113,28 @@
           ${r.detail.missing.length?'<p class="eco-warn">Missing basis · '+esc(r.detail.missing.join(', '))+'</p>':''}
           ${tree(r.detail)}</div></details>`).join('')}</details>`;
       }).join('')}</div>`;
+  }
+
+  async function recordedBasis(point){
+    const month=new Date(point.time).toISOString().slice(0,7),i=point.finance.basisIndex;
+    if(!Number.isSafeInteger(i)||i<0)throw Error('No price basis');
+    const file=await fetchJsonWithTimeout(hist.archive+'/months/'+month+'-bases.json?v='+i,{},10000);
+    const base=file?.bases?.[i];
+    if(file?.schema!==1||file.month!==month||!Array.isArray(base?.prices))throw Error('Price basis unavailable');
+    return base;
+  }
+  async function recordedBreakdown(main,point){
+    const node=document.createElement('div');
+    main.replaceChildren(node);
+    node.textContent='Loading recorded prices…';
+    try{
+      const base=await recordedBasis(point);
+      if(!node.isConnected||point!==archived)return;
+      node.innerHTML=breakdown(model.recordedRows(point,base),point.time);
+    }catch{
+      node.innerHTML='<p class="eco-warn">Archived line items unavailable. The recorded totals remain in Assets.</p><button type="button">Retry</button>';
+      node.querySelector('button').onclick=()=>recordedBreakdown(main,point);
+    }
   }
 
   // The dialog and Stock History mount the same viewer and share the month's cache.
@@ -136,11 +172,8 @@
       target.append(button);
       button.onclick=async()=>{
         button.disabled=true;
-        const month=new Date(point.time).toISOString().slice(0,7);
         try{
-          const file=await fetchJsonWithTimeout(hist.archive+'/months/'+month+'-bases.json?v='+f.basisIndex,{},10000);
-          const base=file?.bases?.[f.basisIndex];
-          if(file.schema!==1||file.month!==month||!Array.isArray(base?.prices))throw Error();
+          const base=await recordedBasis(point);
           if(!button.isConnected)return;
           target.innerHTML=`<p>${esc(base.policy)} · ${esc(stamp(point.time))} · RHW buy / cost / sell per unit</p>`+
             base.prices.map(([name,,buy,sale,cost,recipe])=>line(name+(recipe?' · recipe':''),[buy,cost,sale].map(cash).join(' / '))).join('');
@@ -196,7 +229,9 @@
     main.hidden=selected==='history';chart.hidden=!main.hidden;
     if(main.hidden){history(chart);return;}
     const expanded=keep?new Set([...main.querySelectorAll('[data-account][open]')].map(e=>e.dataset.account)):new Set();
-    main.innerHTML=report?(selected==='assets'?totals(report.summary):breakdown()):'<p>Waiting for RHW stock and the recipe catalog. History remains available.</p>';
+    if(archived && selected==='breakdown'){void recordedBreakdown(main,archived);return;}
+    const summary=report?.summary??archived?.finance;
+    main.innerHTML=summary?(selected==='assets'?totals(summary):breakdown(report.rows)):'<p>Waiting for RHW stock and the recipe catalog. History remains available.</p>';
     for(const el of main.querySelectorAll('[data-account]'))el.open=expanded.has(el.dataset.account);
   }
   function open(){
@@ -214,7 +249,7 @@
     selected='assets';panel();sheet.showModal();sheet.scrollTop=0;
   }
   document.querySelectorAll('.asset-stat').forEach(button=>button.addEventListener('click',open));
-  app.assets={update,history,open,current:()=>report};
+  app.assets={update,observe,history,open,current:()=>report};
   app.lifecycle.on('catalog:loaded','asset-valuation',88,sync);
   app.onUiUpdate(sync);
 })();

@@ -54,7 +54,7 @@
     if (app.state.activeWorkspace !== 'command' || app.state.commandNode !== 'inventory' ||
         document.hidden || !['status','manifest'].includes(view)) return;
     const area = document.getElementById(view === 'status' ? 'inventoryStatusPanel' : 'inventoryManifestPanel');
-    if (!area || area.hidden || area.classList.contains('is-quick')) return;
+    if (!area || area.hidden || (area.classList.contains('is-quick') && hasVerifiedTelemetry())) return;
     const nodes = area.querySelectorAll('button[data-trend]');
     if (!nodes.length) return;
     const now = Date.now();

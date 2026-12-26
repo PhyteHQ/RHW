@@ -119,6 +119,7 @@
     }
     const samples = files.flat().filter(sample => sample.time <= latest);
     if (samples.at(-1)?.time !== latest) throw new Error('Stock history has not finished updating');
+    app.assets?.observe(samples.at(-1));
     return samples;
   }
 
