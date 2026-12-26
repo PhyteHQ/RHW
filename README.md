@@ -1,6 +1,8 @@
-# Resolution Heavy Works Web App - V4.6.0
+# Resolution Heavy Works Web App - V4.6.1
 
 ## What changed in 4.6
+
+- **4.6.1** keeps large Base Credits balances readable on phones and narrow desktops. Financial history identifies quantity-only snapshots and shows when the first valuation was recorded.
 
 - **Overview → Inventory at Cost / Inventory at Sale Value** opens the asset ledger. Total assets add Base Credits to the corresponding stock value. Breakdown includes minimum reserves, available quantities, units, nested BMM batches and recruitment costs. Crew and Scientists stay outside both totals. A gold marker flags a fallback, stale data or incomplete prices. ≥ marks a known subtotal. Sale value represents potential proceeds on quoted lines, with an explicit cost fallback elsewhere.
 - **Standard costs** use RHW intake quotes and the Calculator’s BMM catalog at observation time. Ships and active intermediate products use their material costs and recipe fees recursively. Only quantities still on hand count as inventory. The first recipe alternative, Advanced refining and Basic MOX set a reproducible basis. Planned Hydro production is excluded until commissioned. These are replacement estimates, since the station feed has no lot-level invoices. Missing prices keep affected totals unknown.

@@ -346,7 +346,8 @@
     for (const s of series) for (const p of s.measured) { min=Math.min(min,p.amount); max=Math.max(max,p.amount); }
     const has = min!==Infinity;
     if (!has) { min=0; max=1; }
-    const padding = Math.max(1,(max-min)*.14);
+    // A flat series still needs distinguishable axis labels.
+    const padding = Math.max(1,(max-min)*.14,min===max?Math.abs(min)*.02:0);
     const low=min<0?Math.floor(min-padding):Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
     const left=mini?34:44, right=width-12, top=10, bottom=height-(mini?24:31);
     const x=t=>left+(t-start)/Math.max(1,end-start)*(right-left);
