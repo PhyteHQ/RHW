@@ -2,7 +2,7 @@ name: RHW Stock History
 
 on:
   schedule:
-    - cron: '09 */6 * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -35,17 +35,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          collector="$RUNNER_TEMP/rhw-capture-stock-history.py"
-          cp scripts/capture_stock_history.py "$collector"
+          archive="$RUNNER_TEMP/rhw-history"
           if git ls-remote --exit-code origin refs/heads/stock-history; then
-            git fetch --no-tags origin refs/heads/stock-history
-            git switch --detach FETCH_HEAD
+            git fetch --depth=1 --no-tags origin refs/heads/stock-history
+            git worktree add --detach "$archive" FETCH_HEAD
           else
             status=$?
             if [[ "$status" != 2 ]]; then exit "$status"; fi
-            git switch --orphan stock-history
+            git worktree add --orphan -b stock-history "$archive"
           fi
-          python3 "$collector" --directory .
+          python3 scripts/capture_stock_history.py --directory "$archive"
+          cd "$archive"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- index.json months/

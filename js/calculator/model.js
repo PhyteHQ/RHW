@@ -51,6 +51,17 @@
     try { if (typeof telemetrySnapshot === 'function') return telemetrySnapshot(); } catch {}
     return { available: false, stale: false, fetchedAt: null };
   }
+  // Player-facing field names describe the other side of RHW's trade.
+  function quotePrice(item, basis, allowLegacySale = true) {
+    if (!item || item.missing || item.synthetic) return null;
+    const fields = basis === 'base-buys' ? ['price_to_sell_to_base', 'sell_price', 'price_sell']
+      : ['price_to_buy_from_base', 'buy_price', 'price_buy', ...(allowLegacySale ? ['price'] : [])];
+    for (const key of fields) {
+      const price = unitPrice(item, key);
+      if (price !== null) return price;
+    }
+    return null;
+  }
   function rhwQuote(material) {
     const snapshot = rhwPriceSnapshot();
     if (!snapshot.available) return null;
@@ -63,13 +74,8 @@
       const saleValue = ['commodity_ship_part_reactor', 'commodity_ship_part_superstructure'].includes(material.id)
         || ['reactor systems', 'superstructure systems'].includes(String(material.name || '').trim().toLowerCase().replace(/\s+/g, ' '));
       const basis = saleValue ? 'base-sells' : 'base-buys';
-      const fields = saleValue ? ['price_to_buy_from_base', 'buy_price', 'price_buy', 'price']
-        : ['price_to_sell_to_base', 'sell_price', 'price_sell'];
-      // Keep the quotation direction strict: no fallback to the opposite side.
-      for (const key of fields) {
-        const price = unitPrice(item, key);
-        if (price !== null) return { price, basis, fetchedAt: snapshot.fetchedAt, stale: snapshot.stale };
-      }
+      const price = quotePrice(item, basis);
+      if (price !== null) return { price, basis, fetchedAt: snapshot.fetchedAt, stale: snapshot.stale };
     } catch {}
     return null;
   }
@@ -283,5 +289,5 @@
   }
 
   app.operationsCore = { state, loadCatalog, product, recipe, recipesFor, factorFor, authorizedFor, telemetryReady, telemetryQuantity, buildPlan, priceQuote, displayName, materialRows, effectiveOutput, compareRecipes,
-    unitPrice, rhwPriceSnapshot, rhwQuote, importRhwPrices };
+    quotePrice, unitPrice, rhwPriceSnapshot, rhwQuote, importRhwPrices };
 })();

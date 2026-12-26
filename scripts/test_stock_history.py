@@ -2,15 +2,17 @@
 """Verify that the collector writes only observed RHW counts."""
 
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from capture_stock_history import append_sample, extract_stock, main, market_snapshot
+from capture_stock_history import append_sample, extract_stock, main, market_snapshot, stock_due, market_due, value_snapshot
 
 
 class StockHistoryTest(unittest.TestCase):
+    @patch.dict(os.environ, {'GITHUB_REF': 'refs/heads/main'})
     def test_scoped_market_and_collection_failure(self):
         at = '2026-12-05T20:10:00Z'
         shop = [
@@ -54,6 +56,42 @@ class StockHistoryTest(unittest.TestCase):
                 main()
             self.assertEqual(target.read_bytes(), published)
             self.assertTrue((directory / 'index.json').is_file())
+
+    def test_freshness(self):
+        old = '2026-12-26T08:07:00Z'
+        self.assertFalse(stock_due(old, '2026-12-26T08:25:00Z', False))
+        self.assertFalse(stock_due(old, '2026-12-26T08:38:00Z', True))
+        self.assertTrue(stock_due(old, '2026-12-26T08:37:00Z', False))
+        self.assertTrue(stock_due(old, '2026-12-26T09:10:00Z', True))
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'market.json'
+            target.write_text(json.dumps({'fetchedAt':old}))
+            self.assertFalse(market_due(target, '2026-12-26T08:37:00Z'))
+            self.assertTrue(market_due(target, '2026-12-26T09:07:00Z'))
+            (Path(folder) / 'index.json').write_text(json.dumps({'latest':old}))
+            with patch('sys.argv', ['collector', '--directory', folder]), \
+                    patch('capture_stock_history.utc_now', return_value='2026-12-26T08:08:09Z'), \
+                    patch('capture_stock_history.fetch_json') as fetch:
+                main()
+            fetch.assert_not_called()
+
+    def test_frozen_basis(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            first = '2026-12-09T08:07:00Z'
+            self.assertTrue(append_sample(directory, first, {'Water': 10}))
+            for idx, price in enumerate((5, 5, 6)):
+                at = f'2026-12-09T{9+idx:02d}:07:00Z'
+                base = {'money': 50, 'shop_items':[{'name':'Water','quantity':10,'sell_price':price}]}
+                value = value_snapshot(base, at)
+                self.assertTrue(append_sample(directory, at, {'Water':10}, value))
+            history = json.loads((directory / 'months/2026-12.json').read_text())
+            self.assertNotIn('finance', history['samples'][0])
+            entries = [p['finance'] for p in history['samples'][1:]]
+            self.assertEqual([p['totalAssetsAtCost'] for p in entries], [100,100,110])
+            self.assertEqual([p['basisIndex'] for p in entries], [0,0,1])
+            self.assertEqual(entries[0]['fallback'],1)
+            self.assertTrue((directory / 'months/2026-12-bases.json').exists())
 
     def test_extract_rhw_only(self):
         bases = [
