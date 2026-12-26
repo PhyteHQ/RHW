@@ -22,7 +22,7 @@
       if (point.amount === null) { lastTime = null; continue; }
       const x = 2 + 96 * (point.time - start) / (end - start);
       const y = 13 - 20 * (point.amount - (low + high) / 2) / range;
-      const connected = lastTime !== null && point.time - lastTime <= history.gap;
+      const connected = lastTime !== null && point.time - lastTime <= (point.gap ?? history.gap);
       path += (connected ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2) + (connected ? '' : 'l0 0');
       lastTime = point.time;
     }
@@ -34,7 +34,7 @@
     const end = updated, start = history.periodStart(end, '7');
     const series = history.summarize(samples, key, start, end);
     const path = trace(series, start, end);
-    const overdue = series.last && end - series.last.time > history.gap;
+    const overdue = series.last && end - series.last.time > (series.last.gap ?? history.gap);
     const direction = overdue || series.delta === null ? 'muted' : series.delta > 0 ? 'up' : series.delta < 0 ? 'down' : 'flat';
     const change = series.delta === null ? 'One observation' :
       'Recorded change ' + (series.delta > 0 ? '+' : '') + app.util.number(series.delta);

@@ -1157,6 +1157,7 @@ function formatPosition(value) {
 /* SOURCE: js/data/telemetry.js */
 function updateBaseTelemetry() {
   const snapshot = telemetrySnapshot();
+  window.RHWV4?.assets?.update(rhwBase, snapshot);
   const freshness = document.getElementById('headerDataAge');
   if (freshness) {
     const time = typeof lastLoaded !== 'undefined' && lastLoaded ? lastLoaded.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -1833,6 +1834,7 @@ function renderProductionModules() {
   els.productionGrid.innerHTML = groups.map(({ key, title, note, cards }) => `<section class="production-group" data-production-group="${key}" aria-labelledby="production-group-${key}">
     <h3 id="production-group-${key}">${title}</h3>${note ? `<p class="production-group-note">${escapeHTML(note)}</p>` : ''}<div class="production-group-cards">${cards.join('')}</div>
   </section>`).join('');
+  app.mining?.mount(els.productionGrid.querySelector('[data-production-group="smelter"]'));
   if (materialFocus) [...els.productionGrid.querySelectorAll('.production-card')]
     .find(card => card.dataset.productionRecipe === materialFocus)?.querySelector('.production-card-toggle')?.focus({ preventScroll: true });
   if (moxFocus) els.productionGrid.querySelector('[data-production-mox]')?.focus({ preventScroll: true });

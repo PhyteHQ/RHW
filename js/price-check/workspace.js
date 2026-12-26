@@ -790,6 +790,7 @@
   }
 
   app.pricecheck = {
+    publishedMarket: restorePublishedMarket,
     get routes() { return marketRoutes(); },
     get rows() { return bestRows(); },
     state,

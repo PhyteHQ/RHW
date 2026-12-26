@@ -68,7 +68,9 @@
         if (key && !stock.has(key)) stock.set(key, { name: displayName({ name }), amount });
       }
       if (!stock.size) throw new Error('Empty stock sample');
-      return { time, stock };
+      // Schema 1 quantities stay readable even if optional finances are unavailable.
+      const finance = sample.finance && sample.finance.pricesAt === sample.at ? sample.finance : null;
+      return { time, stock, finance, gap: sample.intervalMinutes === 30 ? 45 * 60000 : gap };
     });
   }
 
@@ -108,7 +110,7 @@
         const version = month === lastMonth ? index.latest : 'closed';
         const cached = monthsCache.get(month);
         if (cached?.version === version) return cached.samples;
-        const url = archive + '/months/' + month + '.json?v=' + encodeURIComponent(version === 'closed' ? index.latest : version);
+        const url = archive + '/months/' + month + '.json?v=' + encodeURIComponent(version);
         const samples = parseMonth(await fetchJsonWithTimeout(url, {}, 10000), month);
         if (month === lastMonth && samples.at(-1)?.time !== latest) throw new Error('Stock history has not finished updating');
         monthsCache.set(month, { version, samples });
@@ -122,7 +124,7 @@
 
   function summarize(samples, key, start, end) {
     const points = samples.filter(s => s.time >= start && s.time <= end)
-      .map(s => ({ time: s.time, amount: s.stock.get(key)?.amount ?? null }));
+      .map(s => ({ time: s.time, gap:s.gap, amount: s.stock.get(key)?.amount ?? null }));
     const measured = points.filter(p => p.amount !== null);
     const first = measured[0] || null, last = measured.at(-1) || null;
     return { key, points, measured, first, last, delta: measured.length > 1 ? last.amount - first.amount : null };
@@ -141,7 +143,10 @@
   function mount() {
     panel = document.getElementById('inventoryHistoryPanel');
     if (!panel) return;
-    panel.innerHTML = `<div class="stock-history">
+    panel.innerHTML = `<div class="eco-tabs history-modes" role="group" aria-label="History view">
+      <button type="button" data-archive-view="stock" aria-pressed="true">Inventory</button>
+      <button type="button" data-archive-view="finance" aria-pressed="false">Financial</button></div>
+      <div class="rhw-eco eco-history" data-finance-view hidden></div><div class="stock-history">
       <header class="stock-history-head"><div><h2>Inventory history</h2>
       <p class="stock-history-status" data-history-status role="status">Waiting for the first snapshot.</p></div></header>
       <div class="stock-history-period" role="group" aria-label="History period">
@@ -174,6 +179,8 @@
       </div>
     </div>`;
     panel.addEventListener('click', event => {
+      const mode=event.target.closest('[data-archive-view]');
+      if(mode) { switchView(mode.dataset.archiveView==='finance'); return; }
       const period = event.target.closest('[data-history-days]');
       if (period && period.dataset.historyDays !== state.period) {
         state.period = period.dataset.historyDays;
@@ -228,7 +235,7 @@
     status.textContent = state.error
       ? (current ? 'Archive unavailable · ' + asOf : 'Stock history is unavailable. Try refreshing.')
       : (state.pending ? 'Loading stock history…' + (asOf ? ' · ' + asOf : '') :
-        (current ? asOf + (end-current.time>gap ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
+        (current ? asOf + (end-current.time>(current.gap??gap) ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
     panel.querySelector('[data-history-refresh]').disabled = state.pending;
     panel.querySelectorAll('[data-history-days]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.historyDays === state.period)));
     const single = panel.querySelector('.stock-history-results'), all = panel.querySelector('[data-history-cards]');
@@ -299,8 +306,36 @@
     }
   }
 
+  // At year scale draw the extrema of each pixel column, retaining gap boundaries.
+  // Summaries, selection and export always use the full observations.
+  function condensed(points, x, width) {
+    if(points.length < width*3) return points;
+    const out=[];
+    let first,low,high,last,column;
+    function flush(){
+      if(first){
+        const columnPoints=[...new Set([first,low,high,last])].sort((a,b)=>a.time-b.time);
+        // Only the first point may follow a true time gap. Points omitted
+        // inside a continuous column must not disconnect its extrema.
+        columnPoints.forEach((point,i)=>out.push(i?{...point,gap:Infinity}:point));
+      }
+      first=null;
+    }
+    for(const point of points){
+      if(point.amount===null){flush();if(out.at(-1)?.amount!==null)out.push(point);continue;}
+      const next=Math.floor(x(point.time));
+      if(first && (next!==column || point.time-last.time>(point.gap??gap)))flush();
+      if(!first){first=low=high=point;column=next;}
+      if(point.amount<low.amount)low=point;
+      if(point.amount>high.amount)high=point;
+      last=point;
+    }
+    flush();
+    return out;
+  }
+
   function drawChart({canvas, series, start, end, mini}) {
-    if (!panel || panel.hidden || !canvas.isConnected) return;
+    if (!canvas.isConnected || canvas.closest('[hidden]')) return;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (width < 80 || height < 45) return;
     const dpr = Math.min(window.devicePixelRatio || 1,2);
@@ -312,11 +347,11 @@
     const has = min!==Infinity;
     if (!has) { min=0; max=1; }
     const padding = Math.max(1,(max-min)*.14);
-    const low=Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
+    const low=min<0?Math.floor(min-padding):Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
     const left=mini?34:44, right=width-12, top=10, bottom=height-(mini?24:31);
     const x=t=>left+(t-start)/Math.max(1,end-start)*(right-left);
     const y=n=>bottom-(n-low)/Math.max(1,high-low)*(bottom-top);
-    const colors=getComputedStyle(panel);
+    const colors=getComputedStyle(canvas);
     ctx.strokeStyle=colors.getPropertyValue('--line');ctx.fillStyle=colors.getPropertyValue('--muted');
     ctx.font=(mini?'10':'12')+'px system-ui, sans-serif';ctx.textBaseline='middle';ctx.textAlign='right';
     for (const n of [low,(low+high)/2,high]) {
@@ -331,9 +366,9 @@
     for (const s of series) {
       ctx.strokeStyle=ctx.fillStyle=s.color||colors.getPropertyValue('--gold');ctx.lineWidth=mini?1.5:2;
       ctx.beginPath();let previous=null;
-      for (const p of s.points) {
+      for (const p of condensed(s.points, x, width)) {
         if(p.amount===null){previous=null;continue;}
-        if(previous&&p.time-previous.time<=gap)ctx.lineTo(x(p.time),y(p.amount));
+        if(previous&&p.time-previous.time<=(p.gap??gap))ctx.lineTo(x(p.time),y(p.amount));
         else ctx.moveTo(x(p.time),y(p.amount));
         previous=p;
       }
@@ -342,7 +377,7 @@
       for (let i=0;i<s.points.length;i++) {
         const p=s.points[i];if(p.amount===null)continue;
         const before=s.points[i-1], after=s.points[i+1];
-        const connected=(before?.amount!=null&&p.time-before.time<=gap)||(after?.amount!=null&&after.time-p.time<=gap);
+        const connected=(before?.amount!=null&&p.time-before.time<=(p.gap??gap))||(after?.amount!=null&&after.time-p.time<=(after.gap??gap));
         if(s.measured.length>Math.max(32,width/4)&&connected)continue;
         ctx.beginPath();ctx.arc(x(p.time),y(p.amount),mini?2:3,0,2*Math.PI);ctx.fill();
       }
@@ -367,6 +402,17 @@
     }
   }
 
+  function switchView(financial) {
+    const host=panel.querySelector('[data-finance-view]');
+    host.hidden=!financial;
+    panel.querySelector('.stock-history').hidden=financial;
+    panel.querySelectorAll('[data-archive-view]').forEach(button=>{
+      button.setAttribute('aria-pressed',String((button.dataset.archiveView==='finance')===financial));
+    });
+    if(financial) app.assets.history(host);
+    else {render();if(!state.pending && (!state.loadedPeriod || Date.now()-state.checkedAt>60000))refresh();}
+  }
+
   function openWeek(key, samples, checkedAt, error) {
     // Reuse the plotted data immediately, even if the network disappeared.
     state.samples = samples;
@@ -377,6 +423,7 @@
     state.item = key;
     state.group = 'all';
     state.search = '';
+    switchView(false);
     panel.querySelector('[data-history-group]').value = 'all';
     panel.querySelector('[data-history-search]').value = '';
     app.command.activateInventoryView('history');
@@ -384,10 +431,13 @@
     panel.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap };
+  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap, archive, drawChart, periods };
   app.lifecycle.on('command:ready','stock-history',75,mount);
   app.lifecycle.on('inventory:view','stock-history',75,({view})=>{
     if(view!=='history')return;
+    if (panel.querySelector('.stock-history').hidden) {
+      app.assets.history(panel.querySelector('[data-finance-view]'));return;
+    }
     render();
     if(state.error||state.loadedPeriod!==state.period||Date.now()-state.checkedAt>60000)refresh();
   });

@@ -235,8 +235,13 @@ def main():
             [72,{'Food Rations':65,'Reactor Systems':3,'Niobium Ore':4}],
             [12,{'Reactor Systems':4}],
             [6,{'Food Rations':21,'Reactor Systems':5,'Niobium Ore':6}],
-            [1,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6,'Crew':12,'Scientists':2,'Niobium':800,'Toxic Waste':5,'Bretonia Battleship':1,'Civilian Cruiser':1,'Unknown Stock':9}]
+            [0.4,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6,'Crew':12,'Scientists':2,'Niobium':800,'Toxic Waste':5,'Bretonia Battleship':1,'Civilian Cruiser':1,'Unknown Stock':9}]
           ].map(([age,stock])=>({at:new Date(now-age*hour).toISOString(),stock}));
+          const last=samples.at(-1);
+          last.intervalMinutes=30;
+          last.finance={pricesAt:last.at,baseCredits:7654321,totalAssetsAtCost:8123456,
+            inventoryAtCost:469135,inventoryAtSaleValue:null,knownSale:99999,positions:6,
+            fallback:1,missingCost:0,missingSale:2};
           const months=new Map();
           for(const sample of samples){
             const month=sample.at.slice(0,7);
@@ -326,6 +331,27 @@ def main():
               document.getElementById('inventoryStatusTab').click();
               return {week,month,daily,halfYear,year,lifetime,imports,exports,exportAll,allCount,searchWorks,openWorks,comparison,removable,personnel,shipyard,reserves,byproducts,active,chart,fits,retained,shortcutVisible,shortcutOpened,returned:panel.hidden&&!shortcut.hidden};
             })()""")
+            assets = base.ev(cdp, """(async()=>{
+              const app=RHWV4,buttons=[...document.querySelectorAll('.asset-stat')];
+              const priced=buttons.length===2&&buttons.every(b=>b.querySelector('strong').textContent.includes('$')&&b.scrollWidth<=b.clientWidth+1);
+              buttons[0].click();
+              const sheet=document.getElementById('assetOverview'),fits=()=>sheet.scrollWidth<=sheet.clientWidth+1;
+              const overview=sheet.open&&fits()&&sheet.querySelector('[data-body]').textContent.includes('Total Assets at Cost');
+              sheet.querySelector('[data-page="breakdown"]').click();
+              const ships=sheet.querySelector('[data-account="Shipyard inventory"]');
+              ships.open=true;
+              const hulls=ships.querySelectorAll('[data-account]').length===3&&fits();
+              sheet.querySelector('[data-page="history"]').click();
+              const chart=sheet.querySelector('[data-readout]');
+              for(let i=0;i<60&&!chart.textContent;i++)await new Promise(r=>setTimeout(r,25));
+              const frozen=chart.innerText.includes('$8.123.456')&&chart.innerText.includes('$99.999')&&fits();
+              sheet.querySelector('[data-close]').click();
+              const gold=app.mining.measure('Gold'),niobium=app.mining.measure('Niobium');
+              const archer=gold.delivered===4000&&gold.left===275&&gold.a.minutes===20&&niobium.a.minutes===30
+                &&niobium.total>gold.total&&gold.allIn===null;
+              return {priced,overview,hulls,frozen,archer};
+            })()""")
+            assert all(assets.values()), (width, assets)
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
             assert history['month'] == ['120', '0', '-120', '4 measured points'], (width, history)
             assert history['daily'] == ['21', '0', '-21', '2 measured points'], (width, history)

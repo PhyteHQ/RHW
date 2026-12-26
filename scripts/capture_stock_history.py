@@ -5,6 +5,9 @@ import argparse
 from datetime import datetime, timezone
 import json
 import math
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
@@ -62,7 +65,7 @@ def reported_quantity(item):
     return None
 
 
-def rhw_shop(payload):
+def rhw_base(payload):
     if not isinstance(payload, list):
         raise ValueError('Darkstat did not return a list of bases')
     matches = [
@@ -72,19 +75,27 @@ def rhw_shop(payload):
     ]
     if len(matches) != 1 or not isinstance(matches[0].get('shop_items'), list):
         raise ValueError('Expected exactly one RHW base with a stock list')
-    return matches[0]['shop_items']
+    return matches[0]
+
+
+def rhw_shop(payload):
+    return rhw_base(payload)['shop_items']
 
 
 def extract_stock(payload):
-    stock = {}
+    stock, conflicts = {}, set()
     for item in rhw_shop(payload):
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("synthetic") or item.get("missing"):
             continue
         name = next((value.strip() for key in ('name', 'item_name', 'nickname')
                      if isinstance(value := item.get(key), str) and value.strip()), '')
         amount = reported_quantity(item)
         if name and amount is not None:
+            if name in stock and stock[name] != amount:
+                conflicts.add(name)
             stock.setdefault(name, amount)
+    for name in conflicts:
+        stock.pop(name)
     if not stock:
         raise ValueError('RHW returned no valid stock quantities')
     return stock
@@ -171,7 +182,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
-def append_sample(directory, at, stock):
+def append_sample(directory, at, stock, valuation=None):
     index_path = directory / 'index.json'
     index = read_json(index_path, {'schema': SCHEMA, 'months': [], 'latest': None})
     if index.get('schema') != SCHEMA or not isinstance(index.get('months'), list):
@@ -190,35 +201,122 @@ def append_sample(directory, at, stock):
     if (samples[-1]['at'] if samples else None) != expected:
         raise ValueError(f'The index and history for {month} disagree')
 
-    samples.append({'at': at, 'stock': stock})
+    sample = {'at': at, 'stock': stock}
+    if valuation is not None:
+        # Keep schema 1 and at/stock readable by the deployed 4.5 client.
+        # A basis is immutable, deduplicated within the month, fetched only for audit.
+        sample['intervalMinutes'] = 30
+        finance = dict(valuation['summary'])
+        basis = valuation.get('basis')
+        if basis is not None:
+            basis_path = directory / 'months' / f'{month}-bases.json'
+            archive = read_json(basis_path, {'schema': 1, 'month': month, 'bases': []})
+            if archive.get('schema') != 1 or archive.get('month') != month or not isinstance(archive.get('bases'), list):
+                raise ValueError('Unsupported price basis archive')
+            bases = archive['bases']
+            if basis not in bases:
+                bases.append(basis)
+                write_json(basis_path, archive)
+            finance['basisIndex'] = bases.index(basis)
+        sample['finance'] = finance
+    samples.append(sample)
     months = sorted(set([*index['months'], month]))
     write_json(month_path, history)
     write_json(index_path, {'schema': SCHEMA, 'months': months, 'latest': at})
     return True
 
 
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
+
+
+def stamp(value):
+    dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        raise ValueError('Missing time zone in archive timestamp')
+    return int(dt.timestamp())
+
+
+def stock_due(latest, now, backup):
+    if not latest:
+        return True
+    previous, current = stamp(latest), stamp(now)
+    if previous > current + 300:
+        raise ValueError('Future stock archive timestamp')
+    # Dot can arrive next to a regular job. All writers check after acquiring
+    # the shared workflow lock. A late job cannot backfill an unobserved slot.
+    return (current // 1800 > previous // 1800 and
+            current - previous >= (2700 if backup else 900))
+
+
+def market_due(path, now):
+    if not path.exists():
+        return True
+    try:
+        last = stamp(read_json(path, {})['fetchedAt'])
+        return stamp(now) - last >= 3600 or last > stamp(now) + 300
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return True
+
+
+def value_snapshot(base, at):
+    # Both workflows check out main. The legacy external trigger copies only
+    # this script to RUNNER_TEMP before switching to the archive branch.
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory() as temp:
+        if not (root / 'scripts' / 'value_stock.js').is_file():
+            if os.environ.get('GITHUB_ACTIONS') != 'true':
+                raise ValueError('Missing valuation source')
+            root = Path(temp)
+            # Materialize just the checked-out, trusted application files.
+            subprocess.run(['git', 'restore', '--source=refs/heads/main',
+                            '--worktree', '--', 'scripts/value_stock.js', 'js', 'assets/recipes'],
+                           check=True, env={**os.environ, 'GIT_WORK_TREE': str(root),
+                                            'GIT_DIR': str(Path('.git').resolve())})
+        result = subprocess.run(['node', str(root / 'scripts' / 'value_stock.js')],
+                                input=json.dumps(base), capture_output=True, text=True,
+                                timeout=25, check=True)
+    data = json.loads(result.stdout)
+    if not isinstance(data.get('summary'), dict) or not isinstance(data.get('basis'), dict):
+        raise ValueError('Invalid valuation')
+    data['summary']['pricesAt'] = at
+    data['basis']['source'] = 'RHW shop'
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
     args = parser.parse_args()
+    directory = args.directory
+    backup = os.environ.get('GITHUB_REF') == 'refs/heads/stock-history-trigger'
+    index = read_json(directory / 'index.json', {})
+    now = utc_now()
+    if not stock_due(index.get('latest'), now, backup):
+        print('Stock archive fresh. No Darkstat request needed.')
+        return
     payload = fetch_pobs()
     stock = extract_stock(payload)
-    at = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
-    if append_sample(args.directory, at, stock):
-        print(f'Recorded {len(stock)} RHW stock quantities at {at}.')
-    else:
-        print(f'History already contains a snapshot at or after {at}.')
+    at = utc_now()
+    base = rhw_base(payload)
+    valuation = value_snapshot(base, at)
+    if not append_sample(directory, at, stock, valuation):
+        return
+    print(f'Recorded {len(stock)} RHW stock quantities at {at}.')
+    # The NPC cache has no role in inventory valuation. Failure never
+    # prevents a verified observation from reaching the history branch.
+    target = directory / 'months' / 'price-check.json'
+    if backup or not market_due(target, at):
+        return
     try:
         bases = fetch_json(NPC_API, {'include_market_goods': True, 'filter_to_useful': True,
                                     'filter_market_good_category': ['commodity']})
-        fetched_at = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
-        snapshot = market_snapshot(rhw_shop(payload), bases, fetched_at)
+        snapshot = market_snapshot(base['shop_items'], bases, utc_now())
     except (OSError, ValueError, OverflowError) as error:
         print(f'Price Check snapshot unchanged: {error}')
     else:
-        # Both stock-history triggers already publish the months directory.
-        write_json(args.directory / 'months' / 'price-check.json', snapshot)
-        print(f'Recorded Price Check offers from {len(snapshot["bases"])} NPC stations at {fetched_at}.')
+        write_json(target, snapshot)
+        print(f'Recorded Price Check offers from {len(snapshot["bases"])} NPC stations.')
 
 
 if __name__ == '__main__':

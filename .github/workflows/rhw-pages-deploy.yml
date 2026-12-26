@@ -49,6 +49,7 @@ jobs:
       - name: Validate stock history analytics and collector
         run: |
           node scripts/test_inventory_analytics.js
+          node scripts/test_economics.js
           python3 scripts/test_stock_history.py
 
       - name: Validate retired-data archive compatibility
