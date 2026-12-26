@@ -333,6 +333,10 @@ def main():
             })()""")
             assets = base.ev(cdp, """(async()=>{
               const app=RHWV4,buttons=[...document.querySelectorAll('.asset-stat')];
+              const credits=document.getElementById('baseMoneyVal'),saved=credits.textContent;
+              credits.textContent='$1.143.160.346';
+              const largeBalance=credits.scrollWidth<=credits.clientWidth+1&&credits.clientWidth>0;
+              credits.textContent=saved;
               const priced=buttons.length===2&&buttons.every(b=>b.querySelector('strong').textContent.includes('$')&&b.scrollWidth<=b.clientWidth+1);
               buttons[0].click();
               const sheet=document.getElementById('assetOverview'),fits=()=>sheet.scrollWidth<=sheet.clientWidth+1;
@@ -344,12 +348,12 @@ def main():
               sheet.querySelector('[data-page="history"]').click();
               const chart=sheet.querySelector('[data-readout]');
               for(let i=0;i<60&&!chart.textContent;i++)await new Promise(r=>setTimeout(r,25));
-              const frozen=chart.innerText.includes('$8.123.456')&&chart.innerText.includes('$99.999')&&fits();
+              const frozen=sheet.querySelector('[data-result]').textContent.includes('First valuation')&&chart.innerText.includes('$8.123.456')&&chart.innerText.includes('$99.999')&&fits();
               sheet.querySelector('[data-close]').click();
               const gold=app.mining.measure('Gold'),niobium=app.mining.measure('Niobium');
               const archer=gold.delivered===4000&&gold.left===275&&gold.a.minutes===20&&niobium.a.minutes===30
                 &&niobium.total>gold.total&&gold.allIn===null;
-              return {priced,overview,hulls,frozen,archer};
+              return {priced,largeBalance,overview,hulls,frozen,archer};
             })()""")
             assert all(assets.values()), (width, assets)
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)

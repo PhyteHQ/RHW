@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.6.0
+// RHW WEB APP CONFIGURATION · V4.6.1
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.6.0';
+const RHW_APP_VERSION = 'V4.6.1';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -8715,7 +8715,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     for (const s of series) for (const p of s.measured) { min=Math.min(min,p.amount); max=Math.max(max,p.amount); }
     const has = min!==Infinity;
     if (!has) { min=0; max=1; }
-    const padding = Math.max(1,(max-min)*.14);
+    // A flat series still needs distinguishable axis labels.
+    const padding = Math.max(1,(max-min)*.14,min===max?Math.abs(min)*.02:0);
     const low=min<0?Math.floor(min-padding):Math.max(0,Math.floor(min-padding)), high=Math.ceil(max+padding);
     const left=mini?34:44, right=width-12, top=10, bottom=height-(mini?24:31);
     const x=t=>left+(t-start)/Math.max(1,end-start)*(right-left);
@@ -9261,11 +9262,15 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       job=null;
       if(!recorded.length){result.textContent='No financial data recorded in this period. Earlier stock quantities are preserved.';return;}
       const latest=samples.at(-1),overdue=Date.now()-latest.time>latest.gap;
-      result.textContent=(overdue?'Overdue · ':'')+stamp(latest.time)+' · '+series[0].measured.length+' of '+samples.length+' observations priced. Missing or partial totals leave gaps.';
+      const unpriced=samples.indexOf(recorded[0]);
+      const message=recorded.length===1?'First valuation · '+stamp(recorded[0].time)+'. The next reading will show the first change.':
+        stamp(latest.time)+' · '+series[0].measured.length+' of '+(samples.length-unpriced)+' observations priced. Missing or partial totals leave gaps.';
+      result.textContent=(overdue?'Overdue · ':'')+message+
+        (unpriced?' Earlier observations contain stock quantities only.':'');
       const start=Math.min(recorded[0].time,until-3600000);
       canvas.setAttribute('aria-label',series.map(s=>s.name).join(' and ')+' in credits');
       job={canvas,series,start,end:until};redraw();
-      scrub.min=samples.indexOf(recorded[0]);scrub.max=samples.length-1;scrub.value=samples.length-1;scrub.disabled=recorded.length<2;
+      scrub.min=unpriced;scrub.max=samples.length-1;scrub.value=samples.length-1;scrub.hidden=scrub.disabled=recorded.length<2;
       inspect();
     }
     async function fetchHistory(){

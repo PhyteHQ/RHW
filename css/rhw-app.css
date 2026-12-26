@@ -5903,7 +5903,7 @@ html.rhw-focus-pass.rhw-workbench .command-header h1 {
   margin:auto;
 }
 html.rhw-focus-pass.rhw-workbench .base-telemetry-bar {
-  flex:1;min-width:0;display:grid;align-items:center;grid-template-columns:minmax(0,.82fr) minmax(0,1.15fr) minmax(0,1.2fr) minmax(0,1.44fr) minmax(0,.94fr);
+  flex:1;min-width:0;display:grid;align-items:center;grid-template-columns:minmax(0,.78fr) minmax(0,1.33fr) minmax(0,1.16fr) minmax(0,1.44fr) minmax(0,.94fr);
   margin:0;padding:0;gap:0;border:none;box-shadow:none;background:transparent;
 }
 html.rhw-focus-pass.rhw-workbench body:not([data-workspace="command"][data-command-node="inventory"][data-inventory-view="status"]) .base-telemetry-bar { display:none; }
@@ -8621,10 +8621,20 @@ html.rhw-workbench .base-telemetry-bar .asset-stat:is(:hover,:focus-visible) { b
   .asset-stat strong { font-size:17px; }
 }
 @media(max-width:1100px){
-  html.rhw-focus-pass.rhw-workbench .base-telemetry-bar { grid-template-columns:repeat(6,minmax(0,1fr));row-gap:5px; }
+  html.rhw-focus-pass.rhw-workbench .base-telemetry-bar { grid-template-columns:1fr 1fr 1.26fr 1.26fr 1fr 1fr;row-gap:5px; }
   html.rhw-focus-pass.rhw-workbench .base-telemetry-bar .base-telemetry-stat { grid-column:span 2; }
   .base-telemetry-bar .asset-stat { grid-column:span 3;order:1; }
   html.rhw-workbench .base-telemetry-bar .asset-stat[data-asset=sale] { border-right:0; }
+}
+/* Keep all 14 characters of a billion-credit balance inside the column. */
+@supports (font-size:1cqi) {
+  .base-telemetry-bar .credits { container-type:inline-size; }
+  html.rhw-focus-pass.rhw-workbench .base-telemetry-stat.credits strong {
+    font-size:clamp(12px,12.5cqi,20px);
+  }
+  @media(max-width:1199px){
+    html.rhw-focus-pass.rhw-workbench .base-telemetry-stat.credits strong { font-size:clamp(12px,12.5cqi,16px); }
+  }
 }
 .rhw-eco { color:var(--text);font:15px/1.45 var(--font-main);text-align:left;overflow-wrap:anywhere;letter-spacing:normal; }
 .rhw-eco [hidden], .stock-history[hidden],.eco-history[hidden] { display:none!important; }

@@ -159,11 +159,15 @@
       job=null;
       if(!recorded.length){result.textContent='No financial data recorded in this period. Earlier stock quantities are preserved.';return;}
       const latest=samples.at(-1),overdue=Date.now()-latest.time>latest.gap;
-      result.textContent=(overdue?'Overdue · ':'')+stamp(latest.time)+' · '+series[0].measured.length+' of '+samples.length+' observations priced. Missing or partial totals leave gaps.';
+      const unpriced=samples.indexOf(recorded[0]);
+      const message=recorded.length===1?'First valuation · '+stamp(recorded[0].time)+'. The next reading will show the first change.':
+        stamp(latest.time)+' · '+series[0].measured.length+' of '+(samples.length-unpriced)+' observations priced. Missing or partial totals leave gaps.';
+      result.textContent=(overdue?'Overdue · ':'')+message+
+        (unpriced?' Earlier observations contain stock quantities only.':'');
       const start=Math.min(recorded[0].time,until-3600000);
       canvas.setAttribute('aria-label',series.map(s=>s.name).join(' and ')+' in credits');
       job={canvas,series,start,end:until};redraw();
-      scrub.min=samples.indexOf(recorded[0]);scrub.max=samples.length-1;scrub.value=samples.length-1;scrub.disabled=recorded.length<2;
+      scrub.min=unpriced;scrub.max=samples.length-1;scrub.value=samples.length-1;scrub.hidden=scrub.disabled=recorded.length<2;
       inspect();
     }
     async function fetchHistory(){
