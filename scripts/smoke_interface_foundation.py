@@ -587,16 +587,22 @@ def main():
                 cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True})
                 checked = base.ev(cdp, """(()=>{
                   const values=[...document.querySelectorAll('.base-telemetry-stat strong')];
-                  return {labels:values.map(e=>e.textContent),fits:values.every(e=>e.scrollWidth<=e.clientWidth+1),
+                  const saved=[...document.querySelectorAll('.asset-stat[data-archive]')];
+                  const archive=saved.length===2&&saved[0].textContent.includes('$469.135')
+                    &&saved[1].textContent.includes('≥ $99.999')&&RHWV4.assets.current()===null;
+                  return {archive,labels:values.map(e=>e.textContent),fits:values.every(e=>e.scrollWidth<=e.clientWidth+1),
                     singleLine:values.every(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1),
                     overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-innerWidth};
                 })()""")
+                assert checked['archive'], (width, checked)
                 assert checked['labels'] == ['UNAVAILABLE' if unavailable else 'CONNECTING'] * 3, checked
                 assert checked['fits'] and checked['singleLine'] and checked['overflow'] <= 2, (width, checked)
                 header_states.append({'width': width, **checked})
                 if unavailable and width == 390:
                     capture(cdp, '390-header-unavailable')
         base.ev(cdp, "(()=>{rhwBase=window.__rhwHeaderAudit.base;lastSyncError=window.__rhwHeaderAudit.error;delete window.__rhwHeaderAudit;updateBaseTelemetry();return true;})()")
+
+        assert base.ev(cdp, "!!RHWV4.assets.current() && !document.querySelector('.asset-stat[data-archive]')")
 
         # Row labels must stay attached to their quantities while scrolling.
         # Old global TH styling painted a black slab and made body labels sticky,

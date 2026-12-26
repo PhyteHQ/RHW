@@ -51,6 +51,43 @@
     return {recipeId,rows,plan,productId,output:plan.actualOutput,fee:plan.recipeFeeTotal};
   }
 
+  function position(record,detail){
+    const {qty,sale,min}=record,unit=detail.unit,person=record.group==='Personnel';
+    const fallback=!person && sale===null && finite(unit);
+    const saleUnit=person?null:(sale??unit);
+    const held=finite(qty)&&finite(min)?Math.min(qty,min):null;
+    return {...record,person,held,free:held===null?null:qty-held,detail,unit,saleUnit,fallback,
+      cost:finite(qty)&&finite(unit)?qty*unit:null,
+      value:finite(qty)&&finite(saleUnit)?qty*saleUnit:null};
+  }
+
+  // Reopen a recorded line with its own quantities and unit amounts. No input
+  // from today's recipe catalog, price settings or telemetry is used here.
+  function recordedRows(point,basis){
+    if(!Array.isArray(basis?.prices)||point.finance?.conflicts)throw Error('Missing or conflicting records');
+    const rows=[],seen=new Set();
+    for(const [name,id,,sale,unit,recipe,min] of basis.prices){
+      if(typeof name!=='string'||[sale,unit,min].some(n=>n!==null&&(!finite(n)||n<0)))throw Error('Invalid price record');
+      const key=keyFromName(name);
+      if(seen.has(key))throw Error('Ambiguous stock key');
+      seen.add(key);
+      const qty=point.stock.get(key)?.amount??null;
+      if(qty===0)continue;
+      const hull=itemIdentityCandidates({name,nickname:id}).map(k=>hulls.get(k)).find(Boolean);
+      const record={name,key,qty,sale,recipe,min,group:group(key,hull),label:hull?.label||name};
+      rows.push(position(record,{unit,materials:[],missing:finite(unit)?[]:[name]}));
+    }
+    const goods=rows.filter(r=>!r.person);
+    if(goods.length!==point.finance.positions)throw Error('Position count mismatch');
+    for(const [field,total] of [['cost','inventoryAtCost'],['value','inventoryAtSaleValue']]){
+      if(!finite(point.finance[total]))continue;
+      if(goods.some(r=>!finite(r[field])) || round(goods.reduce((a,r)=>a+r[field],0))!==point.finance[total]){
+        throw Error('Inconsistent archived prices');
+      }
+    }
+    return rows;
+  }
+
   function evaluate(base) {
     if (!Array.isArray(base?.shop_items)) return null;
     const records=[], byName=new Map(), byId=new Map(), duplicates=new Set();
@@ -118,15 +155,10 @@
       const person=record.group==='Personnel';
       const detail=costOf(record.hull?record.key:name,id);
       const unit=detail.unit;
-      const fallback=!person && sale===null && finite(unit);
-      const saleUnit=person?null:(sale??unit);
-      const held=finite(qty)&&finite(min)?Math.min(qty,min):null;
       // Preserve quotes for consumed inputs even when their remaining stock is zero.
       basis.push([name,id,buy,person?null:sale,unit,recipe,min]);
       if(qty===0) continue;
-      rows.push({...record,person,held,free:held===null?null:qty-held,detail,unit,saleUnit,fallback,
-        cost:finite(qty)&&finite(unit)?qty*unit:null,
-        value:finite(qty)&&finite(saleUnit)?qty*saleUnit:null});
+      rows.push(position(record,detail));
     }
     const goods=rows.filter(r=>!r.person), staff=rows.filter(r=>r.person);
     const sum=(list,field)=>round(list.reduce((n,r)=>n+(r[field]??0),0));
@@ -152,6 +184,6 @@
       basis:{policy:'rhw-4.6-standard-v1',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
   }
   const planMinutes=seconds=>Number.isSafeInteger(seconds)&&seconds>0?Math.ceil(seconds/300)*5:null;
-  app.economics={evaluate,batch,planMinutes,round};
+  app.economics={evaluate,recordedRows,batch,planMinutes,round};
 })();
 

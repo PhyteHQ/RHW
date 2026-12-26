@@ -8615,6 +8615,9 @@ html.rhw-workbench .base-telemetry-bar .asset-stat {
 html.rhw-workbench .asset-stat[data-asset=sale] { color:#89d4c3; }
 html.rhw-workbench .base-telemetry-bar .asset-stat:is(:hover,:focus-visible) { background:#29425e;color:var(--gold); }
 .asset-stat small { display:block;color:var(--muted);font:600 11px/1.2 var(--font-main);text-transform:uppercase;letter-spacing:.02em; }
+.asset-stat[data-archive]::after {
+  content:attr(data-archive);display:block;color:var(--gold);font:600 11px/1.35 var(--font-main);letter-spacing:0;text-transform:none;
+}
 .asset-stat small::after { content:attr(data-note);color:var(--gold); }
 .asset-stat strong { display:block;font:20px/1.15 var(--font-tech);margin-top:2px;white-space:nowrap; }
 @media(max-width:1199px){
