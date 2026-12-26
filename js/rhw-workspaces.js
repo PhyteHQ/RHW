@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.6.3
+// RHW WEB APP CONFIGURATION · V4.6.4
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.6.3';
+const RHW_APP_VERSION = 'V4.6.4';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -8947,7 +8947,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   'use strict';
   const app = window.RHWV4, core = app.operationsCore;
   const cfg = DASHBOARD_CONFIG, iff = app.config.operations.defaultAffiliation;
-  const standard = cfg.productionModules.filter(m => !m.planned);
+  // MOX uses the station's buy quote at every depth. Its recipes remain available for planning.
+  const standard = cfg.productionModules.filter(m => !m.planned && keyFromName(m.product)!=='mox');
   const production = new Map(standard.map(m => [keyFromName(m.product), m.recipeId]));
   const hulls = new Map();
   for (const hull of cfg.capitalShipyard.hulls) {
@@ -9124,7 +9125,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       fallback:goods.filter(r=>r.fallback).length,unidentified:invalid,conflicts:duplicates.size};
     if (noManifest || (!goods.length&&invalid)) summary.knownCost=summary.knownSale=null;
     return {rows,summary,comparable,paired:paired.length,costOf,byName,
-      basis:{policy:'rhw-4.6-standard-v1',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
+      basis:{policy:'rhw-4.6-standard-v2',affiliation:iff,prices:basis.sort((a,b)=>a[0].localeCompare(b[0],'en'))}};
   }
   const planMinutes=seconds=>Number.isSafeInteger(seconds)&&seconds>0?Math.ceil(seconds/300)*5:null;
   app.economics={evaluate,recordedRows,batch,planMinutes,round};
@@ -9218,7 +9219,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       ${line('Recruitment · separate',cash(s.recruitment))}
       <p>Crew and Scientists are outside both asset totals. Open Breakdown for recruitment values.</p>
       <details><summary>How these figures work</summary><p>Total assets add Base Credits to the corresponding inventory value. BMM standard costs use RHW buy quotes at the time of observation, including ore intake, and batch fees. They estimate replacement cost. Historical purchase lots and their origin are unavailable.</p>
-      <p>The station model uses the active production catalog, Advanced smelting, Basic MOX and delivered Food Rations while Hydro Bay is planned. The first recipe alternative sets the standard. Materials are priced recursively, with no discount for stock or byproducts. Personal time, local calculator prices and simulated cargo are excluded.</p>
+      <p>From v4.6.4, all MOX uses the RHW buy price, including MOX used in components and ships. Earlier observations keep their Basic MOX recipe cost. A change in the valuation method can move the cost trend even if stock stays the same.</p>
+      <p>The station model uses Advanced smelting and delivered Food Rations while Hydro Bay is planned. Materials use the first recipe alternative at each step. Personal time, recycling savings and local simulations are excluded.</p>
       <p>Available for sale excludes the reported minimum reserve. Missing limits remain unknown. A dash means no verified value. A gold dot in the header flags cached data, incomplete pricing or a cost fallback.</p></details>`;
   }
   function tree(d) {
@@ -9312,7 +9314,10 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
           const base=await recordedBasis(point);
           if(!button.isConnected)return;
           target.innerHTML=`<p>${esc(base.policy)} · ${esc(stamp(point.time))} · RHW buy / cost / sell per unit</p>`+
-            base.prices.map(([name,,buy,sale,cost,recipe])=>line(name+(recipe?' · recipe':''),[buy,cost,sale].map(cash).join(' / '))).join('');
+            base.prices.map(([name,,buy,sale,cost,recipe])=>{
+              const label=recipe==='recipe_mox_fuel_basic'?' · Basic recipe':recipe?' · recipe':keyFromName(name)==='mox'?' · RHW buy price':'';
+              return line(name+label,[buy,cost,sale].map(cash).join(' / '));
+            }).join('');
         }catch{button.disabled=false;button.textContent='Price basis unavailable · retry';}
       };
     }

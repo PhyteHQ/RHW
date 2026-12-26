@@ -29,7 +29,8 @@ const load=require('./value_stock.js');
   }
   const items=['Industrial Materials','Gold Ore','Niobium Ore','Toxic Waste','Hull Panels','Ablative Armor Plating',
     'Super Alloy','Energy Field Equipment','Avionics Systems','Interior Systems','Propulsion Systems','Exotic Systems'].map(n=>good(n,0,1,null));
-  const mox=1000/333,metal=(425+85+170*mox)/800;
+  const mox=26,metal=(425+85+170*mox)/800;
+  items.push(good('MOX',0,mox,39));
   const supers=25*(3+metal),reactors=25*(2+metal+mox);
   const ship=43+65+43+47+65*supers+44*reactors;
   const built=evaluate([...items,good('Bretonia Battleship',1,1,8500000),good('Bretonia Dreadnought',1,1,9000000),
@@ -39,6 +40,31 @@ const load=require('./value_stock.js');
   assert.equal(built.costOf('Gold').unit,metal);
   assert.equal(built.costOf('Niobium').unit,metal);
   assert.equal(built.costOf('MOX').unit,mox);
+  // MOX has a direct station quote even at zero stock. Keep it independent of the recipe selector.
+  assert.equal(built.basis.policy,'rhw-4.6-standard-v2');
+  assert.deepEqual([...built.basis.prices.find(r=>r[0]==='MOX')],['MOX','',26,39,26,null,0]);
+  const chamber='Multi-Mode Focusing Chamber';
+  const inputs=Object.entries({'Industrial Materials':38,'Gold Ore':200,'Super Alloy':65,Titanium:44,
+    Hydrocarbons:31,'Prototype Components':1500,'Toxic Waste':1}).map(([name,price])=>good(name,0,price,null));
+  const order=(fuel)=>evaluate([...inputs,good(chamber,1,4000,7250),...fuel]);
+  const priced=order([good('MOX',2,26,39,2)]);
+  assert.equal(priced.costOf('Gold').unit,115.8125);
+  assert.equal(priced.costOf(chamber).unit,5980.3125);
+  assert.equal(priced.summary.inventoryAtCost,6032.31);
+  assert.equal(priced.summary.inventoryAtSaleValue,7328);
+  assert.equal(order([good('MOX',0,30,39)]).costOf(chamber).unit,5980.3125+4*(225+250*170/800)/10);
+  for(const fuel of [[],[good('MOX',2,null,39)]]){
+    const incomplete=order(fuel);
+    assert.equal(incomplete.costOf('Gold').unit,null);
+    assert.equal(incomplete.costOf(chamber).unit,null);
+    assert.equal(incomplete.summary.inventoryAtCost,null);
+    assert.ok(incomplete.costOf(chamber).missing.includes('MOX'));
+  }
+  const legacy={policy:'rhw-4.6-standard-v1',prices:[['MOX','commodity_mox_fuel',26,26,1000/333,'recipe_mox_fuel_basic',0]]};
+  const point={finance:{positions:1,inventoryAtCost:1000,inventoryAtSaleValue:8658},stock:new Map([['mox',{amount:333}]])};
+  const [stored]=e.recordedRows(point,legacy);
+  assert.equal(stored.unit,1000/333);
+  assert.equal(stored.recipe,'recipe_mox_fuel_basic');
   assert.equal(built.rows[0].label,'Dunkirk');assert.equal(built.rows[1].label,'Invincible');
   const hulls=['Dunkirk','Invincible','Archon','Asteroid Miner','Bustard','Barge','Starfliers Explorer','Civilian Cruiser','Halberd'];
   const yard=evaluate([...items,...['Science Data','Prototype Components','Hyperspace Matrix MK1'].map(n=>good(n,0,1,null)),...hulls.map(n=>good(n,1,1,9000000))]);
@@ -68,6 +94,6 @@ const load=require('./value_stock.js');
     const b=e.batch('recipe_'+id+'_advanced');
     assert.equal(b.output,800);assert.equal(b.rows.find(r=>r.name.endsWith(' Ore')).required,425);
   }
-  console.log('Economics · BMM unit costs, hulls, reserves, missing data, recruitment, Archon rounding passed.');
+  console.log('Economics · MOX intake and legacy costs, BMM unit costs, hulls, reserves, missing data, recruitment, Archon rounding passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 

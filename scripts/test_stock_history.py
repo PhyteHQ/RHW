@@ -93,6 +93,32 @@ class StockHistoryTest(unittest.TestCase):
             self.assertEqual(entries[0]['fallback'],1)
             self.assertTrue((directory / 'months/2026-12-bases.json').exists())
 
+    def test_mox_basis_change_preserves_original_observation(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            stock = {'MOX': 333}
+            old = {'summary': {'inventoryAtCost': 1000, 'inventoryAtSaleValue': 8658},
+                   'basis': {'policy': 'rhw-4.6-standard-v1', 'prices': [
+                       ['MOX', 'commodity_mox_fuel', 26, 26, 1000 / 333, 'recipe_mox_fuel_basic', 0]]}}
+            self.assertTrue(append_sample(directory, '2026-12-26T13:07:00Z', stock, old))
+            samples = directory / 'months/2026-12.json'
+            bases = directory / 'months/2026-12-bases.json'
+            first = json.loads(samples.read_text())['samples'][0]
+            at = '2026-12-26T13:37:00Z'
+            current = value_snapshot({'shop_items': [
+                {'name': 'MOX', 'nickname': 'commodity_mox_fuel', 'quantity': 333,
+                 'price_to_sell_to_base': 26, 'price_to_buy_from_base': 26, 'min_stock': 0}]}, at)
+            self.assertTrue(append_sample(directory, at, stock, current))
+            previous, latest = json.loads(samples.read_text())['samples']
+            self.assertEqual(previous, first)
+            self.assertEqual(previous['finance']['basisIndex'], 0)
+            self.assertEqual(latest['finance']['basisIndex'], 1)
+            self.assertEqual(latest['finance']['inventoryAtCost'], 8658)
+            original, updated = json.loads(bases.read_text())['bases']
+            self.assertEqual(original, old['basis'])
+            self.assertEqual(updated['policy'], 'rhw-4.6-standard-v2')
+            self.assertEqual(updated['prices'][0][4:6], [26, None])
+
     def test_extract_rhw_only(self):
         bases = [
             {'name': 'Nearby station', 'shop_items': [{'name': 'Other stock', 'quantity': 999}]},
