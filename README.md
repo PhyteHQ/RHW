@@ -1,6 +1,8 @@
-# Resolution Heavy Works Web App - V4.6.2
+# Resolution Heavy Works Web App - V4.6.3
 
 ## What changed in 4.6
+
+- **4.6.3** uses the shipyard name Archon (Modular Miner) throughout Mining economics and keeps your existing run log.
 
 - **4.6.2** labels the last recorded inventory values with an archive timestamp when neither live telemetry nor a verified local inventory is available. The read-only ledger uses that observation’s own prices and never supplies stock, quotes or balances to operational tools. Live or verified local inventory takes precedence.
 
@@ -8,7 +10,7 @@
 
 - **Overview → Inventory at Cost / Inventory at Sale Value** opens the asset ledger. Total assets add Base Credits to the corresponding stock value. Breakdown includes minimum reserves, available quantities, units, nested BMM batches and recruitment costs. Crew and Scientists stay outside both totals. A gold marker flags a fallback, stale data or incomplete prices. ≥ marks a known subtotal. Sale value represents potential proceeds on quoted lines, with an explicit cost fallback elsewhere.
 - **Standard costs** use RHW intake quotes and the Calculator’s BMM catalog at observation time. Ships and active intermediate products use their material costs and recipe fees recursively. Only quantities still on hand count as inventory. The first recipe alternative, Advanced refining and Basic MOX set a reproducible basis. Planned Hydro production is excluded until commissioned. These are replacement estimates, since the station feed has no lot-level invoices. Missing prices keep affected totals unknown.
-- **Production → Smelter → Mining economics** compares each Archer round trip with metal purchases. Start with 2,400 ore delivered directly to RHW and a provisional 20 min for Gold or 30 min for Niobium. Log minutes and seconds locally. Each measured run rounds up to five-minute planning blocks and logged loads combine for batching. Personal time defaults to $750,000/h. Enter zero to compare cash costs. Price Check supplies NPC quotes when available. Specify pickup time and cargo to compare delivered costs. Personal entries never affect the public ledger.
+- **Production → Smelter → Mining economics** compares each Archon round trip with metal purchases. Start with 2,400 ore delivered directly to RHW and a provisional 20 min for Gold or 30 min for Niobium. Log minutes and seconds locally. Each measured run rounds up to five-minute planning blocks and logged loads combine for batching. Personal time defaults to $750,000/h. Enter zero to compare cash costs. Price Check supplies NPC quotes when available. Specify pickup time and cargo to compare delivered costs. Personal entries never affect the public ledger.
 - **Stock History → Financial** and the asset ledger share recorded time series. Server collection targets :07 and :37 UTC each hour. GitHub may delay runs. The six-hour Dot trigger skips fresh observations under 45 minutes. A separate one-hour freshness check limits NPC market downloads. The archive uses a shared writer lock and fast-forward pushes.
 - **Archive** on stock-history keeps schema 1 index and monthly quantity files. New samples add intervalMinutes and finance with pricesAt, both asset and inventory totals, credits and a month-local basisIndex. The companion YYYY-MM-bases.json deduplicates ordered lists of [name, nickname, RHW buy, RHW sell, unit cost, recipe, reserve] under a named cost policy. Old records stay untouched. Chart gaps mark unavailable or incomplete measurements. An unchanged load at a new time is still an observation.
 

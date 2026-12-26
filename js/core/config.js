@@ -1,8 +1,8 @@
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.6.2
+// RHW WEB APP CONFIGURATION · V4.6.3
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.6.2';
+const RHW_APP_VERSION = 'V4.6.3';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,

@@ -351,9 +351,9 @@ def main():
               const frozen=sheet.querySelector('[data-result]').textContent.includes('First valuation')&&chart.innerText.includes('$8.123.456')&&chart.innerText.includes('$99.999')&&fits();
               sheet.querySelector('[data-close]').click();
               const gold=app.mining.measure('Gold'),niobium=app.mining.measure('Niobium');
-              const archer=gold.delivered===4000&&gold.left===275&&gold.a.minutes===20&&niobium.a.minutes===30
+              const archon=gold.delivered===4000&&gold.left===275&&gold.a.minutes===20&&niobium.a.minutes===30
                 &&niobium.total>gold.total&&gold.allIn===null;
-              return {priced,largeBalance,overview,hulls,frozen,archer};
+              return {priced,largeBalance,overview,hulls,frozen,archon};
             })()""")
             assert all(assets.values()), (width, assets)
             assert history['week'] == ['65', '0', '-65', '3 measured points'], (width, history)
@@ -491,6 +491,11 @@ def main():
                 if width >= 1100 and workspace == 'operations':
                     assert result['inputs'] and all(0 < n <= 145 for n in result['inputs']), result
                 if route == 'command/production':
+                    assert base.ev(cdp, '''(()=>{
+                      const mining=document.getElementById('rhwMining');
+                      return mining.querySelector('[data-basis]').textContent.startsWith('Archon · ')
+                        &&mining.querySelector('[data-measure]').textContent==='Log Archon run';
+                    })()'''), (width, 'Archon run labels')
                     lanes = base.ev(cdp, """(()=>{
                       const cards=[...productionGrid.querySelectorAll('.production-row')];
                       return cards.map((card,index)=>{
