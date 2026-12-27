@@ -7,6 +7,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 import time
@@ -19,6 +20,9 @@ NPC_API = 'https://darkstat.dd84ai.com/api/npc_bases'
 BASE = 'resolution heavy works'
 LIMIT = 32 * 1024 * 1024
 SCHEMA = 1
+SLOT = 30 * 60
+MIN_SPACING = 15 * 60
+BACKUP_AGE = 45 * 60
 
 
 def fetch_json(url, payload=None):
@@ -205,7 +209,7 @@ def append_sample(directory, at, stock, valuation=None):
     if valuation is not None:
         # Keep schema 1 and at/stock readable by the deployed 4.5 client.
         # A basis is immutable, deduplicated within the month, fetched only for audit.
-        sample['intervalMinutes'] = 30
+        sample['intervalMinutes'] = SLOT // 60
         finance = dict(valuation['summary'])
         basis = valuation.get('basis')
         if basis is not None:
@@ -214,6 +218,11 @@ def append_sample(directory, at, stock, valuation=None):
             if archive.get('schema') != 1 or archive.get('month') != month or not isinstance(archive.get('bases'), list):
                 raise ValueError('Unsupported price basis archive')
             bases = archive['bases']
+            # A partial checkout must never reset indices used by older observations.
+            for existing in samples:
+                used = (existing.get('finance') or {}).get('basisIndex')
+                if used is not None and not (type(used) is int and 0 <= used < len(bases)):
+                    raise ValueError(f'Missing recorded price basis for {month}')
             if basis not in bases:
                 bases.append(basis)
                 write_json(basis_path, archive)
@@ -245,8 +254,22 @@ def stock_due(latest, now, backup):
         raise ValueError('Future stock archive timestamp')
     # Dot can arrive next to a regular job. All writers check after acquiring
     # the shared workflow lock. A late job cannot backfill an unobserved slot.
-    return (current // 1800 > previous // 1800 and
-            current - previous >= (2700 if backup else 900))
+    return (current // SLOT > previous // SLOT and
+            current - previous >= (BACKUP_AGE if backup else MIN_SPACING))
+
+
+def latest_observation(directory):
+    # Never bootstrap a new archive from a failed or incomplete checkout.
+    index = read_json(directory / 'index.json', None)
+    if not isinstance(index, dict) or index.get('schema') != SCHEMA:
+        raise ValueError('Missing or unsupported stock history index')
+    latest = index.get('latest')
+    months = index.get('months')
+    if (not isinstance(latest, str) or not latest.endswith('Z')
+            or not isinstance(months, list) or not months or months[-1] != latest[:7]):
+        raise ValueError('Inconsistent stock history index')
+    stamp(latest)
+    return latest
 
 
 def market_due(path, now):
@@ -287,12 +310,24 @@ def value_snapshot(base, at):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
+    parser.add_argument('--check-only', action='store_true',
+                        help='Check a published index before downloading the monthly files')
     args = parser.parse_args()
     directory = args.directory
     backup = os.environ.get('GITHUB_REF') == 'refs/heads/stock-history-trigger'
-    index = read_json(directory / 'index.json', {})
+    # A standalone first capture can still initialize an empty directory.
+    # A published archive must be present and internally consistent.
+    existing = (directory / 'index.json').exists() or (directory / 'months').exists()
+    latest = latest_observation(directory) if args.check_only or existing else None
     now = utc_now()
-    if not stock_due(index.get('latest'), now, backup):
+    due = stock_due(latest, now, backup)
+    if args.check_only:
+        age = stamp(now) - stamp(latest)
+        if age > BACKUP_AGE:
+            print(f'::warning::Last observation is {age // 60} minutes old ({latest}).', file=sys.stderr)
+        print('due' if due else 'fresh')
+        return
+    if not due:
         print('Stock archive fresh. No Darkstat request needed.')
         return
     payload = fetch_pobs()

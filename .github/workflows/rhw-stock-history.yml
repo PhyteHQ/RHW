@@ -2,53 +2,81 @@ name: RHW Stock History
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    # First attempt at :07 and :37, two opportunities to recover in each UTC slot.
+    - cron: '7,17,27,37,47,57 * * * *'
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, stock-history-clock]
     paths:
       - '.github/workflows/rhw-stock-history.yml'
       - 'scripts/capture_stock_history.py'
+      - '.github/rhw-stock-clock.json'
 
 permissions:
   contents: write
 
+# Dot uses the same lock. Always read the current index inside this lock.
 concurrency:
   group: rhw-stock-history
   cancel-in-progress: false
 
 jobs:
   capture:
-    if: github.repository == 'PhyteHQ/RHW'
+    if: github.repository == 'PhyteHQ/RHW' && !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout collector from main
+      - name: Load the collector from main
         uses: actions/checkout@v6
         with:
           ref: main
+          path: source
+          sparse-checkout: scripts/capture_stock_history.py
+          sparse-checkout-cone-mode: false
 
-      - name: Verify the stock archive contract
-        run: python3 scripts/test_stock_history.py
+      - name: Read the current archive index
+        uses: actions/checkout@v6
+        with:
+          ref: stock-history
+          path: history
+          sparse-checkout: index.json
+          sparse-checkout-cone-mode: false
 
-      - name: Record and publish the RHW stock snapshot
+      - name: Check whether this half hour still needs an observation
+        id: check
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/rhw-history"
-          if git ls-remote --exit-code origin refs/heads/stock-history; then
-            git fetch --depth=1 --no-tags origin refs/heads/stock-history
-            git worktree add --detach "$archive" FETCH_HEAD
-          else
-            status=$?
-            if [[ "$status" != 2 ]]; then exit "$status"; fi
-            git worktree add --orphan -b stock-history "$archive"
-          fi
-          python3 scripts/capture_stock_history.py --directory "$archive"
-          cd "$archive"
+          status=$(python3 source/scripts/capture_stock_history.py --directory history --check-only)
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "### RHW stock history · $status · $GITHUB_EVENT_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Previous observation: $(jq -er .latest history/index.json)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Load pricing and verify the stock archive contract
+        if: steps.check.outputs.status == 'due'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C source sparse-checkout set --no-cone '/scripts/*stock*' '/js/' '/assets/recipes/'
+          python3 source/scripts/test_stock_history.py
+          # Include tomorrow in case the request finishes in the next UTC month.
+          month=$(date -u +%Y-%m)
+          tomorrow=$(date -u -d tomorrow +%Y-%m)
+          git -C history sparse-checkout set --no-cone '/index.json' '/months/price-check.json' \
+            "/months/$month.json" "/months/$month-bases.json" \
+            "/months/$tomorrow.json" "/months/$tomorrow-bases.json"
+
+      - name: Record and publish the RHW stock snapshot
+        if: steps.check.outputs.status == 'due'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 source/scripts/capture_stock_history.py --directory history
+          cd history
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- index.json months/
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'data: record RHW stock snapshot'
           git push origin HEAD:refs/heads/stock-history
+          echo "Published observation: $(jq -er .latest index.json)" >> "$GITHUB_STEP_SUMMARY"
