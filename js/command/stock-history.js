@@ -49,6 +49,22 @@
 
   function monthOf(time) { return new Date(time).toISOString().slice(0, 7); }
 
+  // A late capture affects freshness immediately. Trend lines keep the established
+  // eight-hour limit so the six-hour backup and late captures stay readable.
+  function isOverdue(sample, now = Date.now()) {
+    return !!sample && now - sample.time > (sample.freshForMs ?? gap);
+  }
+
+  function connects(previous, point) {
+    return previous?.amount != null && point?.amount != null &&
+      (point.continues || point.time - previous.time <= gap);
+  }
+
+  function intervalNote(samples) {
+    const irregular = samples.some((sample, i) => i > 0 && isOverdue(samples[i - 1], sample.time));
+    return irregular ? ' · Irregular intervals. Lines connect readings up to 8 hours apart.' : '';
+  }
+
   function parseMonth(data, month) {
     if (data?.schema !== 1 || data.month !== month || !Array.isArray(data.samples) || !data.samples.length) {
       throw new Error('Invalid stock history file');
@@ -70,7 +86,7 @@
       if (!stock.size) throw new Error('Empty stock sample');
       // Schema 1 quantities stay readable even if optional finances are unavailable.
       const finance = sample.finance && sample.finance.pricesAt === sample.at ? sample.finance : null;
-      return { time, stock, finance, gap: sample.intervalMinutes === 30 ? 45 * 60000 : gap };
+      return { time, stock, finance, freshForMs: sample.intervalMinutes === 30 ? 45 * 60000 : gap };
     });
   }
 
@@ -125,7 +141,7 @@
 
   function summarize(samples, key, start, end) {
     const points = samples.filter(s => s.time >= start && s.time <= end)
-      .map(s => ({ time: s.time, gap:s.gap, amount: s.stock.get(key)?.amount ?? null }));
+      .map(s => ({ time: s.time, freshForMs: s.freshForMs, amount: s.stock.get(key)?.amount ?? null }));
     const measured = points.filter(p => p.amount !== null);
     const first = measured[0] || null, last = measured.at(-1) || null;
     return { key, points, measured, first, last, delta: measured.length > 1 ? last.amount - first.amount : null };
@@ -236,7 +252,7 @@
     status.textContent = state.error
       ? (current ? 'Archive unavailable · ' + asOf : 'Stock history is unavailable. Try refreshing.')
       : (state.pending ? 'Loading stock history…' + (asOf ? ' · ' + asOf : '') :
-        (current ? asOf + (end-current.time>(current.gap??gap) ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
+        (current ? asOf + (isOverdue(current, end) ? ' · Next snapshot overdue' : '') : 'Waiting for the first GitHub snapshot.'));
     panel.querySelector('[data-history-refresh]').disabled = state.pending;
     panel.querySelectorAll('[data-history-days]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.historyDays === state.period)));
     const single = panel.querySelector('.stock-history-results'), all = panel.querySelector('[data-history-cards]');
@@ -254,6 +270,7 @@
     const bounds = { start: chartStart, end };
     coverage.textContent = visible.length
       ? visible.length + ' archived snapshots · ' + stamp.format(visible[0].time) + ' to ' + stamp.format(visible.at(-1).time)
+        + intervalNote(visible)
         + (Number.isFinite(start) && firstAvailable > start ? ' · Earlier data not recorded in this range.' : '')
       : 'No snapshots in this period.';
     const options = choicesFor(state.samples,state.group,start,end), names = new Map(options);
@@ -288,7 +305,7 @@
         <small>${fmt(s.first?.amount??null)} → ${fmt(s.last?.amount??null)} · ${s.measured.length} points</small></span>
         <strong data-direction="${direction(s.delta)}">${deltaText(s.delta)}</strong>
         <button type="button" data-history-remove="${esc(s.key)}" aria-label="Remove ${esc(s.name)}">×</button></div>`).join('');
-      compare.querySelector('figcaption').textContent = series.length ? 'Shared scale in stock units. Missing samples are gaps, not zero.' : 'Choose up to five commodities to compare.';
+      compare.querySelector('figcaption').textContent = series.length ? 'Shared scale in stock units. Unreported quantities leave gaps.' : 'Choose up to five commodities to compare.';
       compare.querySelector('figure').hidden = !series.length;
       if (series.length) registerChart(compare.querySelector('canvas'),series,bounds);
     } else {
@@ -318,14 +335,14 @@
         const columnPoints=[...new Set([first,low,high,last])].sort((a,b)=>a.time-b.time);
         // Only the first point may follow a true time gap. Points omitted
         // inside a continuous column must not disconnect its extrema.
-        columnPoints.forEach((point,i)=>out.push(i?{...point,gap:Infinity}:point));
+        columnPoints.forEach((point,i)=>out.push(i?{...point,continues:true}:point));
       }
       first=null;
     }
     for(const point of points){
       if(point.amount===null){flush();if(out.at(-1)?.amount!==null)out.push(point);continue;}
       const next=Math.floor(x(point.time));
-      if(first && (next!==column || point.time-last.time>(point.gap??gap)))flush();
+      if(first && (next!==column || !connects(last,point)))flush();
       if(!first){first=low=high=point;column=next;}
       if(point.amount<low.amount)low=point;
       if(point.amount>high.amount)high=point;
@@ -370,7 +387,7 @@
       ctx.beginPath();let previous=null;
       for (const p of condensed(s.points, x, width)) {
         if(p.amount===null){previous=null;continue;}
-        if(previous&&p.time-previous.time<=(p.gap??gap))ctx.lineTo(x(p.time),y(p.amount));
+        if(connects(previous,p))ctx.lineTo(x(p.time),y(p.amount));
         else ctx.moveTo(x(p.time),y(p.amount));
         previous=p;
       }
@@ -379,7 +396,7 @@
       for (let i=0;i<s.points.length;i++) {
         const p=s.points[i];if(p.amount===null)continue;
         const before=s.points[i-1], after=s.points[i+1];
-        const connected=(before?.amount!=null&&p.time-before.time<=(p.gap??gap))||(after?.amount!=null&&after.time-p.time<=(after.gap??gap));
+        const connected=connects(before,p)||connects(p,after);
         if(s.measured.length>Math.max(32,width/4)&&connected)continue;
         ctx.beginPath();ctx.arc(x(p.time),y(p.amount),mini?2:3,0,2*Math.PI);ctx.fill();
       }
@@ -433,7 +450,8 @@
     panel.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap, archive, drawChart, periods };
+  app.stockHistory = { periodStart, parseMonth, choicesFor, summarize, loadArchive, openWeek, gap, archive, drawChart, periods,
+    isOverdue, connects, intervalNote };
   app.lifecycle.on('command:ready','stock-history',75,mount);
   app.lifecycle.on('inventory:view','stock-history',75,({view})=>{
     if(view!=='history')return;

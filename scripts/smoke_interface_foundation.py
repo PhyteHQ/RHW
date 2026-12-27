@@ -238,6 +238,7 @@ def main():
             [0.4,{'Food Rations':0,'Reactor Systems':5,'Niobium Ore':6,'Crew':12,'Scientists':2,'Niobium':800,'Toxic Waste':5,'Bretonia Battleship':1,'Civilian Cruiser':1,'Unknown Stock':9}]
           ].map(([age,stock])=>({at:new Date(now-age*hour).toISOString(),stock}));
           const last=samples.at(-1);
+          samples.at(-2).intervalMinutes=30;
           last.intervalMinutes=30;
           last.finance={pricesAt:last.at,baseCredits:7654321,totalAssetsAtCost:8123456,
             inventoryAtCost:469135,inventoryAtSaleValue:null,knownSale:99999,positions:6,
@@ -374,12 +375,14 @@ def main():
           const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           await frame();
           const trend=document.querySelector('#maintenanceList [data-trend="food rations"]');
-          const samples=!!trend?.querySelector('svg path')&&trend.dataset.direction==='down';
+          const path=trend?.querySelector('svg path')?.getAttribute('d')||'';
+          const samples=path.split('M').length===3&&path.split('L').length===2&&trend.dataset.direction==='down';
           const requests=window.__rhwHistoryRequests.length;
           trend.click();
           await frame();
           const week=!byId('inventoryHistoryPanel').hidden&&document.querySelector('[data-history-item]').value==='food rations'
             &&document.querySelector('[data-history-days="7"]').getAttribute('aria-pressed')==='true'
+            &&document.querySelector('[data-history-coverage]').textContent.includes('Irregular intervals')
             &&window.__rhwHistoryRequests.length===requests;
           byId('inventoryStatusTab').click();
           window.__rhwBeforeComparison=allBases;

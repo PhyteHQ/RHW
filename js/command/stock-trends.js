@@ -10,21 +10,21 @@
   let frame = 0;
   const plots = new Map();
 
-  // Shared scale in time. Preserve empty intervals and isolated samples,
+  // Shared scale in time. Preserve long gaps and isolated samples,
   // including real zeros. A nearly flat line should not oscillate wildly.
   function trace(series, start, end) {
     if (!series.measured.length || end <= start) return '';
     const values = series.measured.map(p => p.amount);
     const low = Math.min(...values), high = Math.max(...values);
     const range = Math.max(1, high - low, high * .04);
-    let path = '', lastTime = null;
+    let path = '', previous = null;
     for (const point of series.points) {
-      if (point.amount === null) { lastTime = null; continue; }
+      if (point.amount === null) { previous = null; continue; }
       const x = 2 + 96 * (point.time - start) / (end - start);
       const y = 13 - 20 * (point.amount - (low + high) / 2) / range;
-      const connected = lastTime !== null && point.time - lastTime <= (point.gap ?? history.gap);
+      const connected = history.connects(previous, point);
       path += (connected ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2) + (connected ? '' : 'l0 0');
-      lastTime = point.time;
+      previous = point;
     }
     return path;
   }
@@ -34,7 +34,7 @@
     const end = updated, start = history.periodStart(end, '7');
     const series = history.summarize(samples, key, start, end);
     const path = trace(series, start, end);
-    const overdue = series.last && end - series.last.time > (series.last.gap ?? history.gap);
+    const overdue = history.isOverdue(series.last, end);
     const direction = overdue || series.delta === null ? 'muted' : series.delta > 0 ? 'up' : series.delta < 0 ? 'down' : 'flat';
     const change = series.delta === null ? 'One observation' :
       'Recorded change ' + (series.delta > 0 ? '+' : '') + app.util.number(series.delta);
