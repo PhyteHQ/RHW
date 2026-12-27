@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Verify that the collector writes only observed RHW counts."""
 
+from contextlib import redirect_stdout, redirect_stderr
+from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -68,12 +71,98 @@ class StockHistoryTest(unittest.TestCase):
             target.write_text(json.dumps({'fetchedAt':old}))
             self.assertFalse(market_due(target, '2026-12-26T08:37:00Z'))
             self.assertTrue(market_due(target, '2026-12-26T09:07:00Z'))
-            (Path(folder) / 'index.json').write_text(json.dumps({'latest':old}))
+            append_sample(Path(folder), old, {'Water': 10})
             with patch('sys.argv', ['collector', '--directory', folder]), \
                     patch('capture_stock_history.utc_now', return_value='2026-12-26T08:08:09Z'), \
                     patch('capture_stock_history.fetch_json') as fetch:
                 main()
             fetch.assert_not_called()
+
+    def test_schedule_with_lost_starts(self):
+        start = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+        for attempts in ((7, 17, 27), (17, 27), (27,)):
+            with self.subTest(attempts=attempts):
+                last, readings = None, []
+                for slot in range(48):
+                    for minute in attempts:
+                        now = start + timedelta(minutes=slot*30+minute)
+                        when = now.isoformat().replace('+00:00', 'Z')
+                        if stock_due(last, when, False):
+                            readings.append(slot)
+                            last = when
+                self.assertEqual(readings, list(range(48)))
+        # A late retry at :27 must not trigger another read ten minutes later.
+        last = '2026-12-27T13:27:00Z'
+        self.assertFalse(stock_due(last, '2026-12-27T13:37:00Z', False))
+        self.assertTrue(stock_due(last, '2026-12-27T13:47:00Z', False))
+        self.assertFalse(stock_due(last, '2026-12-27T14:11:59Z', True))
+        self.assertTrue(stock_due(last, '2026-12-27T14:12:00Z', True))
+
+    @patch.dict(os.environ, {'GITHUB_REF': 'refs/heads/main'})
+    def test_index_only_gate_never_reads_darkstat_or_writes_files(self):
+        with TemporaryDirectory() as folder, \
+                patch('sys.argv', ['collector', '--directory', folder, '--check-only']), \
+                patch('capture_stock_history.fetch_json') as fetch:
+            path = Path(folder) / 'index.json'
+            with self.assertRaises(ValueError):
+                main()
+            old = '2026-12-27T13:07:00Z'
+            path.write_text(json.dumps({'schema': 1, 'months': ['2026-12'], 'latest': old}))
+            before = path.read_bytes()
+            for now, expected in [('13:17:00', 'fresh'), ('13:27:00', 'fresh'), ('13:37:00', 'due'),
+                                  ('18:30:00', 'due')]:
+                out, err = StringIO(), StringIO()
+                with patch('capture_stock_history.utc_now', return_value=f'2026-12-27T{now}Z'), \
+                        redirect_stdout(out), redirect_stderr(err):
+                    main()
+                self.assertEqual(out.getvalue().strip(), expected)
+                self.assertEqual('::warning::' in err.getvalue(), now == '18:30:00')
+            self.assertEqual(list(Path(folder).iterdir()), [path])
+            self.assertEqual(path.read_bytes(), before)
+            path.write_text(json.dumps({'schema': 1, 'months': ['2026-10'], 'latest': old}))
+            with self.assertRaises(ValueError):
+                main()
+            fetch.assert_not_called()
+
+    def test_retries_and_backup_share_real_time_slots(self):
+        payload = [{'name': 'Resolution Heavy Works', 'money': 50, 'shop_items': [
+            {'name': 'Water', 'nickname': 'commodity_water', 'quantity': 0, 'sell_price': 5}]}]
+        npc = [{'nickname': 'npc', 'market_goods': [
+            {'name': 'Water', 'nickname': 'commodity_water', 'base_sells': True, 'price_base_sells_for': 5}]}]
+        with TemporaryDirectory() as folder, patch('sys.argv', ['collector', '--directory', folder]), \
+                patch('capture_stock_history.fetch_pobs', return_value=payload) as fetch, \
+                patch('capture_stock_history.fetch_json', return_value=npc) as market, redirect_stdout(StringIO()):
+            def run(when, ref='main'):
+                with patch.dict(os.environ, {'GITHUB_REF': 'refs/heads/' + ref}), \
+                        patch('capture_stock_history.utc_now', return_value=when):
+                    main()
+            run('2026-12-31T23:07:00Z')
+            run('2026-12-31T23:17:00Z')
+            run('2026-12-31T23:27:00Z')
+            run('2026-12-31T23:37:00Z', 'stock-history-trigger')
+            self.assertEqual(fetch.call_count, 1)
+            with patch('capture_stock_history.fetch_pobs', side_effect=TimeoutError), self.assertRaises(TimeoutError):
+                run('2026-12-31T23:37:04Z')
+            run('2026-12-31T23:47:00Z', 'stock-history-clock')
+            run('2026-12-31T23:47:01Z')
+            self.assertEqual(market.call_count, 1)
+            run('2027-01-01T00:07:00Z')
+            self.assertEqual(market.call_count, 2)
+            run('2027-01-01T02:39:00Z', 'stock-history-trigger')
+            run('2027-01-01T02:43:00Z', 'stock-history-clock')
+            run('2027-01-01T02:47:00Z')
+            self.assertEqual(fetch.call_count, 4)
+            self.assertEqual(market.call_count, 2)
+            months = Path(folder) / 'months'
+            dec, jan = [json.loads((months / f'{m}.json').read_text())['samples']
+                        for m in ['2026-12', '2027-01']]
+            self.assertEqual([s['at'] for s in dec + jan], [
+                '2026-12-31T23:07:00Z', '2026-12-31T23:47:00Z',
+                '2027-01-01T00:07:00Z', '2027-01-01T02:39:00Z'])
+            for sample in dec + jan:
+                self.assertEqual(sample['stock'], {'Water': 0})
+                self.assertEqual(sample['intervalMinutes'], 30)
+                self.assertEqual(sample['finance']['pricesAt'], sample['at'])
 
     def test_frozen_basis(self):
         with TemporaryDirectory() as folder:
@@ -92,6 +181,18 @@ class StockHistoryTest(unittest.TestCase):
             self.assertEqual([p['basisIndex'] for p in entries], [0,0,1])
             self.assertEqual(entries[0]['fallback'],1)
             self.assertTrue((directory / 'months/2026-12-bases.json').exists())
+
+    def test_partial_checkout_cannot_reset_recorded_bases(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            valuation = {'summary': {'baseCredits': 123}, 'basis': {'prices': []}}
+            append_sample(directory, '2026-12-27T13:07:00Z', {'Water': 10}, valuation)
+            path = directory / 'months/2026-12-bases.json'
+            path.unlink()
+            before = {p: p.read_bytes() for p in directory.rglob('*.json')}
+            with self.assertRaisesRegex(ValueError, 'Missing recorded price basis'):
+                append_sample(directory, '2026-12-27T13:37:00Z', {'Water': 11}, valuation)
+            self.assertEqual({p: p.read_bytes() for p in directory.rglob('*.json')}, before)
 
     def test_mox_basis_change_preserves_original_observation(self):
         with TemporaryDirectory() as folder:
