@@ -31,13 +31,14 @@ function marketBaseIsLocal(base) {
 }
 
 function validMarketPrice(item) {
-  const price = priceBuy(item);
+  const keys = ['price_to_buy_from_base','buy_price','price_buy'];
+  const price = keys.some(key => Object.hasOwn(item, key)) ? firstValidPrice(item, keys) : priceBuy(item);
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 function marketFeedstock(base, name) {
   const item = Array.isArray(base?.shop_items)
-    ? base.shop_items.find(entry => commodityKey(entry) === keyFromName(name)) : null;
+    ? base.shop_items.find(entry => entry && commodityKey(entry) === keyFromName(name)) : null;
   const raw = item?.quantity ?? item?.amount ?? item?.stock;
   const reported = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '');
   // Input stocks include reserves. Missing/invalid telemetry is not a zero,
@@ -82,6 +83,7 @@ function renderMaterialsScan() {
 function marketMaterialIdentity(name) {
   return {
     'gold': { family: 'gold', kind: 'metal', symbol: 'Au', label: 'REFINED METAL' },
+    'wildcat gold': { family: 'gold', kind: 'metal', symbol: 'Au', label: 'WILDCAT' },
     'gold ore': { family: 'gold', kind: 'ore', symbol: 'Au', label: 'REFINING INPUT' },
     'niobium': { family: 'niobium', kind: 'metal', symbol: 'Nb', label: 'REFINED METAL' },
     'niobium ore': { family: 'niobium', kind: 'ore', symbol: 'Nb', label: 'REFINING INPUT' },
@@ -91,191 +93,168 @@ function marketMaterialIdentity(name) {
   }[keyFromName(name)] || null;
 }
 
-// Both Logistics views share offer selection, reserve handling and price rules.
+// Compare reported sale quotes. The Trade Desk checks a specific ship and ID.
+function marketDataStale() {
+  return dataIsStale || (typeof rhwBase !== 'undefined' && telemetrySnapshot().stale);
+}
+
+function collectMarketOffers(targetName, sort, feedstocks, externalOnly) {
+  const key = keyFromName(targetName);
+  const offers = [], unverified = [];
+  let local = null;
+  for (const base of allBases) {
+    if (!Array.isArray(base?.shop_items)) continue;
+    const own = marketBaseIsLocal(base);
+    if (own && externalOnly) continue;
+    const item = base.shop_items.find(entry => entry && commodityKey(entry) === key);
+    if (!item || item.missing || item.synthetic || item.base_sells === false) continue;
+    const total = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
+    const reserve = apiStockBoundary(item).min;
+    if (total === null || total <= 0 || (reserve !== null && total <= reserve)) continue;
+    const name = String(base.name || base.nickname || '').trim() || 'UNKNOWN BASE';
+    const price = validMarketPrice(item);
+    const reason = base.is_fallback_info ? 'Fallback data' : reserve === null ? 'Reserve unknown'
+      : price === null ? 'NOT LISTED' : '';
+    if (reason) {
+      unverified.push({ name, reason });
+      continue;
+    }
+    const system = marketBaseSystem(base);
+    const access = Number(base.defense_mode);
+    const checks = [];
+    if (!own && system === 'UNKNOWN SYSTEM') checks.push('Location unknown');
+    if (!own && (access === 2 || access === 3)) checks.push('Approval required');
+    else if (!own && access !== 1) checks.push('Access unverified');
+    const offer = { name, baseKey: normalize(base.nickname || name), local: own, system, checks, price,
+      q: total - reserve, total, reserve,
+      feedstock: feedstocks[key] ? marketFeedstock(base, feedstocks[key]) : null };
+    if (own) local = offer;
+    offers.push(offer);
+  }
+
+  const byPrice = (a, b) => a.price - b.price || b.q - a.q || a.name.localeCompare(b.name);
+  offers.sort(byPrice);
+  const best = offers[0];
+  const external = offers.find(offer => !offer.local);
+  if (sort === 'stock') offers.sort((a, b) => b.q - a.q || byPrice(a, b));
+  unverified.sort((a, b) => a.name.localeCompare(b.name));
+  return { targetName, offers, best, external, local, unverified };
+}
+
+function marketComparison({ local, external }) {
+  if (!local || !external) return '';
+  const gap = local.price - external.price;
+  const percent = (100 * Math.abs(gap) / external.price).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  const title = gap < 0 ? 'RHW leads' : gap > 0 ? 'RHW premium' : 'RHW tied';
+  const detail = gap === 0 ? 'Matches best external price'
+    : formatCurrency(Math.abs(gap)) + ' (' + percent + '%) ' + (gap < 0 ? 'below' : 'above') + ' best external';
+  return '<div class="market-comparison" data-gap="' + Math.sign(gap) + '"><strong>' + title + '</strong> ' + escapeHTML(detail) + '</div>';
+}
+
+function marketOfferRow(offer, best, maxQ, stale) {
+  const isBest = offer.price === best.price;
+  const fillPct = Math.max(3, Math.min(100, (offer.q / maxQ) * 100));
+  const rowClass = stale ? 'stale' : 'info';
+  const labels = [offer.local ? 'RHW LOCAL' : '', offer.system === 'UNKNOWN SYSTEM' ? '' : offer.system,
+    ...offer.checks, isBest ? 'BEST PRICE' : ''].filter(Boolean).join(' · ');
+  const input = offer.feedstock;
+  const inputStock = input ? `
+      <div class="market-feedstock${input.quantity === null ? ' unknown' : ''}${stale ? ' stale' : ''}" data-market-feedstock="${escapeHTML(keyFromName(input.name))}" data-tooltip="Total input stock including reserves. Other inputs and facilities are also required.">
+        <span>${stale ? 'Cached · ' : ''}${escapeHTML(input.name)} at base</span>
+        <strong>${input.quantity === null ? 'NOT REPORTED' : number(input.quantity)}</strong>
+      </div>` : '';
+  return `
+    <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}${isBest ? ' best-quote' : ''}">
+      <div class="supplier-commodity-name">
+        <strong>${escapeHTML(offer.name)}</strong>
+        <small class="${rowClass}">${escapeHTML(labels)}</small>
+      </div>
+      <div class="supplier-commodity-metric stock">
+        <small>${offer.local ? 'Above reserve' : 'For sale'}</small>
+        <strong data-val="${number(offer.q)}">${number(offer.q)}</strong>
+      </div>
+      <div class="supplier-commodity-metric price">
+        <small>${offer.local ? 'RHW sells' : 'Unit price'}</small>
+        <strong data-val="${escapeHTML(formatCurrency(offer.price))}">${escapeHTML(formatCurrency(offer.price))}</strong>
+      </div>
+      ${inputStock}
+      <div class="supplier-progress-wrap" data-tooltip="${number(offer.q)} FOR SALE // ${number(offer.total)} TOTAL · ${number(offer.reserve)} BASE RESERVE">
+        <div class="supplier-progress-fill ${rowClass}" style="width:${fillPct}%;"></div>
+      </div>
+    </div>`;
+}
+
 function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = {} }) {
   if (!grid || !enabled) return { totalOffers: 0, uniqueBases: 0, pending: false };
-
   const focusedToggle = document.activeElement?.matches('.market-mobile-toggle') && grid.contains(document.activeElement)
     ? document.activeElement.closest('.market-card')?.dataset.marketCommodity : null;
-
   updateMarketSortButtons();
-
-  if (!targets.length) {
-    if (meta) meta.textContent = 'NO CHANNELS CONFIGURED';
-    grid.innerHTML = '<div class="supplier-empty">MARKET SCAN STANDBY<small>NO SCAN TARGETS CONFIGURED</small></div>';
-    return { totalOffers: 0, uniqueBases: 0, pending: false };
-  }
-
-  if (!Array.isArray(allBases) || !allBases.length) {
+  if (!targets.length || !Array.isArray(allBases) || !allBases.length) {
     const failed = Boolean(lastSyncError);
-    if (meta) meta.textContent = failed ? 'TELEMETRY UNAVAILABLE' : 'AWAITING FIRST TELEMETRY BURST';
-    grid.innerHTML = `<div class="supplier-empty">${failed ? 'MARKET DATA UNAVAILABLE' : 'MARKET SCAN PENDING'}<small>${failed ? 'SYNC FAILED // RETRY WITH REFRESH' : 'AWAITING FIRST TELEMETRY BURST'}</small></div>`;
-    return { totalOffers: 0, uniqueBases: 0, pending: true };
+    const state = !targets.length ? 'NO CHANNELS CONFIGURED' : failed ? 'MARKET DATA UNAVAILABLE' : 'MARKET SCAN PENDING';
+    if (meta) meta.textContent = state;
+    grid.innerHTML = '<div class="supplier-empty">' + state + (failed ? '<small>Retry with Refresh</small>' : '') + '</div>';
+    return { totalOffers: 0, uniqueBases: 0, pending: !!targets.length };
   }
 
+  const stale = marketDataStale();
+  const externalOnly = typeof marketExternalOnly !== 'undefined' && marketExternalOnly;
+  const station = externalOnly ? null : allBases.find(marketBaseIsLocal);
   const sellerKeys = new Set();
-  const station = allBases.find(marketBaseIsLocal);
+  const cards = targets.map(name => collectMarketOffers(name, sort, feedstocks, externalOnly));
   let totalOffers = 0;
-  const cards = targets.map(targetName => {
-    const key = keyFromName(targetName);
-    let localOffer = null;
-    const priced = [];
-    const unlisted = [];
-
-    for (const base of allBases) {
-      if (!base || !Array.isArray(base.shop_items)) continue;
-      const item = base.shop_items.find(entry => commodityKey(entry) === key);
-      if (!item) continue;
-
-      const total = quantity(item);
-      const reserve = Math.max(0, minStock(item) || 0);
-      const sellable = Math.max(0, total - reserve);
-      if (sellable <= 0) continue;
-
-      const name = String(base.name || base.nickname || 'UNKNOWN BASE').trim() || 'UNKNOWN BASE';
-      const baseKey = normalize(name);
-      const offer = {
-        baseKey,
-        name,
-        local: marketBaseIsLocal(base),
-        system: marketBaseSystem(base),
-        q: sellable,
-        total,
-        reserve,
-        price: validMarketPrice(item),
-        feedstock: feedstocks[key] ? marketFeedstock(base, feedstocks[key]) : null
-      };
-
-      // Keep local stock for reference, outside the external purchase ranking.
-      if (offer.local) { localOffer = offer; continue; }
-      if (offer.price === null) unlisted.push(offer);
-      else {
-        priced.push(offer);
-        sellerKeys.add(baseKey);
-        totalOffers += 1;
-      }
-    }
-
-    const bestPrice = priced.length ? Math.min(...priced.map(offer => offer.price)) : null;
-    if (sort === 'stock') {
-      priced.sort((a, b) => (b.q - a.q) || (a.price - b.price) || a.name.localeCompare(b.name));
-    } else {
-      priced.sort((a, b) => (a.price - b.price) || (b.q - a.q) || a.name.localeCompare(b.name));
-    }
-    unlisted.sort((a, b) => (b.q - a.q) || a.name.localeCompare(b.name));
-
-    let visiblePriced = priced.slice(0, 6);
-    const bestOffer = sort === 'stock' && bestPrice !== null
-      ? priced.find(offer => offer.price === bestPrice)
-      : null;
-    if (bestOffer && !visiblePriced.includes(bestOffer)) {
-      visiblePriced = visiblePriced.length < 6
-        ? [...visiblePriced, bestOffer]
-        : [...visiblePriced.slice(0, 5), bestOffer];
-    }
-    const remainingSlots = Math.max(0, 6 - visiblePriced.length);
-    const visibleUnlisted = unlisted.slice(0, remainingSlots);
-    let allVisible = [...visiblePriced, ...visibleUnlisted];
-
-
-    if (localOffer && !allVisible.includes(localOffer)) {
-      if (allVisible.length < 6) allVisible.push(localOffer);
-      else {
-        let replaceIndex = allVisible.length - 1;
-        if (bestOffer && allVisible[replaceIndex] === bestOffer) {
-          replaceIndex = allVisible.findLastIndex(offer => offer !== bestOffer);
-        }
-        if (replaceIndex >= 0) allVisible[replaceIndex] = localOffer;
-      }
-    }
-
-    const compareOffers = sort === 'stock'
-      ? ((a, b) => (b.q - a.q) || ((a.price ?? Infinity) - (b.price ?? Infinity)) || a.name.localeCompare(b.name))
-      : ((a, b) => ((a.price ?? Infinity) - (b.price ?? Infinity)) || (b.q - a.q) || a.name.localeCompare(b.name));
-    allVisible.sort((a, b) => Number(a.local) - Number(b.local) || compareOffers(a, b));
-    const maxQ = Math.max(0, ...allVisible.filter(offer => !offer.local).map(offer => offer.q));
-
-    return { targetName, priced, unlisted, bestPrice, allVisible, maxQ };
-  });
-
-  if (meta) {
-    const cachePrefix = dataIsStale ? 'CACHE ONLY · ' : '';
-    meta.textContent = `${cachePrefix}${sellerKeys.size} BASE${sellerKeys.size === 1 ? '' : 'S'} · ${totalOffers} PRICED OFFER${totalOffers === 1 ? '' : 'S'}`;
+  for (const card of cards) {
+    totalOffers += card.offers.length;
+    card.offers.forEach(offer => sellerKeys.add(offer.baseKey));
   }
+  if (meta) meta.textContent = (stale ? 'CACHE ONLY · ' : '') + sellerKeys.size + ' BASE' +
+    (sellerKeys.size === 1 ? '' : 'S') + ' · ' + totalOffers + ' PRICED OFFER' + (totalOffers === 1 ? '' : 'S');
 
   grid.innerHTML = cards.map(card => {
-    const title = CANONICAL_NAMES[keyFromName(card.targetName)] || displayRecipeName(card.targetName);
-    const identity = marketMaterialIdentity(card.targetName);
-    const state = dataIsStale ? 'stale' : (card.priced.length ? 'ok' : (card.unlisted.length ? 'low' : 'empty'));
-    const rows = card.allVisible.map(offer => {
-      const isUnlisted = offer.price === null;
-      const isBest = !offer.local && !isUnlisted && card.bestPrice !== null && offer.price === card.bestPrice;
-      const fillPct = !offer.local && card.maxQ > 0 ? Math.max(3, Math.min(100, (offer.q / card.maxQ) * 100)) : 0;
-      const rowClass = dataIsStale ? 'stale' : (isUnlisted ? 'unlisted' : 'info');
-      const localLabel = offer.local ? 'RHW LOCAL / OWN FACILITY · ' : '';
-      const note = `${localLabel}${offer.system.toUpperCase()}${isBest ? ' · BEST PRICE' : ''}${isUnlisted ? ' · STOCK DETECTED / NOT LISTED' : ''}`;
-      const priceText = isUnlisted ? 'NOT LISTED' : formatCurrency(offer.price);
-      const input = offer.feedstock;
-      const inputStock = input ? `
-          <div class="market-feedstock${input.quantity === null ? ' unknown' : ''}${dataIsStale ? ' stale' : ''}" data-market-feedstock="${escapeHTML(keyFromName(input.name))}" data-tooltip="Total reported input stock at this base, including reserves. Production also depends on other inputs and facilities.">
-            <span>${dataIsStale ? 'Cached · ' : ''}${escapeHTML(input.name)} at base</span>
-            <strong>${input.quantity === null ? 'NOT REPORTED' : number(input.quantity)}</strong>
-          </div>` : '';
-      return `
-        <div class="supplier-commodity-row ${rowClass}${offer.local ? ' rhw-local-offer' : ''}${isBest ? ' best-quote' : ''}">
-          <div class="supplier-commodity-name">
-            <strong>${escapeHTML(offer.name)}</strong>
-            <small class="${rowClass}">${escapeHTML(note)}</small>
-          </div>
-          <div class="supplier-commodity-metric stock">
-            <small>${offer.local ? 'Above reserve' : 'For Sale'}</small>
-            <strong class="scramble-market" data-val="${number(offer.q)}"></strong>
-          </div>
-          <div class="supplier-commodity-metric price">
-            <small>${offer.local ? 'RHW sells' : 'Unit Price'}</small>
-            <strong class="scramble-market${isUnlisted ? ' unlisted' : ''}" data-val="${escapeHTML(priceText)}"></strong>
-          </div>
-          ${inputStock}
-          <div class="supplier-progress-wrap" data-tooltip="${number(offer.q)} FOR SALE // ${number(offer.total)} TOTAL · ${number(offer.reserve)} BASE RESERVE">
-            <div class="supplier-progress-fill ${dataIsStale ? 'stale' : (isUnlisted ? 'low' : 'info')}" style="width:${fillPct}%;"></div>
-          </div>
-        </div>`;
-    }).join('');
-
-    const empty = '<div class="supplier-commodity-row market-empty-row"><div class="supplier-commodity-name"><strong>NO SELLERS FOUND</strong><small>NO BASE ABOVE ITS MINIMUM RESERVE</small></div></div>';
-    const pricedCount = card.priced.length;
-    const unlistedCount = card.unlisted.length;
-    const winner = card.bestPrice === null ? null : card.priced.find(offer => offer.price === card.bestPrice);
-    const bestPrice = card.bestPrice === null ? '—' : formatCurrency(card.bestPrice);
-    const local = station?.shop_items?.find(item => commodityKey(item) === keyFromName(card.targetName));
+    const { targetName, offers, best, unverified } = card;
+    const title = CANONICAL_NAMES[keyFromName(targetName)] || displayRecipeName(targetName);
+    const identity = marketMaterialIdentity(targetName);
+    const state = stale ? 'stale' : offers.length ? 'ok' : unverified.length ? 'low' : 'empty';
+    const maxQ = offers.reduce((max, offer) => Math.max(max, offer.q), 0);
+    const rows = offers.map(offer => marketOfferRow(offer, best, maxQ, stale)).join('');
+    const empty = '<div class="supplier-commodity-row market-empty-row"><div class="supplier-commodity-name"><strong>NO SELLERS FOUND</strong><small>No confirmed offers above reserve</small></div></div>';
+    const winner = offers[0];
+    const byStock = sort === 'stock';
+    const metric = !winner ? '—' : byStock ? number(winner.q) : formatCurrency(winner.price);
+    const caption = (externalOnly ? 'External · ' : '') + (byStock ? 'Most stock' : 'Best price');
+    const headline = winner ? winner.name + ' · ' + (byStock ? formatCurrency(winner.price) + ' / unit' : number(winner.q) + ' available') : '';
+    const local = Array.isArray(station?.shop_items) && !station.is_fallback_info
+      ? station.shop_items.find(item => item && !item.missing && !item.synthetic && commodityKey(item) === keyFromName(targetName)) : null;
     const here = firstFiniteApiStockValue(local, ['quantity','amount','stock']);
-    const payout = firstFiniteApiStockValue(local, ['price_to_sell_to_base','sell_price','price_sell']);
-    const localNote = `RHW stock · ${here === null ? 'Unknown' : number(here)}${payout > 0 ? ` · Pays ${formatCurrency(payout)} / unit` : ''}`;
+    const payout = local?.base_buys === false ? null : firstFiniteApiStockValue(local, ['price_to_sell_to_base','sell_price','price_sell']);
+    const localNote = 'RHW stock · ' + (here === null ? 'Unknown' : number(here)) + (payout > 0 ? ' · Pays ' + formatCurrency(payout) + ' / unit' : '');
     const route = typeof supplyRouteButton === 'function' ? supplyRouteButton(title) : '';
-    const linkClass = dataIsStale ? 'stale' : (pricedCount ? 'online' : (unlistedCount ? 'degraded' : 'idle'));
-    const linkText = dataIsStale ? 'STALE DATA' : (pricedCount ? 'SCAN LIVE' : (unlistedCount ? 'UNLISTED STOCK' : 'NO SUPPLY'));
-
+    const linkClass = stale ? 'stale' : winner ? 'online' : unverified.length ? 'degraded' : 'idle';
+    const linkText = stale ? 'STALE DATA' : winner ? 'SCAN LIVE' : unverified.length ? 'UNVERIFIED' : 'NO SUPPLY';
+    const uncertain = unverified.length ? `<details class="market-unverified"><summary>${unverified.length} unverified</summary>
+      ${unverified.map(row => '<div>' + escapeHTML(row.name) + ' · ' + escapeHTML(row.reason) + '</div>').join('')}</details>` : '';
     return `
-      <div class="supplier-card market-card ${state}${identity ? ' market-material-card' : ''}"${identity ? ` data-market-family="${identity.family}" data-market-kind="${identity.kind}"` : ''} data-market-commodity="${escapeHTML(keyFromName(card.targetName))}">
-        <div class="supplier-scanline"></div>
+      <div class="supplier-card market-card ${state}${identity ? ' market-material-card' : ''}"${identity ? ` data-market-family="${identity.family}" data-market-kind="${identity.kind}"` : ''} data-market-commodity="${escapeHTML(keyFromName(targetName))}">
         <div class="remote-facility-head">
           ${identity ? `<span class="market-material-symbol" aria-hidden="true">${identity.symbol}</span>` : ''}
           <div class="market-card-heading">
             <div class="remote-card-meta">
               <span class="remote-badge">${identity ? identity.label : 'MARKET SCAN'}</span>
-              <span class="remote-badge">${pricedCount} OFFER${pricedCount === 1 ? '' : 'S'}</span>
+              <span class="remote-badge">${offers.length} OFFER${offers.length === 1 ? '' : 'S'}</span>
             </div>
             <div class="supplier-title">${escapeHTML(title)}</div>
             <div class="market-best-price rhw-key-metric">
-              <small class="rhw-key-metric-label">Best external price</small>
-              <strong class="rhw-key-metric-value">${escapeHTML(bestPrice)}</strong>
-              <span class="market-seller">${winner ? `${escapeHTML(winner.name)} · ${number(winner.q)} available` : unlistedCount ? 'No listed external price' : 'No external seller'}</span>
+              <small class="rhw-key-metric-label">${caption}</small>
+              <strong class="rhw-key-metric-value">${escapeHTML(metric)}</strong>
+              <span class="market-seller">${escapeHTML(headline)}</span>
             </div>
-            <div class="remote-facility-subline">${escapeHTML(localNote)}</div>
+            ${externalOnly ? '' : '<div class="remote-facility-subline">' + escapeHTML(localNote) + '</div>'}
           </div>
           <div class="market-route"><span class="remote-link-pill ${linkClass}">${linkText}</span>${route}</div>
         </div>
+        ${marketComparison(card)}
         <div class="supplier-commodity-list">${rows || empty}</div>
+        ${uncertain}
       </div>`;
   }).join('');
 
@@ -283,25 +262,24 @@ function renderCommodityScan({ grid, meta, targets, sort, enabled, feedstocks = 
   if (focusedToggle) {
     const card = [...grid.querySelectorAll('.market-card')].find(entry => entry.dataset.marketCommodity === focusedToggle);
     const toggle = card?.querySelector('.market-mobile-toggle');
-    // A refresh can remove the disclosure when fewer offers remain. Preserve
-    // the reader's position on that channel without focusing a hidden control.
     if (toggle && toggle.getClientRects().length) toggle.focus({ preventScroll: true });
     else if (card && card.getClientRects().length) {
       card.tabIndex = -1;
       card.focus({ preventScroll: true });
     }
   }
-  grid.querySelectorAll('.scramble-market').forEach(el => scrambleText(el, el.dataset.val));
   return { totalOffers, uniqueBases: sellerKeys.size, pending: false };
 }
 
+let marketWasStale = null;
 function renderSupplier() {
   if (!els.externalLogisticsPanel || (!FEATURES.materialsScan && !FEATURES.marketScan)) return;
 
+  marketWasStale = marketDataStale();
   const shipStats = renderMarketScan();
   const materialStats = renderMaterialsScan();
 
-  if (dataIsStale && lastLoaded) {
+  if (marketWasStale && lastLoaded) {
     const staleTime = lastLoaded.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setSupplierLinkState('stale', `CACHE ONLY · LAST SYNC ${staleTime}`);
     return;

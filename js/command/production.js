@@ -236,8 +236,8 @@ function updateSortArrows() {
   });
 }
 
-function analyzeRecipe(recipe, stockAvailable = true) {
-  const productItem = stockAvailable ? findCommodity(recipe.product) : null;
+function analyzeRecipe(recipe, stockAvailable = true, lookup = findCommodity) {
+  const productItem = stockAvailable ? lookup(recipe.product) : null;
   const productStock = firstFiniteApiStockValue(productItem, ['quantity', 'amount', 'stock']);
 
   const ingredientData = recipe.ingredients.map(pair => {
@@ -246,7 +246,7 @@ function analyzeRecipe(recipe, stockAvailable = true) {
 
     const names = recipe.inputOptions?.[originalName] || [originalName];
     const stocks = names.map(name => {
-      const item = stockAvailable ? findCommodity(name) : null;
+      const item = stockAvailable ? lookup(name) : null;
       return { name, item, stock: firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']) };
     });
     // An unlisted alternative contributes no reported stock. A reported item
@@ -279,7 +279,8 @@ function analyzeRecipe(recipe, stockAvailable = true) {
   const nextCycleGap = bottleneck ? bottleneck.nextCycleGap : 0;
   const cardState = possibleCycles === null ? 'waiting' : possibleCycles <= 0 ? 'critical' : possibleCycles < 10 ? 'low' : 'ok';
 
-  return { recipe, productItem, productStock, ingredientData, possibleCycles, possibleOutput, bottleneck, nextCycleGap, cardState };
+  const productMax = apiStockBoundary(productItem).max;
+  return { recipe, productItem, productStock, productMax, ingredientData, possibleCycles, possibleOutput, bottleneck, nextCycleGap, cardState };
 }
 
 let productionModuleFilter = 'all';

@@ -42,10 +42,11 @@ const DASHBOARD_CONFIG = Object.freeze({
   ]),
   materialsScan: Object.freeze([
     'Gold',
-    'Gold Ore',
     'Niobium',
-    'Niobium Ore',
+    'Wildcat Gold',
     'Silver',
+    'Gold Ore',
+    'Niobium Ore',
     'Silver Ore',
     'Prototype Components'
   ]),

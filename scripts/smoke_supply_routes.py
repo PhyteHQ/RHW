@@ -245,7 +245,7 @@ def main():
         base.ev(cdp, "(()=>{supplyFixture.pobs[0].shop_items[1].max_stock=40;supplySearch.click();return true})()")
         wait_for(cdp, "!supplySearch.disabled && supplyResults.dataset.stale==='false'")
         fresh = base.ev(cdp, "({pobs:supplyRequests.filter(x=>x==='pobs').length,maps:supplyRequests.filter(x=>x==='systems').length,opens:supplyCacheOpens,refs:supplyRequests.filter(x=>['commodities','ships','tractors','infocards'].includes(x)).length,quantity:document.querySelector('.supply-metrics strong').textContent,source:supplySource.textContent,status:supplyStatus.textContent})")
-        if fresh['pobs'] != prior['pobs'] + 1 or fresh['maps'] != prior['maps'] or fresh['opens'] != prior['opens'] or fresh['refs'] != prior['refs'] or fresh['quantity'] != '40' or 'REFRESHED EACH SEARCH' not in fresh['source'] or 'ROUTE MAP CHECKED' not in fresh['source'] or ' · DATA ' not in fresh['status'] or ' · SEARCH ' not in fresh['status']:
+        if fresh['pobs'] != prior['pobs'] + 1 or fresh['maps'] != prior['maps'] or fresh['opens'] != prior['opens'] or fresh['refs'] != prior['refs'] or fresh['quantity'] != '40' or 'POB STOCK RECEIVED' not in fresh['source'] or 'NPC PRICES' not in fresh['source'] or 'ROUTE MAP CHECKED' not in fresh['source'] or ' · DATA ' not in fresh['status'] or ' · SEARCH ' not in fresh['status']:
             raise RuntimeError(f'Warm searches must refresh only stock, reusing the checked map and reference data: {fresh}')
         # A manual map update is independent of trade loading and failure.
         base.ev(cdp, "(()=>{supplyFixture.pobs[0].shop_items[1].max_stock=20000;window.supplyMapOffline=true;supplyMapRefresh.click();return true})()")
@@ -459,6 +459,9 @@ def main():
         wait_for(cdp, "rhwSupplyDialog.open && supplyResults.dataset.stale==='false'")
         if not base.ev(cdp, "supplyQuantity.value==='7' && supplyPurchaseRequest.textContent==='Requested: 7 Ablative Armor Plating for Superstructure Systems batch 3' && document.querySelector('.supply-metrics strong')?.textContent==='7'"):
             raise RuntimeError('The recipe icon must carry the third-batch shortage through the real route search')
+        base.ev(cdp, "(()=>{supplyCommodity.value='Wildcat Gold';supplyCommodity.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        if not base.ev(cdp, "supplyCommodity.value==='Wildcat Gold' && supplyQuantity.value==='' && supplyPurchaseRequest.hidden && !supplyResults.querySelector('.supply-result')"):
+            raise RuntimeError('Changing commodities must release the old request, amount and route')
         base.ev(cdp, "(()=>{supplyClose.click();RHWV4.itemDetails.close();return true})()")
         base.ev(cdp, "RHWV4.logisticsNavigation.openPurchaseSource('Gold',87,'batch 1')")
         wait_for(cdp, "logisticsPurchaseRequest.textContent==='87 Gold for batch 1'")

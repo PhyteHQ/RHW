@@ -31,7 +31,7 @@
     const volume = firstFiniteApiStockValue(item, ['original_volume']) || window.RHW_PRODUCTION_VOLUMES[option?.id];
     const raw = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
     const constraints = apiStockBoundary(item);
-    const price = firstFiniteApiStockValue(item, ['price_to_sell_to_base', 'sell_price', 'price_sell']);
+    const price = item?.base_buys === false ? null : firstFiniteApiStockValue(item, ['price_to_sell_to_base', 'sell_price', 'price_sell']);
     const load = model.load({ capacity, volume, stock: raw, price, max: constraints.max, gap,
       space: firstFiniteApiStockValue(rhwBase, ['cargospace', 'cargo_space', 'cargo_space_left', 'storage_free']),
       cash: firstFiniteApiStockValue(rhwBase, ['money', 'credits', 'base_money']) });
@@ -45,7 +45,7 @@
     const plan = model.projection(entry, name, load.qty);
     if (!plan) return null;
     const note = load.qty === 0 ? `Limited by ${load.limit || 'hold capacity'}`
-      : plan.output > 0 ? `Up to +${numberOf(plan.output)} ${entry.recipe.product}` : 'Another input still missing';
+      : plan.output > 0 ? `Up to +${numberOf(plan.output)} ${entry.recipe.product}` : plan.limited ? 'Output stock limit' : 'Another input still missing';
     return { qty: load.qty, note };
   }
 
@@ -76,12 +76,14 @@
       window.telemetrySnapshot().stale && 'Using saved stock.',
       !(price > 0) && 'RHW purchase price unavailable.',
       (constraints.max === null || raw === null) && 'Intake limit unknown.',
-      'Assumes crew and output space. Trade Desk checks sellers, ship volumes and actual delivery.'
+      plan.limited && `Finished stock limit ${numberOf(entry.productMax)}. Output counts only extra batches that fit.`,
+      (entry.productMax === null || entry.productStock === null) && 'Finished stock limit unverified.',
+      'Assumes sufficient crew. Trade Desk checks sellers, ship volumes and actual delivery.'
     ].filter(Boolean);
     return `<div class="delivery-impact">
       ${metric('Deliver to RHW', numberOf(load.qty), `${numberOf(load.used)} / ${numberOf(capacity)} cargo · ${limits}`)}
       ${metric(input.displayName, `${numberOf(input.stock)} → ${numberOf(plan.inputStock)}`, load.cost === null ? 'Before production' : `RHW pays ${formatCurrency(load.cost)}`)}
-      ${metric(`${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered`, `+${numberOf(plan.output)} ${goal}`, run)}
+      ${metric(`${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches supplied`, `+${numberOf(plan.output)} ${goal}`, run)}
       ${metric('Projected stock', projected, available)}
     </div><p><strong>Next shortage · Batch ${numberOf(plan.cycles + 1)}</strong> ${esc(shortages)}</p>
     ${tradeoff ? `<p><strong>Shared inputs after production</strong> ${esc(tradeoff)}</p>` : ''}
@@ -155,14 +157,23 @@
     app.onUiUpdate(() => render());
   }
 
-  function routeNote(name, qty) {
-    const entries = choices().filter(entry => matches(entry, name));
-    const entry = entries.find(row => row.recipe.product === product?.value) || entries[0];
+  // The route search may be newer than the dashboard. Use its RHW snapshot
+  // for every ingredient and both gold alternatives without changing inventory.
+  function routeNote(name, qty, station, purpose = '') {
+    if (!Array.isArray(station?.shop_items) || station.is_fallback_info) return '';
+    const lookup = new Map(station.shop_items.filter(Boolean).map(item => [commodityKey(item), item]));
+    const entries = productionRecipes().filter(recipe => !recipe.planned)
+      .map(recipe => analyzeRecipe(recipe, true, item => lookup.get(keyFromName(item))))
+      .filter(entry => matches(entry, name));
+    const entry = entries.find(row => purpose.startsWith(row.recipe.product))
+      || entries.find(row => row.recipe.product === product?.value) || entries[0];
     if (!entry) return '';
     const actual = model.members(entry, matches(entry, name)).find(item => keyFromName(item) === keyFromName(name));
     const plan = model.projection(entry, actual, qty);
-    if (!plan) return '';
-    return `<p class="supply-target-price delivery-route-impact">${esc(entry.recipe.product)} · +${numberOf(plan.output)} potential output · ${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered</p>`;
+    if (!plan) return '<p class="supply-target-price delivery-route-impact">Production estimate unavailable · incomplete stock data</p>';
+    const limit = plan.limited ? ` · Stock limit ${numberOf(entry.productMax)}`
+      : entry.productMax === null || entry.productStock === null ? ' · Finished stock limit unverified' : '';
+    return `<p class="supply-target-price delivery-route-impact">${esc(entry.recipe.product)} · +${numberOf(plan.output)} potential output · ${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered${limit}</p>`;
   }
   app.lifecycle.on('command:ready', 'delivery', 95, install);
   app.lifecycle.on('catalog:loaded', 'delivery', 95, () => render());

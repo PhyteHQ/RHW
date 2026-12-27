@@ -320,7 +320,11 @@ def main():
           art.click();exportNext.querySelector('[data-load-plan]').click();
           const full=deliveryResult.textContent;
           const goal=deliveryGoal.value,material=deliveryMaterial.value;
-          const route=RHWV4.delivery.routeNote(material,2000);
+          const station={shop_items:JSON.parse(original)};
+          const route=RHWV4.delivery.routeNote(material,2000,station);
+          station.shop_items.find(item=>item.name==='Hull Panels').quantity=0;
+          const missingPanels=RHWV4.delivery.routeNote(material,5000,station);
+          const missingStation=RHWV4.delivery.routeNote(material,5000);
           deliveryMode.value='gap';deliveryMode.dispatchEvent(new Event('change',{bubbles:true}));
           const exact=deliveryResult.textContent;
           deliveryMode.value='full';deliverySize.value='3600';deliverySize.dispatchEvent(new Event('change',{bubbles:true}));
@@ -329,7 +333,7 @@ def main():
           const task=overviewNextActions.querySelector('[data-load-plan="Ablative Armor Plating"]');
           const impact=task?.previousElementSibling?.textContent.includes('+200 Superstructure Systems');
           task?.click();
-          return {closed,goal,material,route,full,exact,custom,unchanged:JSON.stringify(items)===original,
+          return {closed,goal,material,route,missingPanels,missingStation,full,exact,custom,unchanged:JSON.stringify(items)===original,
             opened:impact && deliveryPlanner.open && document.body.dataset.commandNode==='logistics' && deliverySize.value==='5000'};
         })()""")
         assert delivery['closed'] and delivery['opened'] and delivery['unchanged'], delivery
@@ -337,6 +341,7 @@ def main():
         assert all(text in delivery['full'] for text in ['+200 Superstructure Systems','337 → 537','37 → 237','66 → 46 batches']), delivery
         assert '337 → 338' in delivery['exact'] and '+144 Superstructure Systems' in delivery['custom'], delivery
         assert '+80 potential output' in delivery['route'], delivery
+        assert '+0 potential output' in delivery['missingPanels'] and not delivery['missingStation'], delivery
         for width in [320, 390, 820, 1440]:
             cdp.call('Emulation.setDeviceMetricsOverride', {'width':width,'height':844,'deviceScaleFactor':1,'mobile':width<760})
             assert base.ev(cdp, "deliveryPlanner.scrollWidth<=deliveryPlanner.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+2"), width

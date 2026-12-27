@@ -31,7 +31,6 @@ function enhanceMobileMarketCards(grid) {
     const rows = [...list.querySelectorAll('.supplier-commodity-row')];
     if (rows.length <= 3) return;
 
-    const hiddenCount = rows.length - 3;
     const commodity = card.dataset.marketCommodity;
     const channelKey = `${grid.id}:${commodity}`;
     const channelName = card.querySelector('.supplier-title')?.textContent.trim() || commodity;
@@ -45,8 +44,8 @@ function enhanceMobileMarketCards(grid) {
       const expanded = expandedMarketChannels.has(channelKey);
       card.classList.toggle('mobile-market-expanded', expanded);
       button.setAttribute('aria-expanded', String(expanded));
-      button.setAttribute('aria-label', expanded ? `Show fewer offers for ${channelName}` : `Show ${hiddenCount} more offers for ${channelName}`);
-      button.textContent = expanded ? 'SHOW FEWER OFFERS' : `SHOW ${hiddenCount} MORE OFFERS`;
+      button.setAttribute('aria-label', expanded ? `Show fewer offers for ${channelName}` : `Show all ${rows.length} offers for ${channelName}`);
+      button.textContent = expanded ? 'SHOW FEWER OFFERS' : `SHOW ALL ${rows.length} OFFERS`;
     }
 
     button.addEventListener('click', () => {
@@ -56,7 +55,7 @@ function enhanceMobileMarketCards(grid) {
     });
 
     applyExpandedState();
-    card.appendChild(button);
+    list.after(button);
   });
 }
 

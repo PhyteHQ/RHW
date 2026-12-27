@@ -118,6 +118,11 @@ const saved = JSON.stringify([supers,chambers]);
 const full = projection(supers, 'Ablative', 5000, [supers,chambers]);
 assert.equal(full.output, 200);
 assert.equal(full.productStock, 537);
+const capped = projection({...supers, productStock:1499, productMax:1500}, 'Ablative', 5000);
+assert.deepEqual([capped.cycles, capped.output, capped.productStock, capped.limited], [200,1,1500,true]);
+assert.equal(projection({...supers, productMax:337}, 'Ablative', 5000).output, 0);
+assert.equal(projection({...chambers, productStock:110, productMax:789}, 'Wildcat Gold', 5000).output, 10,
+  'Only one additional batch fits after 66 already supplied ten-unit batches');
 assert.equal(full.shortages[0].qty, 25);
 assert.equal(full.impact[0].before, 66);
 assert.equal(full.impact[0].remaining, 46);

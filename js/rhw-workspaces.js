@@ -71,10 +71,10 @@
 
 /* SOURCE: js/core/config.js */
 // ============================================================
-// RHW WEB APP CONFIGURATION · V4.6.4
+// RHW WEB APP CONFIGURATION · V4.7.0
 // App identity, COMMS templates, sender registry defaults and UI presets.
 // ============================================================
-const RHW_APP_VERSION = 'V4.6.4';
+const RHW_APP_VERSION = 'V4.7.0';
 
 const RHW_APP_CONFIG = Object.freeze({
   build: window.RHW_BUILD,
@@ -3325,7 +3325,12 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (!target || rows.some(row => !known(row.stock) || !positive(row.required))) return null;
     const after = row => row.stock + (row === target ? qty : 0);
     const cycles = Math.min(...rows.map(row => Math.floor(after(row) / row.required)));
-    const extra = cycles - entry.possibleCycles;
+    // Material coverage and output that fits at RHW are different. Existing
+    // batches already have first claim on the remaining finished-goods space.
+    const room = known(entry.productStock) && known(entry.productMax)
+      ? Math.max(0, Math.floor((entry.productMax - entry.productStock) / entry.recipe.output)) : Infinity;
+    const extra = Math.min(cycles, room) - Math.min(entry.possibleCycles, room);
+    const limited = cycles > room;
     const output = extra * entry.recipe.output;
     const shortages = rows.map(row => ({ name: row.displayName || row.name,
       qty: (cycles + 1) * row.required - after(row) })).filter(row => row.qty > 0);
@@ -3341,7 +3346,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       const remaining = Math.min(...available);
       if (remaining < other.possibleCycles) impact.push({ name: other.recipe.product, before: other.possibleCycles, remaining });
     }
-    return { cycles, extra, output, shortages, impact, inputStock: after(target),
+    return { cycles, extra, output, limited, shortages, impact, inputStock: after(target),
       productStock: known(entry.productStock) ? entry.productStock + output : null };
   }
 
@@ -7956,8 +7961,8 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
   if (!app?.command || app.logisticsNavigation) return;
 
 
-  function setLogisticsView(view = 'market') {
-    const safe = view === 'materials' ? 'materials' : 'market';
+  function setLogisticsView(view = 'materials') {
+    const safe = view === 'market' ? 'market' : 'materials';
     document.body.dataset.logisticsView = safe;
     document.querySelectorAll('#rhwLogisticsViewNav [data-logistics-view]').forEach(button => {
       const active = button.dataset.logisticsView === safe;
@@ -8031,6 +8036,23 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       surface.style.removeProperty('visibility');
       surface.style.removeProperty('opacity');
     });
+    for (const [section, names] of [[materials, MATERIALS_SCAN], [market, MARKET_SCAN]]) {
+      if (section.querySelector('.market-jump')) continue;
+      const jump = document.createElement('select');
+      jump.className = 'market-jump';
+      jump.setAttribute('aria-label', 'Jump to a commodity');
+      jump.add(new Option('Jump to…', ''));
+      for (const name of names) jump.add(new Option(name, keyFromName(name)));
+      jump.addEventListener('change', () => {
+        const card = [...section.querySelectorAll('.market-card')].find(row => row.dataset.marketCommodity === jump.value);
+        jump.value = '';
+        if (!card) return;
+        card.tabIndex = -1;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'start' });
+      });
+      section.querySelector('.market-scan-head').appendChild(jump);
+    }
     materials.classList.add('rhw-market-scan-surface');
     market.setAttribute('role', 'tabpanel');
     market.setAttribute('aria-labelledby', 'logisticsShipsTab');
@@ -8046,11 +8068,11 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
       nav.setAttribute('role', 'tablist');
       nav.setAttribute('aria-labelledby', 'logisticsOffersHeading');
       nav.innerHTML = `
-        <button type="button" role="tab" id="logisticsShipsTab" data-logistics-view="market" aria-controls="marketScanSection">
-          SHIP COMPONENTS
-        </button>
         <button type="button" role="tab" id="logisticsMaterialsTab" data-logistics-view="materials" aria-controls="materialsScanSection">
           INDUSTRIAL MATERIALS
+        </button>
+        <button type="button" role="tab" id="logisticsShipsTab" data-logistics-view="market" aria-controls="marketScanSection">
+          SHIP COMPONENTS
         </button>`;
       nav.addEventListener('click', event => {
         const button = event.target.closest('[data-logistics-view]');
@@ -8078,7 +8100,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (market.nextElementSibling !== materials) market.insertAdjacentElement('afterend', materials);
     if (materials.nextElementSibling !== legacy) materials.insertAdjacentElement('afterend', legacy);
 
-    setLogisticsView(document.body.dataset.logisticsView || 'market');
+    setLogisticsView(document.body.dataset.logisticsView || 'materials');
     return true;
   }
 
@@ -8089,7 +8111,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     let runs = 0;
 
     const align = now => {
-      if (document.getElementById('deliveryPlanner')?.open) return;
+      if (document.getElementById('deliveryPlanner')?.open || document.activeElement?.closest?.('.market-card, .market-jump')) return;
       if (document.body.dataset.workspace !== 'command' || document.body.dataset.commandNode !== 'logistics') return;
       runs += 1;
       const root = document.scrollingElement || document.documentElement;
@@ -8157,7 +8179,7 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
           ensureLogisticsSwitcher();
           if (purchaseTarget) revealPurchaseTarget(purchaseTarget);
           else {
-            if (previous !== 'logistics') setLogisticsView('market');
+            if (previous !== 'logistics') setLogisticsView('materials');
             revealLogistics();
           }
         });
@@ -11160,7 +11182,19 @@ globalThis.RHW_PRODUCTION_VOLUMES = Object.freeze({
     if (typeof renderManifest === 'function') renderManifest();
     const panel = document.querySelector('[data-command-panel="logistics"]');
     if (!panel || panel.querySelector('.rhw-supply-launcher')) return;
-    panel.insertAdjacentHTML('afterbegin', `<div class="rhw-supply-launcher"><div class="rhw-supply-launcher-copy"><strong>Trade Desk</strong><span id="logisticsPurchaseRequest" role="status"></span><span class="rhw-supply-launcher-description">Compare ships, travel time and hauling profit.</span></div><div class="rhw-supply-launcher-actions"><button type="button" id="logisticsClearRequest" aria-label="Clear purchase request" hidden>Clear</button><button type="button" class="rhw-supply-button" data-trade-desk aria-haspopup="dialog">Plan route</button></div></div><div class="rhw-logistics-offers-heading"><h3 id="logisticsOffersHeading">Compare offers</h3><span>All known POBs</span></div>`);
+    panel.insertAdjacentHTML('afterbegin', `<div class="rhw-supply-launcher"><div class="rhw-supply-launcher-copy"><strong>Trade Desk</strong><span id="logisticsPurchaseRequest" role="status"></span><span class="rhw-supply-launcher-description">Compare ships, travel time and hauling profit.</span></div><div class="rhw-supply-launcher-actions"><button type="button" id="logisticsClearRequest" aria-label="Clear purchase request" hidden>Clear</button><button type="button" class="rhw-supply-button" data-trade-desk aria-haspopup="dialog">Plan route</button></div></div><div class="rhw-logistics-offers-heading"><h3 id="logisticsOffersHeading">Compare offers</h3><span>All known POBs</span><label class="market-scope"><input type="checkbox" id="marketExternalOnly">External only</label></div>`);
+    const external = panel.querySelector('#marketExternalOnly');
+    const setScope = () => {
+      external.checked = marketExternalOnly;
+      panel.querySelector('.rhw-logistics-offers-heading span').textContent = marketExternalOnly ? 'RHW excluded' : 'All known POBs';
+    };
+    setScope();
+    external.addEventListener('change', () => {
+      marketExternalOnly = external.checked;
+      setScope();
+      saveViewPreferences();
+      renderSupplier();
+    });
     panel.querySelector('#logisticsClearRequest').addEventListener('click', () => {
       showPurchase(null);
       panel.querySelector('.rhw-supply-launcher [data-trade-desk]').focus({ preventScroll: true });
@@ -11207,7 +11241,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
     const volume = firstFiniteApiStockValue(item, ['original_volume']) || window.RHW_PRODUCTION_VOLUMES[option?.id];
     const raw = firstFiniteApiStockValue(item, ['quantity', 'amount', 'stock']);
     const constraints = apiStockBoundary(item);
-    const price = firstFiniteApiStockValue(item, ['price_to_sell_to_base', 'sell_price', 'price_sell']);
+    const price = item?.base_buys === false ? null : firstFiniteApiStockValue(item, ['price_to_sell_to_base', 'sell_price', 'price_sell']);
     const load = model.load({ capacity, volume, stock: raw, price, max: constraints.max, gap,
       space: firstFiniteApiStockValue(rhwBase, ['cargospace', 'cargo_space', 'cargo_space_left', 'storage_free']),
       cash: firstFiniteApiStockValue(rhwBase, ['money', 'credits', 'base_money']) });
@@ -11221,7 +11255,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
     const plan = model.projection(entry, name, load.qty);
     if (!plan) return null;
     const note = load.qty === 0 ? `Limited by ${load.limit || 'hold capacity'}`
-      : plan.output > 0 ? `Up to +${numberOf(plan.output)} ${entry.recipe.product}` : 'Another input still missing';
+      : plan.output > 0 ? `Up to +${numberOf(plan.output)} ${entry.recipe.product}` : plan.limited ? 'Output stock limit' : 'Another input still missing';
     return { qty: load.qty, note };
   }
 
@@ -11252,12 +11286,14 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
       window.telemetrySnapshot().stale && 'Using saved stock.',
       !(price > 0) && 'RHW purchase price unavailable.',
       (constraints.max === null || raw === null) && 'Intake limit unknown.',
-      'Assumes crew and output space. Trade Desk checks sellers, ship volumes and actual delivery.'
+      plan.limited && `Finished stock limit ${numberOf(entry.productMax)}. Output counts only extra batches that fit.`,
+      (entry.productMax === null || entry.productStock === null) && 'Finished stock limit unverified.',
+      'Assumes sufficient crew. Trade Desk checks sellers, ship volumes and actual delivery.'
     ].filter(Boolean);
     return `<div class="delivery-impact">
       ${metric('Deliver to RHW', numberOf(load.qty), `${numberOf(load.used)} / ${numberOf(capacity)} cargo · ${limits}`)}
       ${metric(input.displayName, `${numberOf(input.stock)} → ${numberOf(plan.inputStock)}`, load.cost === null ? 'Before production' : `RHW pays ${formatCurrency(load.cost)}`)}
-      ${metric(`${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered`, `+${numberOf(plan.output)} ${goal}`, run)}
+      ${metric(`${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches supplied`, `+${numberOf(plan.output)} ${goal}`, run)}
       ${metric('Projected stock', projected, available)}
     </div><p><strong>Next shortage · Batch ${numberOf(plan.cycles + 1)}</strong> ${esc(shortages)}</p>
     ${tradeoff ? `<p><strong>Shared inputs after production</strong> ${esc(tradeoff)}</p>` : ''}
@@ -11331,14 +11367,23 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
     app.onUiUpdate(() => render());
   }
 
-  function routeNote(name, qty) {
-    const entries = choices().filter(entry => matches(entry, name));
-    const entry = entries.find(row => row.recipe.product === product?.value) || entries[0];
+  // The route search may be newer than the dashboard. Use its RHW snapshot
+  // for every ingredient and both gold alternatives without changing inventory.
+  function routeNote(name, qty, station, purpose = '') {
+    if (!Array.isArray(station?.shop_items) || station.is_fallback_info) return '';
+    const lookup = new Map(station.shop_items.filter(Boolean).map(item => [commodityKey(item), item]));
+    const entries = productionRecipes().filter(recipe => !recipe.planned)
+      .map(recipe => analyzeRecipe(recipe, true, item => lookup.get(keyFromName(item))))
+      .filter(entry => matches(entry, name));
+    const entry = entries.find(row => purpose.startsWith(row.recipe.product))
+      || entries.find(row => row.recipe.product === product?.value) || entries[0];
     if (!entry) return '';
     const actual = model.members(entry, matches(entry, name)).find(item => keyFromName(item) === keyFromName(name));
     const plan = model.projection(entry, actual, qty);
-    if (!plan) return '';
-    return `<p class="supply-target-price delivery-route-impact">${esc(entry.recipe.product)} · +${numberOf(plan.output)} potential output · ${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered</p>`;
+    if (!plan) return '<p class="supply-target-price delivery-route-impact">Production estimate unavailable · incomplete stock data</p>';
+    const limit = plan.limited ? ` · Stock limit ${numberOf(entry.productMax)}`
+      : entry.productMax === null || entry.productStock === null ? ' · Finished stock limit unverified' : '';
+    return `<p class="supply-target-price delivery-route-impact">${esc(entry.recipe.product)} · +${numberOf(plan.output)} potential output · ${numberOf(entry.possibleCycles)} → ${numberOf(plan.cycles)} batches covered${limit}</p>`;
   }
   app.lifecycle.on('command:ready', 'delivery', 95, install);
   app.lifecycle.on('catalog:loaded', 'delivery', 95, () => render());
@@ -11404,7 +11449,7 @@ function exportRouteButton(name) { return window.RHWV4?.supplyRoutes?.button(nam
       failures.push('feature:shipyard-market-scan');
     }
 
-    const requiredMaterialTargets = ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components'];
+    const requiredMaterialTargets = ['gold', 'niobium', 'wildcat gold', 'silver', 'gold ore', 'niobium ore', 'silver ore', 'prototype components'];
     const materialTargets = typeof MATERIALS_SCAN === 'undefined'
       ? [] : MATERIALS_SCAN.map(value => String(value || '').trim().toLowerCase());
     if (materialTargets.length !== requiredMaterialTargets.length || requiredMaterialTargets.some(target => !materialTargets.includes(target)) || materialTargets.some(target => marketTargets.includes(target))) {

@@ -10,7 +10,7 @@ import { database, read, loadNavigation, mapCache, mapUpdates } from './routing-
 import { comparisonFleet, COMPARISON_FLEET } from './comparison-fleet.mjs';
 import { normalizeNpcMarket } from './npc-market.mjs';
 
-const FIVE_MINUTES = 300000, SIX_HOURS = 21600000, DAY = 86400000;
+const FIVE_MINUTES = 300000, NPC_MAX_AGE = 3600000, SIX_HOURS = 21600000, DAY = 86400000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const count = value => Math.round(value).toLocaleString('de-DE');
 const money = value => `${value < 0 ? '-' : ''}$${count(Math.abs(value))}`;
@@ -75,7 +75,7 @@ function mapStatus() {
     : newer ? 'Updated map ready. Recalculate to use it. '
     : error ? 'Map update unavailable; the last checked map stays in use. '
     : old ? 'Using the last checked map; newer changes may be missing. ' : 'Map updates once a day. ')
-    + 'Known closures stay excluded. Market stock and prices refresh each search.';
+    + 'Each search refreshes POB stock. NPC prices update hourly or on manual refresh.';
   $('supplyMapRefresh').disabled = !current || updating;
   $('supplyMapRefresh').textContent = updating ? 'UPDATING MAP…' : 'UPDATE MAP';
   $('supplyMapApply').hidden = !newer;
@@ -97,7 +97,7 @@ async function prepare(force, signal, progress = () => {}) {
   const now = Date.now();
   const cache = prepared?.reference || await database('get').catch(() => null) || {};
   if (signal.aborted) throw Error('Search canceled');
-  // Market snapshots are never reused. The independently stored map can be
+  // POB snapshots are never reused. The independently stored map can be
   // reused without rereading or rewriting reference data on every search.
   let referenceChanged = Object.hasOwn(cache, 'pobs') || Object.hasOwn(cache, 'pobAt');
   let npc = cache.npc, npcAt = cache.npcAt || 0, pobs, pobAt = 0;
@@ -133,7 +133,7 @@ async function prepare(force, signal, progress = () => {}) {
   })));
   const tasks = [];
   const reference = (label, task) => tasks.push(track(label, task.then(() => { referenceChanged = true; })));
-  const refreshNpc = force || !npc || now - npcAt > SIX_HOURS;
+  const refreshNpc = force || !npc || now - npcAt >= NPC_MAX_AGE;
   if (refreshNpc) reference('NPC PRICES', Promise.all([
     read('commodities', { include_market_goods: false, filter_to_useful: true }, signal),
     read('npc_bases', { include_market_goods: true, filter_market_good_category: ['commodity'] }, signal)
@@ -189,9 +189,10 @@ async function prepare(force, signal, progress = () => {}) {
 function sourceMarkup() {
   if (!prepared) return 'No complete market and navigation snapshot available.';
   const cached = Date.now() - prepared.pobAt >= FIVE_MINUTES || navigator.onLine === false;
+  const npcStatus = Date.now() - prepared.npcAt >= NPC_MAX_AGE ? 'STALE NPC PRICES' : 'NPC PRICES';
   const map = 'ROUTE MAP CHECKED ' + mapDate(prepared.navigationAt)
     + (prepared.mapSnapshot.origin === 'bundled' ? ' · BUNDLED SNAPSHOT' : ' · SAVED MAP');
-  return `${cached ? 'CACHED POB STOCK' : 'POB STOCK RECEIVED'} ${date(prepared.pobAt)} · REFRESHED EACH SEARCH · ${map}${prepared.navigation.live.geometryBuiltAt ? ' · BASE GEOMETRY ' + date(prepared.navigation.live.geometryBuiltAt) : ''} · KNOWN CLOSURE: ${prepared.navigation.live.knownClosures.map(row => row.name).join(', ') || 'NONE'} · NPC PRICES ${date(prepared.npcAt)} · ${prepared.shipAt ? 'SHIP DATA ' + date(prepared.shipAt) : 'LAST VERIFIED SHIP PROFILES'} · ${prepared.identityAt ? 'ID RULES ' + date(prepared.identityAt) : 'ID SHIP RULES UNAVAILABLE'}${prepared.failures.length ? ' · SOME UPLINKS FAILED; SAVED REFERENCE DATA IN USE' : ''}`;
+  return `${cached ? 'CACHED POB STOCK' : 'POB STOCK RECEIVED'} ${date(prepared.pobAt)} · ${npcStatus} ${date(prepared.npcAt)} · ${map}${prepared.navigation.live.geometryBuiltAt ? ' · BASE GEOMETRY ' + date(prepared.navigation.live.geometryBuiltAt) : ''} · KNOWN CLOSURE: ${prepared.navigation.live.knownClosures.map(row => row.name).join(', ') || 'NONE'} · ${prepared.shipAt ? 'SHIP DATA ' + date(prepared.shipAt) : 'LAST VERIFIED SHIP PROFILES'} · ${prepared.identityAt ? 'ID RULES ' + date(prepared.identityAt) : 'ID SHIP RULES UNAVAILABLE'}${prepared.failures.length ? ' · SOME UPLINKS FAILED; SAVED REFERENCE DATA IN USE' : ''}`;
 }
 function selectedIdentities() {
   const ids = prepared?.identities || identityRegistry();
@@ -305,6 +306,7 @@ function renderResults() {
     $('supplyResults').innerHTML = '<div class="supply-empty">NO USABLE IMPORT ROUTE FOUND<p>' + esc(result?.reason || 'A source needs a sale quotation, a reachable dock and known volumes. RHW needs an open purchase limit, cash and cargo space. Mined-only goods may have no market seller.') + '</p></div>';
     return;
   }
+  const station = prepared.pobs.find(base => base.nickname === result.origin);
   $('supplyResults').innerHTML = result.results.map(route => {
     const category = route.hauler || haulerCategory(route.ship);
     const extra = route.extraSeconds > 1 ? `+${duration(route.extraSeconds)} vs standard import` : route.extraSeconds < -1 ? `${duration(-route.extraSeconds)} sooner` : 'No extra flight time';
@@ -326,7 +328,7 @@ function renderResults() {
       ${accessSummary(route, warnings)}
       <div class="supply-itinerary">${route.legs.map((leg, i) => `${i === 0 ? '<span>RHW</span>' : ''}<b aria-hidden="true">→</b><span>${esc(leg.target === result.origin ? 'RHW' : leg.to)}</span>`).join('')}</div>
       <div class="supply-metrics"><div><small>DELIVER TO RHW</small><strong>${count(route.delivered)}</strong><span>${esc(result.commodity.name)}</span></div><div><small>EST. ROUND TRIP</small><strong>${duration(route.seconds)}</strong><span>${esc(extra)}</span></div><div><small>SUPPLY / HOUR</small><strong>${count(route.unitsPerHour)}</strong><span>units per hour</span></div><div><small>HAULER PROFIT / HOUR</small><strong class="${route.profit < 0 ? 'supply-loss' : ''}">${money(route.hourlyProfit)}</strong><span>${money(route.profit)} per trip</span></div></div>
-      ${globalThis.RHWV4?.delivery?.routeNote(result.commodity.name, route.delivered) || ''}
+      ${globalThis.RHWV4?.delivery?.routeNote(result.commodity.name, route.delivered, station, $('supplyPurchaseRequest').hidden ? '' : context.purpose) || ''}
       ${reason}
       ${economics ? `<p class="supply-target-price">MATERIAL PURCHASE ${money(economics.cost)} · ${money(economics.buyPerUnit)} / UNIT · RHW PAYS ${money(economics.rhwPerUnit)} / UNIT</p>` : ''}
       <p class="supply-ship-note">${route.ship.dockLabel} DOCK · ${shipFlightRules(route.ship).tradeLanes ? 'TRADE LANES' : 'NO TRADE LANES'} · ${shipFlightRules(route.ship).cruiseCharge} S CRUISE CHARGE · ${volume} cargo volume / unit · Start capital ${money(route.capitalNeeded)} · RHW pays ${money(route.rhwPayout)}</p>
@@ -521,15 +523,29 @@ function mount() {
   $('supplyMapRefresh').addEventListener('click', () => { void mapCache.refresh(true); });
   $('supplyMapApply').addEventListener('click', () => search());
   $('supplyForm').addEventListener('submit', event => { event.preventDefault(); search(false, true); });
+  $('supplyQuantity').addEventListener('input', () => {
+    if (!$('supplyPurchaseRequest').hidden && Number($('supplyQuantity').value) !== context?.quantity) {
+      $('supplyPurchaseRequest').hidden = true;
+      $('supplyPurchaseRequest').textContent = '';
+      if (plannedHold) plannedHold.label = '';
+    }
+    staleResults();
+  });
   $('supplyForm').addEventListener('change', event => {
     if (['supplyHauler', 'supplyShip'].includes(event.target.id) && plannedHold) {
       $('supplyPurchaseRequest').textContent = plannedHold.label;
       plannedHold = null;
     }
-    if (['supplyMode', 'supplyCommodity'].includes(event.target.id) && !$('supplyPurchaseRequest').hidden) {
+    if (['supplyMode', 'supplyCommodity'].includes(event.target.id)) {
       restoreFleet();
       $('supplyPurchaseRequest').hidden = true;
+      $('supplyPurchaseRequest').textContent = '';
       $('supplyQuantity').value = '';
+      result = null;
+      $('supplyResults').innerHTML = '';
+      $('supplyResults').dataset.stale = 'true';
+      $('supplyStatus').textContent = 'MATERIAL CHANGED · CALCULATE TO UPDATE';
+      $('supplySurplusNote').hidden = !(exporting() && context.surplusCommodity && normalize($('supplyCommodity').value) === normalize(context.surplusCommodity));
     }
     if (event.target.id === 'supplyMode') {
       result = null; $('supplyResults').innerHTML = ''; updateMode(selectedByMode[$('supplyMode').value]); search();
@@ -544,7 +560,7 @@ function mount() {
   });
 }
 export function open(next) {
-  const resetQuantity = next.surplusCommodity || context?.surplusCommodity || context?.quantity;
+  const resetQuantity = next.commodity || next.surplusCommodity || context?.surplusCommodity || context?.quantity;
   mount(); restoreFleet(); context = next; result = null; $('supplyResults').innerHTML = '';
   const selected = next.commodity || $('supplyCommodity').value;
   if (next.mode) $('supplyMode').value = next.mode;

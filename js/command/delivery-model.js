@@ -27,7 +27,12 @@
     if (!target || rows.some(row => !known(row.stock) || !positive(row.required))) return null;
     const after = row => row.stock + (row === target ? qty : 0);
     const cycles = Math.min(...rows.map(row => Math.floor(after(row) / row.required)));
-    const extra = cycles - entry.possibleCycles;
+    // Material coverage and output that fits at RHW are different. Existing
+    // batches already have first claim on the remaining finished-goods space.
+    const room = known(entry.productStock) && known(entry.productMax)
+      ? Math.max(0, Math.floor((entry.productMax - entry.productStock) / entry.recipe.output)) : Infinity;
+    const extra = Math.min(cycles, room) - Math.min(entry.possibleCycles, room);
+    const limited = cycles > room;
     const output = extra * entry.recipe.output;
     const shortages = rows.map(row => ({ name: row.displayName || row.name,
       qty: (cycles + 1) * row.required - after(row) })).filter(row => row.qty > 0);
@@ -43,7 +48,7 @@
       const remaining = Math.min(...available);
       if (remaining < other.possibleCycles) impact.push({ name: other.recipe.product, before: other.possibleCycles, remaining });
     }
-    return { cycles, extra, output, shortages, impact, inputStock: after(target),
+    return { cycles, extra, output, limited, shortages, impact, inputStock: after(target),
       productStock: known(entry.productStock) ? entry.productStock + output : null };
   }
 
