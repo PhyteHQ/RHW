@@ -1,4 +1,11 @@
-# Resolution Heavy Works Web App - V4.6.4
+# Resolution Heavy Works Web App - V4.7.0
+
+## What changed in 4.7
+
+- Logistics opens on **Industrial Materials** with Gold, Niobium, Wildcat Gold and Silver first. Both gold quotes remain independent in the market. Recipes that accept either metal still pool their stocks. All three ores and Prototype Components remain available. **Jump to** takes you straight to a material or ship component.
+- **Best price** ranks every priced listing with known stock above reserve, including RHW. **Most stock** sorts by that available quantity. Use **External only** to hide RHW. The price difference uses the cheapest external quote as the percentage base. Prices come from reported offers. Check docking access in Trade Desk before flying.
+- **Show all** expands the complete ranking on mobile and desktop. Disabled sales are excluded. Missing prices or reserves and fallback data are kept outside the ranking. Offline and aged data carry a warning.
+- A new commodity or direction clears the previous quantity. Trade Desk checks current POB stock on every search, uses hourly NPC reference prices and calculates production impact from that search's RHW snapshot. Storage limits constrain projected output separately from material coverage.
 
 ## What changed in 4.6
 
@@ -20,7 +27,7 @@
 
 - **Overview** shows export stock above reserve. Full Manifest and History open at their controls with Next steps folded.
 - **Production** has shortcuts for Exports, Smelter, Base and Planning. Use Plan 5k load at a shortage to open Logistics for that recipe and material. A full hold respects cargo volume and available space.
-- **Logistics** ranks external sellers separately from RHW stock. Trade Desk leads with the route, delivered units, trip duration, hourly profit and estimated output where available. Select the ID line for access conditions or Edit route to change the search.
+- **Logistics** offers an external-only comparison. Trade Desk leads with the route, delivered units, trip duration, hourly profit and estimated output where available. Select the ID line for access conditions or Edit route to change the search.
 - **Price Check** lets you filter by the selected hourly target, positive returns below target including break-even, losses and missing estimates. The default is $750.000/h. Select a group again to return to the full search.
 - **Calculator** keeps Load RHW prices and its source beside setup. Single-unit, single-cycle recipes get a compact output summary.
 - **Forum** keeps More visible on small screens. Saved drafts appear before the transfer tools. Sender details can be expanded. System checks put warnings ahead of technical details.

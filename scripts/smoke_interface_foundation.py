@@ -920,8 +920,9 @@ def main():
           const refresh=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle()&&Math.abs(scrollY-before)<2;
           setMarketSort('materials','stock');
           const sorted=toggle().getAttribute('aria-expanded')==='true'&&document.activeElement===toggle();
-          const bestPrice=channel().querySelector('.market-best-price strong').textContent===formatCurrency(9876543)
-            &&channel().querySelector('.supplier-commodity-metric.price strong').textContent!==formatCurrency(9876543);
+          const bestPrice=channel().querySelector('.market-best-price strong').textContent===number(1235167)
+            &&channel().querySelector('.supplier-commodity-metric.price strong').textContent===formatCurrency(9876549)
+            &&channel().querySelector('.best-quote .price strong').textContent===formatCurrency(9876543);
           const associated=toggle().getAttribute('aria-controls')===channel().querySelector('.supplier-commodity-list').id
             &&toggle().getAttribute('aria-label').includes(channel().querySelector('.supplier-title').textContent);
           const source=allBases;allBases=allBases.slice(0,2);renderMaterialsScan();

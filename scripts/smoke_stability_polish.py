@@ -63,9 +63,9 @@ def main() -> int:
               const marketTab=nav?.querySelector('[data-logistics-view="market"]');
               const materialsTab=nav?.querySelector('[data-logistics-view="materials"]');
               const context=document.getElementById('commandContextAction');
-              const title=document.getElementById('marketScanTitle');
-              const price=market.querySelector('[data-market-sort="price"]');
-              const stock=market.querySelector('[data-market-sort="stock"]');
+              const title=document.getElementById('materialsScanTitle');
+              const price=materials.querySelector('[data-market-sort="price"]');
+              const stock=materials.querySelector('[data-market-sort="stock"]');
               const dock=document.getElementById('rhwAppNav');
               const root=document.scrollingElement||document.documentElement;
               const dockTop=rect(dock).top;
@@ -92,10 +92,10 @@ def main() -> int:
                 overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-window.innerWidth,
                 failures:RHWV4.logisticsNavigation?.selfTest?.()||[]
               };
-              materialsTab?.click();
-              const materialsState={view:document.body.dataset.logisticsView||'',marketVisible:visible(market),materialsVisible:visible(materials),selected:materialsTab?.getAttribute('aria-selected')||''};
               marketTab?.click();
               const marketState={view:document.body.dataset.logisticsView||'',marketVisible:visible(market),materialsVisible:visible(materials),selected:marketTab?.getAttribute('aria-selected')||''};
+              materialsTab?.click();
+              const materialsState={view:document.body.dataset.logisticsView||'',marketVisible:visible(market),materialsVisible:visible(materials),selected:materialsTab?.getAttribute('aria-selected')||''};
               return{initial,materialsState,marketState};
             })()""")
 
@@ -104,9 +104,9 @@ def main() -> int:
                 raise RuntimeError(f"Stability self-test failed: {result}")
             if initial.get("calculator") != "CALCULATOR":
                 raise RuntimeError(f"Workspace label regression: {result}")
-            if initial.get("view") != "market" or not initial.get("navVisible") or not initial.get("marketVisible") or initial.get("materialsVisible"):
-                raise RuntimeError(f"Ship Components is not the default visible Logistics tool: {result}")
-            if initial.get("marketSelected") != "true" or initial.get("materialsSelected") != "false":
+            if initial.get("view") != "materials" or not initial.get("navVisible") or initial.get("marketVisible") or not initial.get("materialsVisible"):
+                raise RuntimeError(f"Industrial Materials is not the default visible Logistics tool: {result}")
+            if initial.get("marketSelected") != "false" or initial.get("materialsSelected") != "true":
                 raise RuntimeError(f"Logistics tab state is inconsistent: {result}")
             if any(height < 43.5 for height in initial.get("tabHeights", [])):
                 raise RuntimeError(f"Logistics touch target too small: {result}")
@@ -122,7 +122,7 @@ def main() -> int:
                     or not initial.get("titleVisible") or title_rect.get("top", 9999) < initial["visibleTop"] or title_rect.get("bottom", 9999) > dock_top - 8
                     or not initial.get("priceVisible") or price_rect.get("top", 9999) < initial["visibleTop"] or price_rect.get("bottom", 9999) > dock_top - 8
                     or not initial.get("stockVisible") or stock_rect.get("top", 9999) < initial["visibleTop"] or stock_rect.get("bottom", 9999) > dock_top - 8):
-                raise RuntimeError(f"Ship Components title/sort controls are not fully usable between the primary navigation and viewport edge: {result}")
+                raise RuntimeError(f"Industrial Materials title/sort controls are not fully usable between the primary navigation and viewport edge: {result}")
             if initial.get("overflow", 0) > 2:
                 raise RuntimeError(f"Logistics mobile horizontal overflow: {result}")
 
@@ -149,10 +149,32 @@ def main() -> int:
             })()""")
             if len(fixture['ships']) != 6 or 'prototype components' in fixture['ships']:
                 raise RuntimeError(f"Ship scan target partition failed: {fixture}")
-            if fixture['materials'] != ['gold', 'gold ore', 'niobium', 'niobium ore', 'silver', 'silver ore', 'prototype components']:
+            if fixture['materials'] != ['gold', 'niobium', 'wildcat gold', 'silver', 'gold ore', 'niobium ore', 'silver ore', 'prototype components']:
                 raise RuntimeError(f"Material scan target partition failed: {fixture}")
-            if fixture['tabs'] != ['SHIP COMPONENTS', 'INDUSTRIAL MATERIALS']:
+            if fixture['tabs'] != ['INDUSTRIAL MATERIALS', 'SHIP COMPONENTS']:
                 raise RuntimeError(f"Logistics naming failed: {fixture}")
+
+            shortcuts = base.ev(cdp, """(()=>{
+              const section=document.getElementById('materialsScanSection');
+              const jump=section.querySelector('.market-jump');
+              const card=()=>section.querySelector('[data-market-commodity="wildcat gold"]');
+              jump.value='wildcat gold';
+              jump.dispatchEvent(new Event('change',{bubbles:true}));
+              const jumped=document.activeElement===card() && jump.value==='';
+              const local=allBases[0].name;
+              allBases[0].name='Resolution Heavy Works';renderSupplier();
+              const leading=card().querySelector('.supplier-commodity-row').classList.contains('rhw-local-offer');
+              const scope=document.getElementById('marketExternalOnly');
+              scope.click();
+              const excluded=!document.querySelector('.market-card .rhw-local-offer')
+                && card().querySelectorAll('.supplier-commodity-row').length===7;
+              scope.click();
+              const restored=card().querySelectorAll('.supplier-commodity-row').length===8;
+              allBases[0].name=local;renderSupplier();
+              return {jumped,leading,excluded,restored};
+            })()""")
+            if not all(shortcuts.values()):
+                raise RuntimeError(f"Material selection and external comparison failed: {shortcuts}")
 
             for width in (360, 390, 412, 430):
                 cdp.call("Emulation.setDeviceMetricsOverride", {
@@ -188,15 +210,14 @@ def main() -> int:
                         raise RuntimeError(f"Logistics {view} controls at {width}px are obscured: {geometry}")
                     if any(c['height'] < 43.5 for c in geometry['controls'][2:]):
                         raise RuntimeError(f"Logistics {view} sort touch targets at {width}px are too small: {geometry}")
-                    if geometry['collapsed'] != 3 or geometry['expanded'] != 6:
+                    if geometry['collapsed'] != 3 or geometry['expanded'] != 8:
                         raise RuntimeError(f"Logistics {view} offer disclosure failed: {geometry}")
                     if not geometry['independent'] or geometry['selected'] != 'true' or geometry['first'] != 'Scan Test 7':
                         raise RuntimeError(f"Logistics {view} sort interaction failed: {geometry}")
                     if not geometry['inputsFit'] or (view == 'materials' and set(geometry['inputNames']) != {'gold ore', 'niobium ore', 'silver ore'}):
                         raise RuntimeError(f"Logistics {view} seller input stocks at {width}px failed: {geometry}")
 
-            # Gold and Niobium sit above their ores. Silver shares the next
-            # row with its ore; delivered PCs follow all three metal families.
+            # Refined metals first, then ores and delivered components.
             for width in (1024, 1280, 1440, 1920):
                 cdp.call("Emulation.setDeviceMetricsOverride", {
                     "width": width, "height": 1080, "deviceScaleFactor": 1, "mobile": False,
@@ -205,23 +226,22 @@ def main() -> int:
                   document.querySelector('[data-logistics-view="materials"]').click();
                   return [...document.querySelectorAll('#materialsScanGrid .market-card')].map(card=>{
                     const r=card.getBoundingClientRect();
-                    const inputLines=[...card.querySelectorAll('.market-feedstock')];
-                    return {name:card.dataset.marketCommodity,left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+                    const inputLines=[...card.querySelectorAll('.market-feedstock')].filter(line=>line.offsetWidth);
+                    const button=card.querySelector('.market-mobile-toggle');
+                    const rows=()=>[...card.querySelectorAll('.supplier-commodity-row')].filter(row=>row.offsetWidth).length;
+                    const collapsed=rows();button?.click();const expanded=rows();button?.click();
+                    return {name:card.dataset.marketCommodity,left:r.left,right:r.right,top:r.top,bottom:r.bottom,collapsed,expanded,
                       inputsFit:inputLines.every(line=>{const x=line.getBoundingClientRect();return x.left>=r.left&&x.right<=r.right&&line.scrollWidth<=line.clientWidth+1;})};
                   });
                 })()""")
-                gold, gold_ore, niobium, niobium_ore, silver, silver_ore, pc = layout
-                same = lambda a, b: abs(a - b) < 2
-                if (not same(gold['top'], niobium['top']) or gold['right'] >= niobium['left']
-                        or not same(gold_ore['top'], niobium_ore['top']) or gold_ore['right'] >= niobium_ore['left']
-                        or not same(gold['left'], gold_ore['left']) or not same(niobium['left'], niobium_ore['left'])
-                        or gold_ore['top'] < max(gold['bottom'], niobium['bottom'])
-                        or not same(silver['top'], silver_ore['top']) or silver['right'] >= silver_ore['left']
-                        or not same(silver['left'], gold['left']) or not same(silver_ore['right'], niobium['right'])
-                        or silver['top'] < max(gold_ore['bottom'], niobium_ore['bottom'])
-                        or pc['top'] < max(silver['bottom'], silver_ore['bottom'])
-                        or not same(pc['left'], gold['left']) or not same(pc['right'], niobium['right'])
-                        or not all(card['left'] >= 0 and card['right'] <= width and card['inputsFit'] for card in layout)):
+                pairs = list(zip(layout[::2], layout[1::2]))
+                if (len(pairs) != 4 or any(abs(left['top'] - right['top']) > 2
+                        or left['right'] >= right['left'] or abs(left['left'] - layout[0]['left']) > 2
+                        or abs(right['right'] - layout[1]['right']) > 2 for left, right in pairs)
+                        or any(left['top'] < max(card['bottom'] for card in previous)
+                               for previous, (left, right) in zip(pairs, pairs[1:]))
+                        or not all(card['left'] >= 0 and card['right'] <= width and card['inputsFit']
+                                   and card['collapsed'] == 3 and card['expanded'] == 8 for card in layout)):
                     raise RuntimeError(f"Metal families / delivered PCs / seller input stocks at {width}px failed: {layout}")
 
             keyboard = base.ev(cdp, """(()=>{

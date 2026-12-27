@@ -121,6 +121,7 @@ let remoteBases = new Map(REMOTE_FACILITIES.map(facility => [facility.key, null]
 let allBases = [];
 let marketSort = 'price';
 let materialsSort = 'price';
+let marketExternalOnly = false;
 let itemsByKey = new Map();
 let operationalItemsCache = [];
 let sortCol = 'name';

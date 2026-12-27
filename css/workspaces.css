@@ -851,7 +851,7 @@ html[data-rhw-app="v4"] body[data-workspace="comms"] .rhw-workspace-root { backg
 
 @media (min-width: 1101px) {
 .market-scan-grid > .market-card:nth-child(-n/**/+6) { grid-column: span 2; }
-.market-scan-grid > .market-card:nth-child(7) { grid-column: 1 / -1;margin-top: 8px;border-top-color: rgba(212,175,55,.28); }
+
 }
 
 @media (max-width: 760px) {

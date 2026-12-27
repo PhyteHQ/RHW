@@ -203,8 +203,6 @@ html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-card .remote-facilit
   .market-scan-head .market-scan-actions { display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:start;gap:5px; }
   .market-scan-head .market-sort-segments { grid-column:1/-1;width:100%; }
 
-  .market-material-card .market-route { grid-column:2;grid-row:auto;flex-direction:row;align-items:center; }
-  .market-card .market-route .remote-link-pill { align-self:center; }
 }
 
 .command-node-panel[data-command-panel=logistics] { gap:8px; }
@@ -227,7 +225,16 @@ html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-card .remote-facilit
   .market-material-card[data-market-family=silver] .remote-facility-head::before { filter:grayscale(1); }
 }
 @media(max-width:999px) {
-  .market-material-card .market-route { grid-column:2;flex-direction:row;align-items:center; }
+  html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-material-card .remote-facility-head {
+    display:grid;grid-template-columns:38px minmax(0,1fr) max-content;gap:4px 8px;align-items:start;
+  }
+  .market-material-card .market-card-heading { display:contents; }
+  .market-material-card .market-material-symbol { grid-area:1 / 1 / 3 / 2; }
+  .market-material-card .remote-card-meta { grid-area:1 / 2;margin-bottom:0; }
+  .market-material-card .supplier-title { grid-area:2 / 2; }
+  .market-material-card .market-best-price { grid-area:3 / 1 / 4 / 3; }
+  .market-material-card .remote-facility-subline { grid-column:1/-1; }
+  .market-material-card .market-route { grid-area:1 / 3 / 4 / 4; }
   [data-command-panel=logistics] .rhw-logistics-offers-heading { padding-inline:9px; }
 }
 
@@ -263,4 +270,68 @@ html.rhw-focus-pass.rhw-workbench .market-scan-grid .market-card .remote-facilit
   #deliveryPlanner summary span { display:inline;margin-left:5px;font-size:13px; }
   #deliveryPlanner .delivery-impact { gap:5px; }
   #deliveryPlanner #deliveryRoute { min-height:44px;color:var(--palette-canvas);background:var(--gold);font-weight:600; }
+}
+
+/* Logistics: the same ranking, disclosure and controls on both screen sizes. */
+.rhw-logistics-offers-heading .market-scope {
+  order:1;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;
+  font:600 15px/1.3 var(--font-main);color:var(--text);
+}
+.market-scope input { color-scheme:dark;width:18px;height:18px;accent-color:var(--gold);margin:0; }
+.market-scope:has(:checked) { color:var(--gold); }
+html.rhw-focus-pass.rhw-workbench .market-scan-section .market-scan-head {
+  display:grid;grid-template-columns:minmax(0,1fr) auto 145px;align-items:center;gap:12px;
+}
+.market-jump {
+  color:var(--gold);background:var(--surface-input);font:500 16px/1.2 var(--font-main);
+  min-width:0;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:var(--rhw-surface-radius);
+}
+.market-card { scroll-margin-top:calc(var(--rhw-sticky-nav-offset,62px) + 10px); }
+.market-card:focus-visible { outline:2px solid var(--gold);outline-offset:3px; }
+.market-card:not(.mobile-market-expanded) .supplier-commodity-list .supplier-commodity-row:nth-child(n+4) { display:none; }
+.market-card .market-mobile-toggle {
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  width:calc(100% - 24px);margin:8px 12px;min-height:44px;
+  color:var(--gold);background:var(--surface-raised);border:1px solid var(--line);
+  font:600 14px/1.3 var(--font-main);border-radius:var(--rhw-surface-radius);
+}
+.market-card .market-mobile-toggle:is(:focus-visible,:hover) { border-color:var(--gold); }
+.market-comparison { padding:9px 13px;background:#1a293d;border-bottom:1px solid var(--line);color:var(--text);font:500 14px/1.4 var(--font-main); }
+.market-comparison strong { margin-right:6px;color:var(--gold); }
+.market-comparison[data-gap="-1"] { background:#122f34; }
+.market-comparison[data-gap="-1"] strong { color:var(--good); }
+.market-unverified { border-top:1px solid var(--line);background:var(--surface-input);padding:0 12px;font:500 14px/1.4 var(--font-main);color:var(--muted); }
+.market-unverified summary { cursor:pointer;min-height:44px;padding:12px 0;color:var(--gold); }
+.market-unverified div { padding:0 0 10px;overflow-wrap:anywhere; }
+.market-card .rhw-local-offer { border-top:0;background:linear-gradient(100deg,#302c26aa,#142439);border-left:2px solid var(--gold); }
+.market-card .rhw-local-offer .supplier-progress-wrap { display:block; }
+.market-card .rhw-local-offer .supplier-progress-fill.info { background:var(--gold); }
+.market-card .rhw-local-offer.best-quote { border-color:var(--good);box-shadow:none; }
+html.rhw-focus-pass .market-card .supplier-commodity-name small { overflow-wrap:anywhere; }
+html.rhw-focus-pass .market-card[data-market-kind="ore"] .remote-facility-subline { display:block; }
+html.rhw-focus-pass .market-card[data-market-commodity="wildcat gold"] .market-material-symbol { color:#ffcb78; }
+html.rhw-focus-pass .market-card[data-market-kind=components] .supplier-commodity-row:not(.market-empty-row) { grid-template-columns:minmax(0,1fr) minmax(72px,max-content) minmax(82px,max-content); }
+html.rhw-focus-pass .market-card .supplier-title, .market-best-price .rhw-key-metric-value { overflow-wrap:anywhere; }
+@container market (max-width: 470px) {
+  html.rhw-focus-pass .market-card[data-market-commodity] .supplier-commodity-row:not(.market-empty-row) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html.rhw-focus-pass .market-card .supplier-commodity-name { grid-column:1/-1; }
+  html.rhw-focus-pass .market-card .supplier-commodity-metric.price { text-align:right; }
+}
+@media (max-width: 1050px) {
+  html.rhw-focus-pass.rhw-workbench .market-scan-section .market-scan-head {
+    grid-template-columns:minmax(0,1fr) minmax(105px,34%);gap:6px 10px;
+  }
+  .market-jump { grid-area:1 / 2; }
+  .market-scan-head .market-scan-actions { grid-column:1/-1; }
+}
+@media (max-width:760px) {
+  [data-command-panel=logistics] .rhw-logistics-offers-heading span { display:none; }
+  html.rhw-focus-pass.rhw-workbench .market-scan-section .market-scan-head { padding:8px 10px; }
+  .market-scan-head .logistics-subhead-meta { text-align:right;justify-self:end;min-width:0; }
+  .market-card { scroll-margin-top:10px; }
+}
+@container market (max-width: 380px) {
+  .market-card .remote-card-meta .remote-badge:first-child { display:none; }
+  .market-card .market-route .remote-link-pill { white-space:normal;max-width:88px;text-align:center; }
+  .market-card .market-card-heading { min-width:0; }
 }

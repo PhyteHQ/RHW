@@ -248,7 +248,8 @@ function saveViewPreferences() {
     sortCol,
     sortAsc,
     marketSort,
-    materialsSort
+    materialsSort,
+    marketExternalOnly: typeof marketExternalOnly !== 'undefined' && marketExternalOnly
   });
 }
 
@@ -262,6 +263,7 @@ function restoreViewPreferences() {
   if (els.roleFilter && validRoles.has(restoredRole)) els.roleFilter.value = restoredRole;
   if (validColumns.has(saved?.sortCol)) sortCol = saved.sortCol;
   if (typeof saved?.sortAsc === 'boolean') sortAsc = saved.sortAsc;
+  if (typeof marketExternalOnly !== 'undefined') marketExternalOnly = saved?.marketExternalOnly === true;
   if (['price', 'stock'].includes(saved?.marketSort)) marketSort = saved.marketSort;
   if (['price', 'stock'].includes(saved?.materialsSort)) materialsSort = saved.materialsSort;
 }

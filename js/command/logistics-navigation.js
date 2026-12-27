@@ -9,8 +9,8 @@
   if (!app?.command || app.logisticsNavigation) return;
 
 
-  function setLogisticsView(view = 'market') {
-    const safe = view === 'materials' ? 'materials' : 'market';
+  function setLogisticsView(view = 'materials') {
+    const safe = view === 'market' ? 'market' : 'materials';
     document.body.dataset.logisticsView = safe;
     document.querySelectorAll('#rhwLogisticsViewNav [data-logistics-view]').forEach(button => {
       const active = button.dataset.logisticsView === safe;
@@ -84,6 +84,23 @@
       surface.style.removeProperty('visibility');
       surface.style.removeProperty('opacity');
     });
+    for (const [section, names] of [[materials, MATERIALS_SCAN], [market, MARKET_SCAN]]) {
+      if (section.querySelector('.market-jump')) continue;
+      const jump = document.createElement('select');
+      jump.className = 'market-jump';
+      jump.setAttribute('aria-label', 'Jump to a commodity');
+      jump.add(new Option('Jump to…', ''));
+      for (const name of names) jump.add(new Option(name, keyFromName(name)));
+      jump.addEventListener('change', () => {
+        const card = [...section.querySelectorAll('.market-card')].find(row => row.dataset.marketCommodity === jump.value);
+        jump.value = '';
+        if (!card) return;
+        card.tabIndex = -1;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'start' });
+      });
+      section.querySelector('.market-scan-head').appendChild(jump);
+    }
     materials.classList.add('rhw-market-scan-surface');
     market.setAttribute('role', 'tabpanel');
     market.setAttribute('aria-labelledby', 'logisticsShipsTab');
@@ -99,11 +116,11 @@
       nav.setAttribute('role', 'tablist');
       nav.setAttribute('aria-labelledby', 'logisticsOffersHeading');
       nav.innerHTML = `
-        <button type="button" role="tab" id="logisticsShipsTab" data-logistics-view="market" aria-controls="marketScanSection">
-          SHIP COMPONENTS
-        </button>
         <button type="button" role="tab" id="logisticsMaterialsTab" data-logistics-view="materials" aria-controls="materialsScanSection">
           INDUSTRIAL MATERIALS
+        </button>
+        <button type="button" role="tab" id="logisticsShipsTab" data-logistics-view="market" aria-controls="marketScanSection">
+          SHIP COMPONENTS
         </button>`;
       nav.addEventListener('click', event => {
         const button = event.target.closest('[data-logistics-view]');
@@ -131,7 +148,7 @@
     if (market.nextElementSibling !== materials) market.insertAdjacentElement('afterend', materials);
     if (materials.nextElementSibling !== legacy) materials.insertAdjacentElement('afterend', legacy);
 
-    setLogisticsView(document.body.dataset.logisticsView || 'market');
+    setLogisticsView(document.body.dataset.logisticsView || 'materials');
     return true;
   }
 
@@ -142,7 +159,7 @@
     let runs = 0;
 
     const align = now => {
-      if (document.getElementById('deliveryPlanner')?.open) return;
+      if (document.getElementById('deliveryPlanner')?.open || document.activeElement?.closest?.('.market-card, .market-jump')) return;
       if (document.body.dataset.workspace !== 'command' || document.body.dataset.commandNode !== 'logistics') return;
       runs += 1;
       const root = document.scrollingElement || document.documentElement;
@@ -210,7 +227,7 @@
           ensureLogisticsSwitcher();
           if (purchaseTarget) revealPurchaseTarget(purchaseTarget);
           else {
-            if (previous !== 'logistics') setLogisticsView('market');
+            if (previous !== 'logistics') setLogisticsView('materials');
             revealLogistics();
           }
         });

@@ -34,6 +34,15 @@ export function validateDataset(data) {
   return data;
 }
 
+// Treat explicit direction and disabled trading as authoritative. A missing
+// directional ask must never expose an unrelated legacy price as a deal.
+function pobPrice(item, selling) {
+  if ((selling ? item.base_sells : item.base_buys) === false) return null;
+  const keys = selling ? ['price_to_buy_from_base','buy_price','price_buy'] : ['price_to_sell_to_base','sell_price','price_sell'];
+  for (const key of keys) if (finite(item[key]) && Number(item[key]) >= 0) return Number(item[key]);
+  return selling && !keys.some(key => Object.hasOwn(item, key)) ? number(item.price) : null;
+}
+
 export function normalizeDarkstat(pobs, commodities, receivedAt = new Date().toISOString()) {
   if (!Array.isArray(pobs) || !Array.isArray(commodities)) throw new Error('Darkstat hat kein gültiges Marktformat geliefert.');
   const bases = new Map(), goodInfo = new Map();
@@ -68,7 +77,8 @@ export function normalizeDarkstat(pobs, commodities, receivedAt = new Date().toI
       seen.add(item.nickname);
       const good = goodInfo.get(item.nickname);
       base.offers.push({ id: item.nickname, name: item.name || good?.name || item.nickname,
-        buy: number(item.price), sell: number(item.sell_price), stock: number(item.quantity), min: number(item.min_stock), max: number(item.max_stock),
+        buy: pobPrice(item, true), sell: pobPrice(item, false), stock: number(item.quantity ?? item.amount ?? item.stock),
+        min: number(item.min_stock ?? item.min), max: number(item.max_stock ?? item.max ?? item.maxStock),
         volume: number(item.volume) ?? good?.volume ?? null, originalVolume: number(item.original_volume), volumes: good?.volumes || {} });
     }
     bases.set(base.id, base);

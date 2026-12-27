@@ -74,4 +74,10 @@ const raw = normalizeDarkstat([{ nickname: 'p', name: 'P', money: 1000, cargospa
   shop_items: [{ nickname: 'g', name: 'Gold', price: 200, sell_price: 250, quantity: 10, min_stock: 0, max_stock: 20, volume: 1, original_volume: 1 }] }], []);
 assert.equal(raw.bases[0].offers[0].buy, 200);
 assert.equal(raw.bases[0].offers[0].sell, 250);
+const directional = normalizeDarkstat([{ nickname:'p', shop_items:[
+  {nickname:'ss',price:1,price_to_buy_from_base:11000,price_to_sell_to_base:7000},
+  {nickname:'blocked',price:3,sell_price:4,base_sells:false,base_buys:false},
+  {nickname:'missing',price:3,price_to_buy_from_base:null,sell_price:4}
+]}], []);
+assert.deepEqual(directional.bases[0].offers.map(o=>[o.buy,o.sell]), [[11000,7000],[null,null],[null,4]]);
 console.log('Export routes passed: quote direction, buyer cash/storage/demand, RHW reserve, cargo volume, capital, unknown data, ranking, docking and full return.');
