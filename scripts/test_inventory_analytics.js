@@ -35,7 +35,6 @@ assert.equal(h.choicesFor(data,'exports',-Infinity,now).length,1);
 assert.equal(h.choicesFor(data,'shipyard',-Infinity,now)[0][0],'bretonia battleship');
 assert.equal(h.choicesFor(data,'all',-Infinity,now).length,5);
 assert.throws(()=>h.parseMonth({schema:1,month:'2026-05',samples:[{at:'2026-05-01T00:00:00Z',stock:{x:-1}}]},'2026-05'));
-console.log('Inventory analytics model contracts passed.');
 const newer=h.parseMonth({schema:1,month:'2026-05',samples:[0,1,3].map((n)=>{
   const at=new Date(now-(3-n)*1800000).toISOString();
   return {at,stock:{Water:n},intervalMinutes:30,
@@ -43,8 +42,60 @@ const newer=h.parseMonth({schema:1,month:'2026-05',samples:[0,1,3].map((n)=>{
 })},'2026-05');
 assert.equal(newer[0].finance.totalAssetsAtCost,123);
 assert.equal(newer[1].finance,null,'Reject financial observations from a different time');
-assert.equal(newer.at(-1).gap,45*60000);
 assert.equal(data.at(-1).finance,null);
-assert.equal(data.at(-1).gap,8*3600000);
-const trend=trace(h.summarize(newer,'water',start,now),start,now);
-assert.equal(trend.match(/M/g).length,2,'A missing half-hour slot interrupts the line');
+const hour=3600000, minute=60000, water=h.summarize(newer,'water',start,now);
+assert.equal(h.isOverdue(water.last,now+45*minute),false);
+assert.equal(h.isOverdue(water.last,now+45*minute+1),true,'Late half-hour data still shows Past');
+assert.equal(h.isOverdue(data.at(-1),now+8*hour),false);
+assert.equal(h.isOverdue(data.at(-1),now+8*hour+1),true);
+assert.equal(h.isOverdue(null,now),false);
+assert.equal(h.intervalNote(newer.slice(0,2)),'');
+assert.match(h.intervalNote(newer),/Irregular intervals/);
+const commands=series=>trace(series,start,now).replace(/[^ML]/g,'');
+assert.equal(commands(water),'MLL','A late snapshot still connects to its predecessor');
+
+// Replay the uneven capture intervals that produced dots in the seven-day overview.
+const delays=[0,118,54,175,221,236,124,230,130];
+const elapsed=delays.reduce((sum,n)=>sum+n,0);
+let at=now-elapsed*minute;
+const late=h.parseMonth({schema:1,month:'2026-05',samples:delays.map((delay,i)=>({
+  at:new Date(at+=delay*minute).toISOString(),intervalMinutes:30,stock:{Water:i}
+}))},'2026-05');
+const series=h.summarize(late,'water',start,now);
+assert.equal(commands(series),'MLLLLLLLL');
+assert.equal(series.measured.length,delays.length);
+assert.equal(series.measured[1].time-series.measured[0].time,118*minute);
+assert.equal(series.first.amount,0);
+assert.equal(series.delta,8);
+assert.equal(h.isOverdue(series.last,now+2*hour),true);
+const legacy={...data.at(-1),time:late[0].time-6*hour};
+assert.equal(commands(h.summarize([legacy,...late],'water',start,now)),commands(series),
+  'An absent legacy quantity stays unknown');
+const mixed=h.summarize([{...legacy,stock:late[0].stock},...late],'water',start,now);
+assert.equal(commands(mixed),'M'+'L'.repeat(9),'Six-hour and half-hour snapshots share the same timeline');
+
+// The history cards, comparisons and financial viewer all use the canvas renderer.
+function canvasCommands(series,span=7*24*hour) {
+  let path='';
+  const ctx={scale(){},beginPath(){},stroke(){},fillText(){},arc(){},fill(){},
+    moveTo(){if(this.lineWidth)path+='M';},lineTo(){if(this.lineWidth)path+='L';}};
+  context.getComputedStyle=()=>({getPropertyValue:()=>''});
+  const canvas={isConnected:true,clientWidth:320,clientHeight:100,closest:()=>null,getContext:()=>ctx};
+  h.drawChart({canvas,series:[series],start:now-span,end:now,mini:true});
+  return path;
+}
+assert.equal(canvasCommands(series),commands(series));
+const asSeries=points=>({points,measured:points.filter(p=>p.amount!==null)});
+const money=asSeries(newer.map(p=>({time:p.time,amount:p.finance?.totalAssetsAtCost??null})));
+assert.equal(canvasCommands(money),'MM','An unpriced observation breaks a financial line');
+const boundary=asSeries([0,8*hour,16*hour+1,17*hour,18*hour].map((time,i)=>({
+  time:now-18*hour+time,amount:i===3?null:0
+})));
+assert.equal(commands(boundary),'MLMM','Break on an absence or more than eight hours, preserve zero');
+assert.equal(canvasCommands(boundary),commands(boundary));
+const dense=asSeries(Array.from({length:2000},(_,i)=>({
+  time:now-(1999-i)*30*minute-(i<1500?9*hour:0),amount:i===800?null:i
+})));
+assert.equal(canvasCommands(dense,365*24*hour).split('M').length-1,3,
+  'Condensing pixels keeps both the missing quantity and the long outage');
+console.log('Inventory analytics model contracts passed.');

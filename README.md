@@ -1,6 +1,8 @@
-# Resolution Heavy Works Web App - V4.7.0
+# Resolution Heavy Works Web App - V4.7.1
 
 ## What changed in 4.7
+
+- **4.7.1** restores connected lines in Overview, Full Manifest and stock and financial history when scheduled snapshots arrive late. Lines join known readings up to eight hours apart at their recorded times. Unreported values and longer gaps still break the line. An overdue warning appears after 45 minutes for half-hour snapshots. The collection schedule and archive are unchanged.
 
 - Logistics opens on **Industrial Materials** with Gold, Niobium, Wildcat Gold and Silver first. Both gold quotes remain independent in the market. Recipes that accept either metal still pool their stocks. All three ores and Prototype Components remain available. **Jump to** takes you straight to a material or ship component.
 - **Best price** ranks every priced listing with known stock above reserve, including RHW. **Most stock** sorts by that available quantity. Use **External only** to hide RHW. The price difference uses the cheapest external quote as the percentage base. Prices come from reported offers. Check docking access in Trade Desk before flying.
@@ -59,7 +61,7 @@
 
 - **Overview** estimates how long the current supplies will last. It uses hours below two days. When several supplies have the same warning level, Next steps lists the shortest known time first. Missing headcounts leave population-based estimates open.
 - **Stock changes** show the difference from the previous successful inventory sync. When starting from saved stock, the first live comparison uses the original time of the saved reading. Failed requests, unknown quantities and repeated renders cannot create changes.
-- Tap a **7d** graph in Overview or Full Manifest to open that commodity in Stock History. The charts use the published inventory archive. A gap means there was no continuous observation. These measurements can be older than the live quantities.
+- Tap a **7d** graph in Overview or Full Manifest to open that commodity in Stock History. The charts use the published inventory archive. A gap marks an unreported quantity or more than eight hours between observations. These measurements can be older than the live quantities.
 - Select **Batch** on an export to see how many complete batches the available materials cover and which inputs the next batch needs. Each estimate assumes the recipe can use those materials independently.
 - **Quick view** in Overview keeps the main supplies, export quantities, first task and Price Check together on phones and tablets up to 1100 CSS pixels wide. Use **Set population** if the station does not report headcounts. **Full view** restores charts and production details. This preference stays in the current browser.
 

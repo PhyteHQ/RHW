@@ -66,7 +66,7 @@
     const rest=report?s.positions-report.paired:Math.max(s.missingCost,s.missingSale);
     const total=key=>valid(s[key])?cash(s[key]):'Incomplete';
     return `<div class="eco-callout">
-      ${archived?'<p class="eco-note">Archive · '+esc(stamp(archived.time))+' · '+(Date.now()-archived.time>archived.gap?'Overdue · ':'')+'Live inventory unavailable. Planning still requires verified stock.</p>':''}
+      ${archived?'<p class="eco-note">Archive · '+esc(stamp(archived.time))+' · '+(hist.isOverdue(archived)?'Overdue · ':'')+'Live inventory unavailable. Planning still requires verified stock.</p>':''}
       <small>Base Credits · ${archived?'Recorded balance':'Liquid funds'}</small><strong>${cash(s.baseCredits)}</strong>
       <p>${archived?'Recorded RHW stock and quotes':esc(stamp(asOf))+' · '+(telemetrySnapshot().stale?'Cached data · refresh required':'RHW stock and quotes')}</p></div>
       <div class="eco-duo">${['cost','sale'].map((side,i)=>`<div class="eco-value ${side}">
@@ -188,19 +188,19 @@
       if(pending)return;
       metricsShown=[...new Set([find('[data-key]').value,find('[data-compare]').value].filter(Boolean))];
       const series=metricsShown.map((key,i)=>{
-        const points=samples.map(p=>({time:p.time,gap:p.gap,amount:valid(p.finance?.[key])?p.finance[key]:null}));
+        const points=samples.map(p=>({time:p.time,amount:valid(p.finance?.[key])?p.finance[key]:null}));
         return {name:metrics[key],color:i?'#85bbec':'#e9c58a',points,measured:points.filter(p=>p.amount!==null)};
       });
       const recorded=samples.filter(p=>p.finance);
       plot.hidden=!recorded.length;
       job=null;
       if(!recorded.length){result.textContent='No financial data recorded in this period. Earlier stock quantities are preserved.';return;}
-      const latest=samples.at(-1),overdue=Date.now()-latest.time>latest.gap;
+      const latest=samples.at(-1),overdue=hist.isOverdue(latest);
       const unpriced=samples.indexOf(recorded[0]);
       const message=recorded.length===1?'First valuation · '+stamp(recorded[0].time)+'. The next reading will show the first change.':
         stamp(latest.time)+' · '+series[0].measured.length+' of '+(samples.length-unpriced)+' observations priced. Missing or partial totals leave gaps.';
       result.textContent=(overdue?'Overdue · ':'')+message+
-        (unpriced?' Earlier observations contain stock quantities only.':'');
+        (unpriced?' Earlier observations contain stock quantities only.':'')+hist.intervalNote(samples.slice(unpriced));
       const start=Math.min(recorded[0].time,until-3600000);
       canvas.setAttribute('aria-label',series.map(s=>s.name).join(' and ')+' in credits');
       job={canvas,series,start,end:until};redraw();
